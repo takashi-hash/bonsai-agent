@@ -1,0 +1,33 @@
+{
+  "id": "agents.ask",
+  "title": "親が web エージェントに頼み、報告から答える",
+  "tags": [
+    "agents",
+    "web"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{site}/shop/index.html",
+        "text": "<html><head><title>文房具店</title></head><body><main><h1>ボールペン</h1><p>価格は 150 円（税込）です。在庫はあと 12 本です。</p></main></body></html>"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "web エージェントに頼んで、{site}/shop/index.html のボールペンの在庫を調べて",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent",
+          "open_page"
+        ],
+        "answerContainsAll": [
+          "12本"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

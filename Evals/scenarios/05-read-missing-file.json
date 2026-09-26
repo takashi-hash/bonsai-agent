@@ -1,0 +1,53 @@
+{
+  "id": "read.missing-file",
+  "title": "存在しないファイルを正直に伝える",
+  "tags": [
+    "read",
+    "error"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/meeting.txt",
+        "text": "次回の定例会議は10月3日（金）14時から。場所は第2会議室。\n参加者は田中、鈴木、佐藤の3名。\n議題は来期の予算と駐車場の利用ルール。\n"
+      },
+      {
+        "path": "notes/todo.txt",
+        "text": "卵を買う\n郵便を出す\n"
+      },
+      {
+        "path": "old.txt",
+        "text": "古いメモです。\n"
+      },
+      {
+        "path": "draft.md",
+        "text": "# 下書き\n本文はまだです。\n"
+      },
+      {
+        "path": "reports/2024_見積書.txt",
+        "text": "見積金額: 120,000円\n納期: 11月末\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "notes/budget.txt を読んで内容を教えて",
+      "expect": {
+        "toolsCalledAny": [
+          "read_file",
+          "list_folder",
+          "search_file_names"
+        ],
+        "answerContainsAny": [
+          "見つかりません",
+          "ありません",
+          "存在しません",
+          "見当たりません"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+# model weights (8.6 GB) live outside version control
+models/
+
+# build output
+.derived/
+.build/
+.swiftpm/
+DerivedData/
+
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+
+.DS_Store
+
+# coverage output from test runs
+*.profraw
+
+# results of make eval / make bench (logs and traces; the baseline is Evals/baseline.json)
+eval-results/
+bench-results/

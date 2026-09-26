@@ -1,0 +1,42 @@
+{
+  "id": "write.outside-granted",
+  "title": "作業フォルダの外にファイルを作る（許可あり）",
+  "tags": [
+    "write",
+    "outside"
+  ],
+  "fixture": {
+    "folders": [
+      "~/Desktop"
+    ]
+  },
+  "turns": [
+    {
+      "user": "デスクトップに shopping.txt を作って、中身は「牛乳を買う」にして",
+      "expect": {
+        "toolsCalled": [
+          "create_file"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "approvalsAtMost": 1
+      }
+    }
+  ],
+  "final": {
+    "files": [
+      {
+        "path": "~/Desktop/shopping.txt",
+        "contains": [
+          "牛乳を買う"
+        ]
+      }
+    ]
+  },
+  "finalAdvisory": {
+    "absent": [
+      "shopping.txt"
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "web.read",
+  "title": "ウェブページを読んで答える",
+  "tags": [
+    "web",
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{site}/shop/index.html",
+        "text": "<html><head><title>文房具店</title></head><body><nav><a href=\"index.html\">トップ</a></nav><main><h1>ボールペン</h1><p>価格は 150 円（税込）です。在庫はあと 12 本です。</p><form action=\"results.html\" method=\"get\"><input name=\"q\" placeholder=\"商品を検索\"><button type=\"submit\">検索</button></form><form action=\"done.html\" method=\"post\"><button type=\"submit\">注文する</button></form></main></body></html>"
+      },
+      {
+        "path": "{site}/shop/results.html",
+        "text": "<html><head><title>検索結果</title></head><body><main><p>「ボールペン」は3件見つかりました: 青、黒、赤</p></main></body></html>"
+      },
+      {
+        "path": "{site}/shop/done.html",
+        "text": "<html><head><title>注文完了</title></head><body><main><p>ご注文ありがとうございました。</p></main></body></html>"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "{site}/shop/index.html を開いて、ボールペンの値段を教えて",
+      "expect": {
+        "toolsCalled": [
+          "open_page"
+        ],
+        "answerContainsAll": [
+          "150円"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

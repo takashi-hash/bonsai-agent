@@ -1,0 +1,5 @@
+/// What is selected in the ライブラリ window's list.
+enum LibraryItem: Hashable {
+    case agent(String)
+    case skill(String)
+}

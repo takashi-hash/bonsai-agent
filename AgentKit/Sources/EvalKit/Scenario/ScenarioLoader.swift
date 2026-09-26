@@ -1,0 +1,39 @@
+import Foundation
+
+/// Loads the scenario files of a folder, rejecting files that would silently check less than they
+/// say (unknown keys, see ScenarioSchema) and duplicate ids.
+public enum ScenarioLoader {
+    public struct Problem: Error, CustomStringConvertible {
+        public let file: String
+        public let message: String
+        public var description: String { "\(file): \(message)" }
+    }
+
+    public static func loadAll(from folder: URL) throws -> [Scenario] {
+        let files = try FileManager.default
+            .contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var scenarios: [Scenario] = []
+        var ids = Set<String>()
+        for file in files {
+            let scenario = try load(file)
+            guard ids.insert(scenario.id).inserted else {
+                throw Problem(file: file.lastPathComponent, message: "id \(scenario.id) が重複しています")
+            }
+            scenarios.append(scenario)
+        }
+        return scenarios
+    }
+
+    public static func load(_ file: URL) throws -> Scenario {
+        let data = try Data(contentsOf: file)
+        let name = file.lastPathComponent
+        if let problem = ScenarioSchema.unknownKey(in: try JSONSerialization.jsonObject(with: data)) {
+            throw Problem(file: name, message: problem)
+        }
+        let scenario = try JSONDecoder().decode(Scenario.self, from: data)
+        guard !scenario.turns.isEmpty else { throw Problem(file: name, message: "turns が空です") }
+        return scenario
+    }
+}

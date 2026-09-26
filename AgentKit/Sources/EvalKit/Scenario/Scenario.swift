@@ -1,0 +1,16 @@
+/// One evaluation case: files to start with, what the person says, and what must be true
+/// afterwards. Stored as JSON in Evals/scenarios. `expect` checks decide pass/fail;
+/// `advisory` checks are recorded as quality signals but do not fail the case.
+public struct Scenario: Codable, Sendable {
+    public var id: String
+    public var title: String
+    public var tags: [String]
+    public var fixture: Fixture?
+    /// How the stand-in person answers every card: adding a working folder (to change something
+    /// outside them), sending a web form, changing a file after a web page was read. Defaults to
+    /// approve.
+    public var approval: ApprovalPolicy?
+    public var turns: [Turn]
+    public var final: StateExpectation?
+    public var finalAdvisory: StateExpectation?
+}

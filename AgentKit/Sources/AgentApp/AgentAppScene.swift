@@ -1,0 +1,34 @@
+import AgentUI
+import SwiftUI
+
+/// The app's scenes: the chat window and the ライブラリ window (agents and skills, ⌘L). The
+/// browser, the approvals and the working folders exist once (Composition), and a web page can be
+/// shown by one view only, so a second chat window would show the same cards and stop the app when
+/// a page opens. So the window group's "New Window" is replaced by the File menu's 新しい会話 (⌘N),
+/// which is disabled whenever the window cannot start over (an empty replacement took the whole
+/// File menu away, 閉じる with it). The Xcode app target only wraps this.
+public struct AgentAppScene: Scene {
+    public init() {}
+
+    public var body: some Scene {
+        WindowGroup("Bonsai Agent") {
+            ChatView(
+                folders: Composition.workingFolders, approvals: Composition.approvals, undo: Composition.changes,
+                page: Composition.browser.page, agents: Composition.agents, conversations: Composition.conversations
+            ) { record in
+                try await Composition.startConversation(for: record)
+            }
+        }
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                NewConversationCommand()
+            }
+            CommandGroup(after: .windowList) {
+                LibraryWindow.Command()
+            }
+        }
+        Window("ライブラリ", id: LibraryWindow.id) {
+            LibraryView(agents: Composition.agents)
+        }
+    }
+}

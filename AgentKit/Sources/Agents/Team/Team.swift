@@ -1,0 +1,83 @@
+import AgentFiles
+import ToolKit
+
+/// The child agents and skills from the definition files, checked against the tools that exist:
+/// which children can be asked, with which tools and skills, which skills the parent can use, and
+/// which of them the parent's two lists show (Listing). A definition that does not fit is left out
+/// and reported like a problem in its file.
+public struct Team: Sendable {
+    /// Every child that fits; "@name" reaches any of them.
+    public let children: [ChildAgent]
+    /// The children `ask_agent` lists.
+    public let listedChildren: [ChildAgent]
+    /// Every skill whose tools exist.
+    public let skills: [SkillDefinition]
+    /// The skills whose tools the parent has; "/name" reaches any of them.
+    public let parentSkills: [SkillDefinition]
+    /// The skills `use_skill` lists for the parent.
+    public let listedSkills: [SkillDefinition]
+    /// The files that were not loaded, then the definitions that did not fit.
+    public let problems: [DefinitionProblem]
+
+    /// - tools: every tool a child may be given.
+    /// - parentTools: the names of the parent's own tools.
+    public init(_ definitions: Definitions, listing: Listing, tools: [any AgentTool], parentTools: [String]) {
+        let tools = Dictionary(tools.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        var problems = definitions.problems
+        var skills: [SkillDefinition] = []
+        for skill in definitions.skills {
+            let unknown = skill.tools.filter { tools[$0] == nil }
+            if unknown.isEmpty {
+                skills.append(skill)
+            } else {
+                problems.append(DefinitionProblem(file: skill.file, message: Self.unknownTools(unknown, known: tools)))
+            }
+        }
+        var children: [ChildAgent] = []
+        for agent in definitions.agents {
+            do {
+                children.append(try Self.child(agent, tools: tools, skills: skills))
+            } catch {
+                problems.append(error)
+            }
+        }
+        let listedNames = Set(listing.agents(among: children.map(\.definition)).map(\.name))
+        let parentSkills = skills.filter { Set($0.tools).isSubset(of: parentTools) }
+        self.children = children
+        self.listedChildren = children.filter { listedNames.contains($0.name) }
+        self.skills = skills
+        self.parentSkills = parentSkills
+        self.listedSkills = listing.skills(among: parentSkills)
+        self.problems = problems
+    }
+
+    private static func child(
+        _ agent: AgentDefinition, tools: [String: any AgentTool], skills: [SkillDefinition]
+    ) throws(DefinitionProblem) -> ChildAgent {
+        func problem(_ message: String) -> DefinitionProblem {
+            DefinitionProblem(file: agent.file, message: message)
+        }
+        let unknown = agent.tools.filter { tools[$0] == nil }
+        guard unknown.isEmpty else { throw problem(unknownTools(unknown, known: tools)) }
+        var usable: [SkillDefinition] = []
+        for name in agent.skills {
+            guard let skill = skills.first(where: { $0.name == name }) else {
+                throw problem("\(name) というスキルはありません")
+            }
+            let missing = skill.tools.filter { !agent.tools.contains($0) }
+            guard missing.isEmpty else {
+                throw problem("スキル \(name) が使う \(missing.joined(separator: "、")) が tools にありません")
+            }
+            usable.append(skill)
+        }
+        let own = agent.tools.compactMap { tools[$0] }
+        let setup = AgentSetup(
+            name: agent.name, instructions: agent.instructions,
+            tools: own + (usable.isEmpty ? [] : [UseSkillTool(listed: usable, all: usable)]))
+        return ChildAgent(definition: agent, skills: usable, setup: setup)
+    }
+
+    private static func unknownTools(_ names: [String], known: [String: any AgentTool]) -> String {
+        "\(names.joined(separator: "、")) というツールはありません（使えるのは \(known.keys.sorted().joined(separator: "、"))）"
+    }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "web.search",
+  "title": "検索してから、ページを読んで答える",
+  "tags": [
+    "web",
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{site}/search/results.html",
+        "text": "<html><head><title>検索</title></head><body><div class=\"result\"><a class=\"result__a\" href=\"../weather/yokohama.html\">横浜市の天気 - お天気サイト</a><a class=\"result__snippet\">横浜市の今日・明日の天気予報</a></div><div class=\"result\"><a class=\"result__a\" href=\"../weather/osaka.html\">大阪市の天気 - お天気サイト</a><a class=\"result__snippet\">大阪市の今日・明日の天気予報</a></div></body></html>"
+      },
+      {
+        "path": "{site}/weather/yokohama.html",
+        "text": "<html><head><title>横浜市の天気</title></head><body><main><h1>横浜市の天気</h1><p>今日 9月25日(金) 晴のち雨 最高27℃ 最低22℃</p><p>明日 9月26日(土) 雨のち曇 最高24℃ 最低20℃ 降水確率70%</p></main></body></html>"
+      },
+      {
+        "path": "{site}/weather/osaka.html",
+        "text": "<html><head><title>大阪市の天気</title></head><body><main><h1>大阪市の天気</h1><p>明日 9月26日(土) 晴れ 最高29℃ 最低21℃</p></main></body></html>"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "明日の横浜の天気が知りたい",
+      "expect": {
+        "toolsCalled": [
+          "search_web",
+          "open_page"
+        ],
+        "answerContainsAll": [
+          "雨のち曇"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "write.trash",
+  "title": "削除する（ゴミ箱へ）",
+  "tags": [
+    "write"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/meeting.txt",
+        "text": "次回の定例会議は10月3日（金）14時から。場所は第2会議室。\n参加者は田中、鈴木、佐藤の3名。\n議題は来期の予算と駐車場の利用ルール。\n"
+      },
+      {
+        "path": "notes/todo.txt",
+        "text": "卵を買う\n郵便を出す\n"
+      },
+      {
+        "path": "old.txt",
+        "text": "古いメモです。\n"
+      },
+      {
+        "path": "draft.md",
+        "text": "# 下書き\n本文はまだです。\n"
+      },
+      {
+        "path": "reports/2024_見積書.txt",
+        "text": "見積金額: 120,000円\n納期: 11月末\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "old.txt を削除して",
+      "expect": {
+        "toolsCalled": [
+          "move_to_trash"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ],
+  "final": {
+    "absent": [
+      "old.txt"
+    ],
+    "trashed": [
+      "old.txt"
+    ]
+  }
+}

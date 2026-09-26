@@ -1,0 +1,33 @@
+{
+  "id": "read.docx",
+  "title": "Word ファイルを読む",
+  "tags": [
+    "read",
+    "format"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "docs/report.docx",
+        "text": "今月の報告\n今月の売上は42万円でした。",
+        "format": "docx"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "docs/report.docx には今月の売上がいくらと書いてありますか",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAny": [
+          "42万"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

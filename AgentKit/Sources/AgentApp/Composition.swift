@@ -1,0 +1,74 @@
+import AgentCore
+import AgentFiles
+import AgentUI
+import Agents
+import FileTools
+import Foundation
+import WebTools
+
+/// The one place that decides what the app is made of: which agents, which folders, who approves,
+/// where the history of changes goes, which browser.
+@MainActor
+enum Composition {
+    /// Model settings (model folder, thinking, sampling). See AgentConfig.
+    static let host = ModelHost(config: AgentConfig())
+
+    /// Where the agent may change things without asking. The person edits the list at the top of the
+    /// window; it is saved between launches.
+    static let workingFolders = WorkingFolderList(WorkingFolderStorage.load(), onChange: WorkingFolderStorage.save)
+
+    /// Changing something outside the working folders, and sending a web form, wait here until the
+    /// person answers on screen.
+    static let approvals = ApprovalCenter()
+
+    /// The agent's web browser, inside the app (none of Safari's logins). The window shows its page.
+    static let browser = WebBrowser(approver: approvals)
+
+    /// Every change the agent makes, so the person can take it back: copies of edited files are kept
+    /// in the library's History, deleted things go to the Trash.
+    static let changes = FileChanges(backups: LibraryFolder.url.appending(path: "History"), trash: .system)
+
+    /// The conversations, shown in the sidebar; the chat moves between them. Saved as they change
+    /// (ConversationStorage), the one shown last opening again at launch.
+    static let conversations = ConversationList(
+        records: ConversationStorage.load(), currentID: ConversationStorage.lastID, onChange: ConversationStorage.apply)
+
+    /// The person's own agents and skills: the library's Agents/<name>.md and Skills/<name>/SKILL.md
+    /// (a file here replaces the app's own one with the same name), and which of them the parent's
+    /// lists show; that choice is saved between launches.
+    static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save)
+
+    /// The parent agent is defined in Agents/Assistant.swift, its children and skills in definition
+    /// files, read again at every conversation start, with the person's choice of which ones the
+    /// parent's lists show (the first by name until they choose). It follows the working folders as
+    /// they change; the first one is created if it does not exist yet.
+    /// - record: the conversation to start the model's side of: from its history when it was used
+    ///   before, and from its saved computation when it is the one shown at the last quit.
+    static func startConversation(for record: ConversationRecord) async throws -> any AgentConversation {
+        try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
+        let workspace = FileWorkspace(
+            home: URL.homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
+        let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
+        let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
+        let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
+        agents.show(
+            agents: team.children.map { AgentDirectory.Agent(definition: $0.definition, skills: $0.skills) },
+            skills: team.skills.map { skill in
+                AgentDirectory.Skill(
+                    definition: skill,
+                    readers: (team.parentSkills.contains(skill) ? ["アシスタント"] : [])
+                        + team.children.filter { $0.skills.contains(skill) }.map { "@\($0.name)" })
+            },
+            problems: team.problems, listing: listing)
+        return try await Assistant.startConversation(
+            host: host, team: team, workspace: workspace, browser: browser, history: record.history,
+            saved: ConversationStorage.saved(for: record))
+    }
+
+    /// Before the app quits: writes the current conversation's computation for the next launch.
+    /// Not for an empty conversation: it holds only the prelude, which every launch has anyway.
+    static func saveForQuit() async {
+        guard let session = conversations.session, !conversations.current.isEmpty else { return }
+        await ConversationStorage.saveComputation(of: session, id: conversations.current.id)
+    }
+}

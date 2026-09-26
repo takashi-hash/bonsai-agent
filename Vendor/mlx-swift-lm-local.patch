@@ -1,0 +1,121 @@
+--- a/Libraries/MLXLMCommon/Chat.swift
++++ b/Libraries/MLXLMCommon/Chat.swift
+@@ -49,6 +49,18 @@
+                 guard case .calls(let calls) = storage else { return nil }
+                 return calls
+             }
++
++            // BEGIN local addition 4 (Bonsai Agent, see Vendor/README.md)
++            /// The calls of an assistant message, readable outside the package so a session's
++            /// messages (`ChatSession.history()`) can be written down and given back as `history:`.
++            public var toolCalls: [ToolCall]? { calls }
++
++            /// The call a tool message answers, as given to `Chat.Message.tool(_:id:name:)`.
++            public var toolResult: (id: String?, name: String?)? {
++                guard case .result(let id, let name) = storage else { return nil }
++                return (id, name)
++            }
++            // END local addition 4
+         }
+ 
+         public init(
+--- a/Libraries/MLXLMCommon/ChatSession.swift
++++ b/Libraries/MLXLMCommon/ChatSession.swift
+@@ -632,6 +632,49 @@
+         self.speculativeDecoding = speculativeDecoding
+     }
+ 
++    // BEGIN local addition (Bonsai Agent, see Vendor/README.md)
++    /// Initialize the `ChatSession` with a prompt cache that holds exactly `cachedTokens`: the
++    /// tokens every conversation of this setup starts with (the rendered system prompt and tool
++    /// definitions). Unlike the raw cache initializers, the session keeps its structured
++    /// transcript: each turn renders the whole conversation and computes only what comes after
++    /// the tokens the cache already holds, exactly as between turns of one session.
++    ///
++    /// - Parameters:
++    ///   - promptCache: a cache (and model state) holding exactly `cachedTokens`; the session
++    ///     appends to it, so pass a copy when the same prefix starts several sessions
++    ///   - cachedTokens: the tokens the cache holds, a prefix of every rendered first turn
++    ///   - history: messages the session already had (without the system prompt); the first turn
++    ///     renders them after the instructions and computes them after the cached tokens
++    public init(
++        _ model: ModelContainer,
++        instructions: String?,
++        promptCache: consuming PromptCacheSnapshot,
++        cachedTokens: [Int],
++        history: [Chat.Message] = [],
++        generateParameters: GenerateParameters = .init(),
++        additionalContext: [String: any Sendable]? = nil,
++        tools: [ToolSpec]? = nil,
++        toolDispatch: (@Sendable (ToolCall) async throws -> String)? = nil
++    ) {
++        self.model = model
++        self.instructions = instructions
++        self.cache = .init(
++            .kvcache(
++                .init(
++                    cache: promptCache.cache,
++                    state: promptCache.state,
++                    conversation: Conversation(messages: history, cachedTokens: cachedTokens),
++                    plan: (try? generateParameters.kvCachePlan()) ?? .disabled)))
++        self.loadedDraftModel = .init(nil)
++        self.processing = .init(resize: CGSize(width: 512, height: 512))
++        self.generateParameters = generateParameters
++        self.components = .init()
++        self.tools = tools
++        self.toolDispatch = toolDispatch
++        self.additionalContext = additionalContext
++        self.speculativeDecoding = nil
++    }
++    // END local addition
+ 
+     /// Initialize the `ChatSession` with a prompt cache and the model state that belongs with it.
+     ///
+@@ -1594,8 +1637,47 @@
+             default:
+                 throw ChatSessionError.noCacheAvailable
+             }
++        }
++    }
++
++    // BEGIN local addition 2 (Bonsai Agent, see Vendor/README.md)
++    /// Saves the KV cache with the model state and, as the metadata "tokens", the exact tokens the
++    /// cache holds, so a later session can start from it together with the messages restored
++    /// (the initializer with `promptCache:cachedTokens:history:`) and read only what is new.
++    ///
++    /// - Parameters:
++    ///   - url: the file to write
++    ///   - metadata: the caller's own entries, kept beside "tokens"
++    /// - Throws: ``ChatSessionError/noCacheAvailable`` before any generation, or when the token
++    ///   ledger was invalidated (a cancelled turn), or any error of the file write
++    public func saveConversationCache(to url: URL, metadata: [String: String] = [:]) async throws {
++        try await cache.read { cache in
++            guard case .kvcache(let stored) = cache, let conversation = stored.conversation,
++                !conversation.cachedTokens.isEmpty
++            else { throw ChatSessionError.noCacheAvailable }
++            var metadata = metadata
++            metadata["tokens"] = conversation.cachedTokens.map(String.init).joined(separator: ",")
++            try savePromptCache(url: url, cache: stored.main.cache, metadata: metadata, state: stored.state)
+         }
+     }
++    // END local addition 2
++
++    // BEGIN local addition 3 (Bonsai Agent, see Vendor/README.md)
++    /// The messages the session holds, in the order the chat template renders them: what the
++    /// initializer received as `history:` and the turns since (each user message, the assistant's
++    /// text with the calls of that generation pass, each tool's result). A cancelled or empty
++    /// generation leaves no assistant turn behind, exactly as in the session's own transcript.
++    /// Waits for a running turn to end.
++    public func history() async -> [Chat.Message] {
++        await cache.read { cache in
++            switch cache {
++            case .empty: SendableBox<[Chat.Message]>([])
++            case .kvcache(let stored): SendableBox(stored.conversation?.messages ?? [])
++            case .history(let history): SendableBox(history)
++            }
++        }.consume()
++    }
++    // END local addition 3
+ }
+ 
+ /// Errors thrown by ``ChatSession``.

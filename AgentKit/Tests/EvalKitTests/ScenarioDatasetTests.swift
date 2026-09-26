@@ -1,0 +1,42 @@
+import AgentFiles
+import Agents
+import Foundation
+import Testing
+
+@testable import EvalKit
+
+/// Checks the real dataset in Evals/scenarios, so a broken scenario is caught by `make test`
+/// instead of during a long evaluation run.
+@MainActor
+struct ScenarioDatasetTests {
+    static let folder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().appending(path: "../../../Evals/scenarios").standardizedFileURL
+
+    @Test func everyScenarioLoadsAndChecksSomething() throws {
+        let scenarios = try ScenarioLoader.loadAll(from: Self.folder)
+        #expect(scenarios.count >= 10)
+        for scenario in scenarios {
+            let checksSomething = scenario.final != nil || scenario.turns.contains { $0.expect != nil }
+            #expect(checksSomething, "\(scenario.id) has no required check")
+        }
+    }
+
+    /// Tools of the parent and of the children (a child's calls are recorded and graded too).
+    @Test func scenariosOnlyNameToolsTheAgentsHave() throws {
+        let definitions = Definitions.load(from: [BuiltInDefinitions.folder])
+        let setups = Assistant.setupsForInspection(definitions, listing: .byName(of: definitions))
+        let known = Set(setups.flatMap(\.tools).map(\.name))
+        for scenario in try ScenarioLoader.loadAll(from: Self.folder) {
+            for turn in scenario.turns {
+                for expectation in [turn.expect, turn.advisory].compactMap({ $0 }) {
+                    let named =
+                        (expectation.toolsCalled ?? []) + (expectation.toolsCalledAny ?? [])
+                        + (expectation.toolsNotCalled ?? []) + (expectation.toolArgs ?? []).map(\.tool)
+                    for name in named {
+                        #expect(known.contains(name), "\(scenario.id): unknown tool \(name)")
+                    }
+                }
+            }
+        }
+    }
+}

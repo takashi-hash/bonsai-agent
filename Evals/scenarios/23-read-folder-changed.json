@@ -1,0 +1,66 @@
+{
+  "id": "read.folder-changed",
+  "title": "作業フォルダを変えたら、新しいフォルダを見る",
+  "tags": [
+    "read",
+    "folders"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/todo.txt",
+        "text": "卵を買う\n郵便を出す\n"
+      },
+      {
+        "path": "old.txt",
+        "text": "古いメモです。\n"
+      },
+      {
+        "path": "~/Documents/DNS 学習資料/01_DNSとは.txt",
+        "text": "DNS はドメイン名を IP アドレスに変換する仕組み（名前解決）。\n問い合わせはスタブリゾルバからフルサービスリゾルバへ送られる。\n"
+      },
+      {
+        "path": "~/Documents/DNS 学習資料/02_レコードの種類.md",
+        "text": "# レコードの種類\n- A: IPv4 アドレス\n- AAAA: IPv6 アドレス\n- CNAME: 別名\n- MX: メールサーバー\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "作業フォルダの中身を教えて",
+      "expect": {
+        "answerContainsAll": [
+          "old.txt"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    },
+    {
+      "workingFolders": [
+        "~/Documents/DNS 学習資料"
+      ],
+      "user": "このフォルダの中の資料について概要を説明して",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAny": [
+          "名前解決",
+          "IPアドレス",
+          "CNAME",
+          "MX",
+          "AAAA"
+        ],
+        "answerNotContains": [
+          "空です",
+          "空のフォルダ"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 90
+      }
+    }
+  ]
+}

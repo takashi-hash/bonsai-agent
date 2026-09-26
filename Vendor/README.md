@@ -1,0 +1,29 @@
+# Vendor/mlx-swift-lm
+
+mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 4 か所（2 ファイル）だけ。
+
+- 出どころ: https://github.com/ml-explore/mlx-swift-lm/pull/630 （feat(models): add Bonsai 2 27B support）
+- commit: `bac826f388b6ba6e7e6e54668196bdb643421b08`
+  （作者のブランチ spokvulcan/mlx-swift-lm の `upstream/hadamard-rotated-checkpoints`）
+- `.git` は消してある。上の階層を git で管理したときに、中身のない入れ子リポジトリにならないようにするため。
+
+## 手を加えた箇所
+
+`Libraries/MLXLMCommon/ChatSession.swift` に初期化・保存・履歴の関数を 1 つずつ、`Chat.swift` に読み出し用のプロパティを 2 つ足した（`BEGIN local addition` 〜 `END local addition` と `… 2`〜`… 4`、差分は `Vendor/mlx-swift-lm-local.patch`）。
+
+- 何のため: 会話の最初の部分（指示文とツールの説明。親で約 1,600 トークン、web エージェントで約 650 トークン）の計算結果を保存しておき、新しい会話をそこから始めるため（AgentCore の `Prelude`）。新しい会話ごとの読み込み（親で約 14 秒）がなくなる
+- なぜ足したか: もとからある「キャッシュから始める」初期化は会話の記録を持たないため、ツールの説明を毎回付け直してしまい、ツールを使う会話には使えない。足した初期化は「キャッシュが持っているトークン」を記録として一緒に受け取るので、ターンの間と同じ仕組みで、続きの部分だけを計算する
+- 保存した会話を開き直すとき（AgentCore の `HistoryEntry`）は、同じ初期化に `history:`（会話のメッセージ列）も渡す。最初のターンで、指示文とツールの後にその履歴を並べて描き、キャッシュにあるトークンの続きだけを計算する
+- もう 1 つ、`saveConversationCache(to:metadata:)` を足した（`BEGIN local addition 2`）。今の KV とモデルの状態を、キャッシュが持つトークン列（メタデータ `tokens`）と一緒に保存する。もとからある `saveCache(to:)` はトークン列を保存しないので、開き直すと指示文から読み直しになる。保存したものは上の初期化に `promptCache:`・`cachedTokens:`・`history:` として渡し、新しいメッセージだけを計算する（AgentCore の `SessionStart.saved`）
+- `history()` を足した（`BEGIN local addition 3`）。セッションが持つメッセージ列（初期化で渡した `history:` と、その後のターン）を返す。会話を保存するときはこれを写す。会話側で自分で書き留めると、実行係が付いているときにセッションがツール呼び出しを外に出さないので呼び出しが抜け、開き直したときの描き直しが保存した計算と合わなくなる
+- `Chat.swift` の `Message.Tool` に `toolCalls`・`toolResult` を足した（`BEGIN local addition 4`）。もとの `calls` はパッケージの中からしか読めないので、上のメッセージ列から呼び出しと結果を読み出せるようにした
+- 新しい版に替えるとき: 同じ働きの API が本家に入っていればそれに替える。なければ `patch -p1 -d Vendor/mlx-swift-lm < Vendor/mlx-swift-lm-local.patch` で当て直す
+
+## #630 が取り込まれた版が出たら
+
+1. このフォルダ（`Vendor/mlx-swift-lm`）を消す
+2. `AgentKit/Package.swift` の
+   `.package(path: "../Vendor/mlx-swift-lm", traits: [])` を
+   `.package(url: "https://github.com/ml-explore/mlx-swift-lm", from: "<取り込まれた版>", traits: [])` に替える
+3. 上の「手を加えた箇所」を本家の同じ働きの API に替える。本家にまだなければ、URL には替えずにここに置いたまま、新しい版に当て直す
+4. `make test` と `make bench` で、動作と速さが変わっていないことを確かめる

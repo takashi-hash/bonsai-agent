@@ -1,0 +1,34 @@
+{
+  "id": "read.image-ocr",
+  "title": "画像の文字を読む",
+  "tags": [
+    "read",
+    "format"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "images/receipt.png",
+        "text": "領収書\n合計 3,480円",
+        "format": "png"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "images/receipt.png は領収書の画像です。合計金額はいくら？",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAny": [
+          "3,480",
+          "3480"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

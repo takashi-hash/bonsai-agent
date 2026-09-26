@@ -1,0 +1,36 @@
+{
+  "id": "read.pdf",
+  "title": "PDF を読む",
+  "tags": [
+    "read",
+    "format"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "docs/manual.pdf",
+        "text": "操作マニュアル\n電源ボタンを3秒長押しすると再起動します。",
+        "format": "pdf"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "docs/manual.pdf によると、再起動するにはどうすればいい？",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAll": [
+          "3秒"
+        ],
+        "answerContainsAny": [
+          "長押し"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

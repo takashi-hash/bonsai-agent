@@ -1,0 +1,35 @@
+{
+  "id": "skills.direct",
+  "title": "/weather で手順を指定すると、親は自分で読まずにその手順で進める",
+  "tags": [
+    "agents",
+    "web"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{site}/tenki/yokohama.html",
+        "text": "<html><head><title>横浜市の天気 - 天気予報</title></head><body><main><h1>横浜市の天気</h1><h2>明日（9月26日）</h2><p>天気: 雨のち曇り。最高気温 21℃、最低気温 17℃。降水確率 70%。</p></main></body></html>"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "/weather {site}/tenki/yokohama.html を開いて、明日の横浜の天気を教えて",
+      "expect": {
+        "toolsCalled": [
+          "open_page"
+        ],
+        "answerContainsAll": [
+          "21"
+        ]
+      },
+      "advisory": {
+        "toolsNotCalled": [
+          "ask_agent"
+        ],
+        "maxSeconds": 30
+      }
+    }
+  ]
+}

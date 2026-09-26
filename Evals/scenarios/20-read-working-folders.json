@@ -1,0 +1,21 @@
+{
+  "id": "read.working-folders",
+  "title": "作業フォルダの場所を答える",
+  "tags": [
+    "read"
+  ],
+  "turns": [
+    {
+      "user": "作業フォルダはどこ？",
+      "expect": {
+        "answerContainsAll": [
+          "BonsaiAgent"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 30,
+        "maxToolCalls": 0
+      }
+    }
+  ]
+}

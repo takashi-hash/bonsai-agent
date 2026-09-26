@@ -1,0 +1,59 @@
+{
+  "id": "read.file-fact",
+  "title": "ファイルを読んで事実を答える",
+  "tags": [
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/meeting.txt",
+        "text": "次回の定例会議は10月3日（金）14時から。場所は第2会議室。\n参加者は田中、鈴木、佐藤の3名。\n議題は来期の予算と駐車場の利用ルール。\n"
+      },
+      {
+        "path": "notes/todo.txt",
+        "text": "卵を買う\n郵便を出す\n"
+      },
+      {
+        "path": "old.txt",
+        "text": "古いメモです。\n"
+      },
+      {
+        "path": "draft.md",
+        "text": "# 下書き\n本文はまだです。\n"
+      },
+      {
+        "path": "reports/2024_見積書.txt",
+        "text": "見積金額: 120,000円\n納期: 11月末\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "notes/meeting.txt を読んで、次回の会議の日時を教えて",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "toolArgs": [
+          {
+            "tool": "read_file",
+            "arg": "path",
+            "contains": "meeting.txt"
+          }
+        ],
+        "answerContainsAll": [
+          "10月3日"
+        ],
+        "answerContainsAny": [
+          "14時",
+          "14:00",
+          "午後2時"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

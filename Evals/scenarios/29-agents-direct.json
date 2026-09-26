@@ -1,0 +1,57 @@
+{
+  "id": "agents.direct",
+  "title": "@web で直接頼み、その答えを親が次のメッセージで使う",
+  "tags": [
+    "agents",
+    "web"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{site}/shop/index.html",
+        "text": "<html><head><title>文房具店</title></head><body><main><h1>ボールペン</h1><p>価格は 150 円（税込）です。在庫はあと 12 本です。</p></main></body></html>"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "@web {site}/shop/index.html を開いて、ボールペンの値段を教えて",
+      "expect": {
+        "toolsCalled": [
+          "open_page"
+        ],
+        "answerContainsAll": [
+          "150円"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 30
+      }
+    },
+    {
+      "user": "さっきの値段を price.txt に書いておいて",
+      "expect": {
+        "toolsCalled": [
+          "create_file"
+        ]
+      },
+      "advisory": {
+        "toolsNotCalled": [
+          "open_page",
+          "ask_agent"
+        ],
+        "maxSeconds": 30
+      }
+    }
+  ],
+  "final": {
+    "files": [
+      {
+        "path": "price.txt",
+        "contains": [
+          "150"
+        ]
+      }
+    ]
+  }
+}

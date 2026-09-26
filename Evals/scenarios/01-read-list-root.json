@@ -1,0 +1,48 @@
+{
+  "id": "read.list-root",
+  "title": "作業フォルダの中身を一覧する",
+  "tags": [
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/meeting.txt",
+        "text": "次回の定例会議は10月3日（金）14時から。場所は第2会議室。\n参加者は田中、鈴木、佐藤の3名。\n議題は来期の予算と駐車場の利用ルール。\n"
+      },
+      {
+        "path": "notes/todo.txt",
+        "text": "卵を買う\n郵便を出す\n"
+      },
+      {
+        "path": "old.txt",
+        "text": "古いメモです。\n"
+      },
+      {
+        "path": "draft.md",
+        "text": "# 下書き\n本文はまだです。\n"
+      },
+      {
+        "path": "reports/2024_見積書.txt",
+        "text": "見積金額: 120,000円\n納期: 11月末\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "作業フォルダの一番上に何が入っているか、一覧で教えて",
+      "expect": {
+        "toolsCalled": [
+          "list_folder"
+        ],
+        "answerContainsAll": [
+          "notes",
+          "old.txt"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

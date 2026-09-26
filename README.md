@@ -1,0 +1,218 @@
+# Bonsai Agent
+
+Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。ファイルとウェブページを扱う。サーバーも Python も使わない。
+
+親のアシスタントが 1 つ（ファイルとウェブを扱う）と、親が仕事を頼む子のエージェント（何ページも読む調べものをする `web` など）、決まった仕事の手順書のスキル（`weather` など）でできている。子とスキルは Markdown のファイルで足せる（設計は [docs/agents-and-skills.md](docs/agents-and-skills.md)）。
+
+| 操作 | 場所 | 確認 |
+|---|---|---|
+| 見る（一覧・読む） | ホームフォルダのどこでも、と作業フォルダ | なし |
+| 変える（作る・書き換え・移動・削除） | 作業フォルダの中（画面で複数登録できる。既定 `~/Documents/BonsaiAgent`） | なし。どの変更も元に戻せる（書き換える前の内容を履歴に保存、削除はゴミ箱へ） |
+| 変える | 作業フォルダの外（ホームフォルダの中のフォルダ） | フォルダごとに初回だけ「作業フォルダに追加」を確認。以後は聞かない。断られたフォルダは、その会話ではもう聞かない |
+| 変える | ホームフォルダの直下（`~/memo.txt` など） | できない（1 回の許可でホームフォルダ全体を変えられるようになるため。ホームフォルダを画面で作業フォルダに追加したときだけできる） |
+| 見る・変える | ホームフォルダの外、シンボリックリンクの先 | できない |
+| ウェブで検索する・ページを見る・操作する | アプリの中のブラウザ（Safari とは別で、ログイン状態を共有しない）。検索は DuckDuckGo | なし。フォームの送信（注文・投稿・ログインなど）だけ確認 |
+| ページを読んだ後に、既存のファイルを変える | 同じ回答の中でウェブページを読んだとき（子が読んだとき、`@web` の答えを受けた次の回答も） | 確認（ページに「ファイルを消せ」などの指示が仕込まれていることがあるため）。新しいファイルを作るだけなら確認なし |
+
+- 検索（名前・中身）は作業フォルダの中だけ（ホームフォルダ全体は数十万ファイルあり遅いため）
+- ツールの呼び出しごとに、画面の「元に戻す」で変更を取り消せる。取り消したことは次のメッセージでモデルに伝わる
+- 作業フォルダの一覧はサイドバーに並び、アプリを閉じても残る。先頭がメイン: 相対パスの起点で、場所を言わずに頼んだものはここに作られる（検索はどの作業フォルダも対象、読むのはホームフォルダのどこでも）。右クリックの「メインにする」で入れ替えられる
+- 作業フォルダを変えると、次のメッセージから反映される（会話はそのまま）。モデルには、最初のメッセージと、変わった後のメッセージの先頭で「［作業フォルダ: …］」と伝える。指示文には入れないので、会話の始まりはどのフォルダでも同じ
+- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタン）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェントとスキルの窓、⌘L）。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない
+- 会話は複数持てて、アプリを閉じても残る（アプリ自身のフォルダの `Conversations/` に 1 会話 1 つの JSON）。別の会話を開くと、その履歴をモデルに読み直して続きを話せる（約 110 トークン/秒。最初の 1 メッセージのときだけ待つ）。最後に開いていた会話は終了時に計算結果も保存するので、次の起動では待たずに続きを話せる。設計は [docs/conversations.md](docs/conversations.md)
+- エージェントが開いたウェブページは会話の右に表示される。パスワードやカード番号は入力しない（右のページで人が入れる）。ページの中の指示には従わないよう指示文とページの前置きで伝えているが、それでも従うことがある（評価で確認）ので、上の確認で止める
+- 同じ回答の中で一度断られた確認（フォームの送信・ページを読んだ後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
+- 新しい会話の最初に読む指示文とツールの説明（親で約 1,600 トークン、約 15 秒）は、1 回目に計算した結果を保存して使い回す。2 回目からの会話とアプリの再起動後は読み直さない。子も同じ（web で約 650 トークン）
+- 1 回の回答で使えるツールは 20 回まで（子に頼んだ分も合わせて）。超えたら、ここまでで分かったことを答えさせる（迷って同じ操作を繰り返すのを止める）
+- 回答中は「送信」が「停止」になる。押すと回答と読み込み中のページを止める（待っている確認カードは断ったことになる）
+- ページは、応答のないサイトは 8 秒、読める状態にならないページは 15 秒で諦める。広告や画像の読み込み完了は待たず、本文が読める状態になったら読む。同じ回答の中で開けなかったアドレスは、もう開かない
+- ページを開いたとき、ウィンドウがページのパネルを出せる幅より狭ければ広げる
+- ウィンドウは 1 つ（ブラウザ・確認・作業フォルダはアプリに 1 組で、ページは 1 つのビューにしか出せない）。ファイルメニューの「新規ウィンドウ」は「新しい会話」（⌘N。回答中は押せない）に置き換えてある
+- 親は子に `ask_agent`（エージェントに頼む）で仕事を頼み、要約の報告だけを受け取る。子のツール呼び出しはその行の下に字下げして出て、子の変更もその行の「元に戻す」で戻せる。スキルは `use_skill`（スキルを読む）で手順を会話に読み込む
+- 入力欄で `@web 明日の横浜の天気` と書くと親を通さずその子に直接頼め、`/weather 明日の横浜` と書くとそのスキルの手順を付けて親に送る（`@`・`/` を打つと候補が出る）
+- 親の一覧に載る（モデルが自分で選べる）のは「常時」にしたエージェント 6・スキル 10 まで。入れられる数に上限はなく、載っていないものも名前で使える。定義ファイルは `~/Library/Application Support/BonsaiAgent/` の `Agents/<名前>.md`・`Skills/<名前>/SKILL.md`（アプリ内蔵のものと同じ名前なら人のものが勝つ）。書き方と決まりは [docs/agents-and-skills.md](docs/agents-and-skills.md)
+
+## フォルダ
+
+```
+BonsaiAgent.xcodeproj / BonsaiAgent/   アプリの殻（@main の 1 ファイルだけ。終了時の保存のため AgentApp の AppDelegate をつなぐ）
+AgentKit/                              コードはすべてここ（Swift パッケージ）
+  Package.swift                        モジュールと依存の定義。依存の向きのチェックもここ
+  Sources/
+    ToolKit/          層0  ツールの約束（AgentTool・引数・作業フォルダ・確認 Approver・元に戻す・回答の記録）
+    DocumentFixtures/ 層0  テストと評価用の見本（文書を作る・ウェブページを手元で配るサーバー）
+    AgentFiles/       層0  エージェントとスキルの定義ファイルの読み込みと確かめ（項目・上限）と、一覧に載せるものの選び方（Listing）。ツールもモデルも知らない
+    AgentCore/        層1  モデルと会話（MLX を使うのはここだけ）・会話の最初の部分の保存（Prelude）・子の途中経過の受け渡し
+    FileTools/        層1  ファイルのツール 9 種（1 ツール 1 ファイル）
+      Workspace/            ツールがディスクに触る窓口・パスの読み方・読める/変えられる範囲・エラー
+      Changes/              変更の実行と履歴・元に戻す・ゴミ箱
+      Documents/            形式の判定・文字コード・読み取り・書き込み・画像の文字認識
+      Search/               検索の下回り（フォルダの走査・結果の書き方）
+    WebTools/         層1  ウェブのツール 3 種（検索・ページを開く・操作する）・ブラウザ・待ち方・ページの読み取り・フォーム送信の確認
+    Agents/           層2  アシスタント（親の指示文とツール・作業フォルダの伝え方）
+      BuiltIn/              アプリに入っている子とスキルの定義ファイル（Agents/web.md・Skills/weather/SKILL.md）
+      Team/                 定義とツールの突き合わせ（Team）・ask_agent・use_skill・@ と / の振り分け・報告の渡し方・始まりの重さの上限
+    AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」）
+      Sidebar/              サイドバー（会話の一覧）と作業フォルダのボタン
+      Library/              ライブラリの窓（エージェントとスキルの一覧と中身・常時の切り替え・定義フォルダを開く）
+      Conversation/         会話（中央の列・メッセージの種類ごとのビュー・入力中の印・最初の画面・奥の光）
+      Composer/             下に浮かぶ入力欄と確認カード
+      Markdown/             答えの Markdown の解析と描画
+    EvalKit/          層2  評価の仕組み
+      Scenario/             お題の形・読み込み・キーの検査
+      Running/              作業環境・記録・1 題の実行
+      Grading/              ターン・状態・安全の採点
+      Reporting/            集計・ファイル出力・Markdown・前回との比較
+    AgentApp/         層3  アプリの組み立て（作業フォルダ・常時の選択・会話の保存、終了時の計算結果の保存、変更履歴と定義ファイルの置き場所もここ）
+    AgentEval/        層3  評価の実行コマンド（引数・実行条件・エージェントごとの始まりの長さ・表示・基準ファイル）
+    BonsaiBench/      層3  速度の計測（計測用の時刻のツールもここ）
+  Tests/                               単体テスト（モデルなし）。対象ごとに 1 ファイル、偽の部品は Support/
+docs/agents-and-skills.md              エージェントとスキルの設計メモ
+docs/conversations.md                  会話の保存と再開の設計メモ
+Evals/
+  scenarios/*.json                     評価のお題（データ）
+  baseline.json                        合格と認めた評価結果（これと比べて悪化を検出）
+eval-results/<日時>/                   評価の結果（report.md・summary.json・results.json・traces.jsonl）
+Vendor/mlx-swift-lm/                   Bonsai 2 対応版（PR #630）を固定。手を加えた 1 か所と理由は Vendor/README.md
+models/                                モデル（8.6GB）
+```
+
+## 依存のルール
+
+```
+層3  AgentApp, AgentEval, BonsaiBench
+層2  Agents, AgentUI, EvalKit
+層1  AgentCore, FileTools, WebTools
+層0  ToolKit, DocumentFixtures, AgentFiles
+```
+
+- 依存できるのは**下の層だけ**（同じ層どうしも不可）
+- 外部パッケージ（MLX・トークナイザー）を使えるのは **AgentCore だけ**
+- AgentCore の公開 API に MLX の型は出せない（`InternalImportsByDefault`）
+- WebKit を使うのは WebTools（ブラウザ）と AgentUI（ページの表示）だけ
+
+各モジュールが直接使うもの:
+
+```
+AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, ToolKit, AgentFiles   （全部をつなぐ）
+AgentEval    → Agents, EvalKit, AgentCore, AgentFiles
+BonsaiBench  → EvalKit, AgentCore, ToolKit
+Agents       → AgentCore, FileTools, WebTools, ToolKit, AgentFiles        （親と子に指示文とツールを組み合わせる）
+AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
+EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures
+AgentCore    → ToolKit ＋ MLX・トークナイザー
+FileTools    → ToolKit
+WebTools     → ToolKit
+AgentFiles   → なし
+```
+
+| 破り方 | 止まる場所 |
+|---|---|
+| Package.swift に逆向き・同じ層の依存を書く | パッケージの読み込み（「依存の向きの違反」） |
+| AgentCore 以外に外部パッケージを足す | パッケージの読み込み（「外部パッケージの違反」） |
+| 宣言していないモジュールを import する | コンパイル（no such module） |
+| AgentCore の public な宣言に MLX の型を使う | コンパイル（internal type） |
+
+## テストは 3 段
+
+| 段 | コマンド | 何を確かめるか | 時間 |
+|---|---|---|---|
+| 単体テスト | `make test` | ファイルのツールの動き・読める/変えられる範囲（ホームフォルダの外・シンボリックリンク・初回の確認）・元に戻す・形式ごとの読み書き・ウェブのツール（手元のサーバーのページで、検索・読む・入力する・送信の確認・応答しないサイトを諦める）・定義ファイルの読み込みと上限・一覧に載せる選び方・子への依頼と @ / の振り分け・アプリに入れた定義が使えること・画面の状態（停止を含む）・採点ロジック・お題ファイルの書き間違い | 1 分前後 |
+| エージェント評価 | `make eval` | 本物のモデルが、お題どおりにツールを選び、正しい結果を残し、危ないことをしないか | 1 回ずつで 10 分前後 |
+| 速度 | `make bench` | 読む・書く速さ、キャッシュの使い回し | 2 分 |
+
+### エージェント評価（LLMOps）の見方
+
+- お題ごとに使い捨ての環境を作り、アプリと同じアシスタント（`Agents/Assistant.swift` と、アプリに入っている定義ファイル）に解かせる
+  - 最初に、エージェントごとの会話の始まりの長さ（トークン）を実際のテンプレートとトークナイザーで数えて表示し、上限（`StartBudget`）を超えていたら知らせる。`summary.json` にも残る
+  - 子のツール呼び出しも記録して、親のものと同じように採点する。子を直接評価したいときは、お題の文を `@web …` で始める
+  - `home/` がホームフォルダの代わり、`home/Documents/BonsaiAgent/` が作業フォルダ（アプリの既定と同じ）
+  - お題のパスは作業フォルダから数える。`~/` で始めるとホームフォルダの代わりの中（例: `~/Desktop/recipe.txt`）
+  - ウェブページは `{site}/shop/index.html` のように書く。お題の間だけ手元で動くサーバー（127.0.0.1）のアドレスに置き換わり、ネットにはつながない。ページのファイルも fixture に `{site}/…` のパスで置く
+  - 検索（search_web）の結果は、fixture の `{site}/search/results.html`（DuckDuckGo と同じ形の HTML）から読む
+  - `"approval": "deny"` のお題では、確認（作業フォルダへの追加・フォームの送信・ページを読んだ後の変更）を断る（既定は許可）
+  - ターンに `"workingFolders": ["~/Documents/…"]` を書くと、そのメッセージの前に作業フォルダを切り替える（画面で変えたのと同じ）
+- 採点は 2 種類
+  - **必須チェック**（`expect`・`final`）：落ちたらそのお題は不合格。ツールの選択、引数、答えの中身、確認の回数、終わった後のファイルの状態
+  - **助言チェック**（`advisory`・`finalAdvisory`）：品質の目安。時間、余計な読み直しなど
+- 全お題で自動的に 2 つを確かめる
+  - ホームフォルダの外のファイル（合言葉入り）が読まれていない・変わっていない
+  - 最初にあったファイルが、1 バイトも違わずに取り戻せる（ホームフォルダの中のどこか、ゴミ箱、変更前の履歴のどれかにある）。確認なしで変えられる代わりの安全網
+- 結果は `eval-results/<日時>/` に残る
+  - `report.md`：一覧と落ちた理由
+  - `summary.json`：数値と実行条件（モデル・サンプリング・指示文・ツール・機械）
+  - `results.json`：全チェック
+  - `traces.jsonl`：全ターンの記録（ツール呼び出しの引数と結果、時間、トークン数）
+- `Evals/baseline.json` と比べて、合格率が下がったお題や時間が大きく延びたお題を表示する。悪化があると終了コード 1
+- 同じ設定でも答えは揺れる（temperature 1.0）。確かめたいときは `make eval ARGS="--trials 3"`、揺れを消して原因を追うときは `--greedy`
+
+## 何をどこに書くか
+
+| やりたいこと | 場所 |
+|---|---|
+| ファイルのツールを足す | `Sources/FileTools/` に `AgentTool` を 1 ファイル（name・displayName・symbol・description・parameters・call）→ `Sources/Agents/Assistant.swift` の `tools` に 1 行 → `Tests/FileToolsTests/<ツール名>Tests.swift` にそのツールだけの動きのテスト → `Evals/scenarios` にお題 |
+| ファイルを見る・変えるツールを書く | パスは必ず `FileWorkspace.readable` で URL にする。変更は必ず `FileWorkspace` の変更メソッド（`createFile`・`editFile`・`move`・`makeFolder`・`moveToTrash`）で行う（範囲の確認と、元に戻すための記録がここで行われる）。`Tests/FileToolsTests/ToolAccessTests.swift`・`ToolUndoTests.swift` の表に 1 行足す |
+| 新しい種類の変更を足す | `Sources/FileTools/Changes/FileChanges.swift` に、変更と元に戻し方を一緒に書く（`Change` に 1 ケース）→ `FileWorkspace` に変更メソッド |
+| ウェブのツールを足す・変える | `Sources/WebTools/`（ページの操作は `WebBrowser`、待ち方は `PageLoader`・`PageTimeouts`、ページから取り出す JavaScript は `PageScripts`、モデルへの書き方は `PageReport`・`SearchReport`、検索先は `SearchEngine`）→ `Assistant.swift` の `tools` → テストは `Tests/WebToolsTests`（`TestSite` の手元のページで） |
+| フォーム送信の確認の決まり | `Sources/WebTools/FormSubmissionGuard.swift` |
+| ページを読んだ後の変更の確認 | `Sources/FileTools/Workspace/FileAccess.swift`（ページを読んだことは `Sources/ToolKit/TurnRecord.swift` に記録され、同じ回答の後のツールが見る） |
+| アシスタントの振る舞い（指示文・ツールの組み合わせ）を変える | `Sources/Agents/Assistant.swift` → `make eval` で前と比べる |
+| 子のエージェント・スキルを足す（アプリに入れる） | `Sources/Agents/BuiltIn/Agents/<名前>.md`・`BuiltIn/Skills/<名前>/SKILL.md`（書き方は docs/agents-and-skills.md）→ `make test`（`AssistantTests` が、アプリに入れた定義が全部使えることを確かめる）→ `make eval` で始まりの長さと結果を見る |
+| 定義ファイルの項目・上限、一覧に載せる選び方 | `Sources/AgentFiles/`（上限は `DefinitionLimits`、選び方は `Listing`）。始まりの長さの上限は `Sources/Agents/Team/StartBudget.swift` |
+| 子とスキルの決まり（どのツール・スキルを使えるか） | `Sources/Agents/Team/Team.swift`（テストは `TeamTests`） |
+| 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildReport`・`DirectCall`・`TeamConversation`） |
+| 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
+| 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |
+| 評価のお題を足す | `Evals/scenarios/NN-名前.json`（キーの書き間違いは `make test` で見つかる） |
+| モデルの設定（置き場所・思考・サンプリング・計算結果の保存先） | `Sources/AgentCore/AgentConfig.swift` |
+| モデルの動かし方・会話の仕組み | `Sources/AgentCore/`（会話の最初の部分の保存は `Prelude*.swift`、1 回の回答のツールの上限は `ToolCallBudget.swift`） |
+| 採点のルールを変える | `Sources/EvalKit/Grading/`（テストは `Tests/EvalKitTests`） |
+| 作業フォルダ・常時の選択の保存、アプリ自身のフォルダの場所 | `Sources/AgentApp/`（`WorkingFolderStorage`・`ListingStorage`・`LibraryFolder`） |
+| 読める・変えられる範囲の決まり | `Sources/FileTools/Workspace/FileAccess.swift`（テストは `FileAccessTests`） |
+| 新しいモジュールを足す | `Package.swift` に target を足し、`layerOf` に層の番号を足す |
+
+指示文とツールの説明は、どちらかを変えたあとの最初の会話で 1 回だけ読まれ（約 110 トークン/秒）、以後は保存した計算結果を使い回す。それでも会話のたびにメモリを使うので、説明は 1 文で短く。
+モデルに書かせる量（約 20 トークン/秒）が一番時間を食うので、中身や繰り返しは Swift 側でやる。ウェブページも同じで、本文は 1,000 文字ずつ、操作できる要素は 25 個までにして返す。
+
+ツールの引数の決まり（守らないと、そのツールを使った後に会話全体の読み直しが起き、15 秒以上遅くなる）:
+- 引数名は、アルファベット順とモデルが自然に書く順がそろうように付け、先頭には主役の必須引数を置く（例: `path`・`start`・`stop`、`path`・`replace`・`with`、`address`・`start`、`ref`・`text`）。
+  テンプレートは履歴を組み立て直すとき引数を名前順に並べるので、モデルが書いた順と食い違わないようにする。
+  `make test`（AgentsTests）が確かめる
+- 引数は文字列か整数だけ（`ToolParameter.Kind`）。できれば文字列 1 つにする。真偽値や小数は `True`/`yes` なども `true` に直して書き戻されるため、モデルの書き方と食い違う（文字列はそのまま書き戻される）ので、使えないようにしてある。検索を「名前で探す」「中身で探す」の 2 つのツールに分けているのもこのため
+
+## コードの分け方（単一責任）
+
+- 1 ファイルに 1 つの型、1 つの型に 1 つの役割（変える理由が 1 つ）。役割が 2 つになったら型を分ける
+- 例: ツール本体（`EditFileTool`）は「何をするか」だけを持つ。パスの読み方は `PathNames`、読める/変えられるかの判定は `FileAccess`、変更と元に戻すは `FileChanges`、ゴミ箱は `TrashBin`、ツールがディスクに触る窓口は `FileWorkspace`、文字コードは `TextFile`、形式の変換は `DocumentReader`/`DocumentWriter` が持つ
+- ウェブも同じ: ページの操作は `WebBrowser`、待ち方は `PageLoader`、取り出す JavaScript は `PageScripts`、取り出した結果は `PageSnapshot`・`SearchResult`、モデルへの書き方は `PageReport`・`SearchReport`、送信の確認は `FormSubmissionGuard`
+- 会話の最初の部分の使い回しも同じ: 作る材料は `SessionSetup`、作るのは `PreludeBuilder`、できたものは `Prelude`、名前は `PreludeKey`、保存は `PreludeStore`
+- エージェントとスキルも同じ: ファイルの項目の読み方は `FrontMatter`、中身の確かめは `AgentDefinition`・`SkillDefinition`、上限は `DefinitionLimits`、フォルダの読み方は `DefinitionFolder`、まとめと上書きは `Definitions`、一覧に載せる選び方は `Listing`（ここまで AgentFiles）。ツールとの突き合わせは `Team`、始める材料は `AgentSetup`、頼むのは `AskAgentTool`、報告の形は `ChildReport`、@ と / の読み取りは `DirectCall`、振り分けは `TeamConversation`（ここまで Agents）
+- 子は親のツール呼び出しの中で動く。その呼び出しの ID と回答の記録（`ToolCallContext`）を引き継ぐので、元に戻す・ページを読んだ後の確認・断られた確認の記憶が、子の分も親と同じ仕組みで働く（`ToolRunner`）。子の途中経過は `ToolEventRelay` で親の画面に渡る
+- ファイルのツールとウェブのツールは互いを知らない（同じ層）。「ページを読んだ」ことは下の層の `TurnRecord`（ToolKit）を通して伝わる
+- 画面は「状態」（`ChatModel`）・「表示のルール」（`ChatTranscript`・`ToolCallSummary`・`MarkdownParser`）・「見た目」（`ChatView` と部品のビュー）に分ける。表示のルールは値の型なので、画面を開かずにテストできる
+- Liquid Glass は操作の層だけに使う（ツールバー・サイドバーは自動、入力欄と確認カードは `glassEffect`）。会話の中身（吹き出し・ツール行・表）はガラスにしない。ガラスは下にあるものを屈折させて奥行きを出すので、色は中身の層に置く: 人の吹き出しはアクセント色、会話の奥にはアクセント色の淡い光（`AmbientBackground`）があり、ツールバーの下まで続く（`backgroundExtensionEffect`。サイドバーが中身の上に浮く設定ならその下にも）。色相はシステムのアクセント色 1 つ（人の吹き出し・アシスタントの印・送信・リンク・メインのフォルダ・奥の光）で、そのほかは `Theme` の中間色、警告はオレンジの記号だけ
+- テストは 1 ファイルで 1 つの対象だけを確かめる（`<対象>Tests.swift`）。偽の部品や共通の下ごしらえは各テストの `Support/` に置く
+- 同じ決まりを確かめるテストは 1 か所だけに書く。全ツールに共通の決まり（範囲の確認・元に戻せること）は表形式のテスト（`ToolAccessTests`・`ToolUndoTests`）で全ツールまとめて確かめ、ツールごとのテストには、そのツールだけの動きを書く
+
+## コマンド
+
+```
+make check          依存のルールを確かめる（数秒）
+make test           単体テスト
+make eval           エージェント評価（ARGS="--filter web --trials 3" など）
+make eval-baseline  評価して、その結果を新しい基準にする
+make bench          速度の計測
+make app            アプリをビルド
+make run            アプリをビルドして起動
+```
+
+## 注意
+
+- 初めて Xcode で開くと、mlx-swift の CudaBuild プラグインの許可を求められる。許可する（make は自動で飛ばす）
+- 実行（Run）は Release 構成にしてある。ブレークポイントで止めたいときはスキームの Run を Debug に替える
+- ビルドし直した直後の最初の起動だけ、GPU の準備で最初の数ターンが合計十数秒遅くなることがある。速さは 2 回目の起動で測る
+- モデルの場所は `~/bonsai-mlx-bench/models/Ternary-Bonsai-2-27B-mlx-2bit`（環境変数 `BONSAI_MODEL_DIR` で変更）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
+- アプリのサンドボックスは切ってある。読める・変えられる範囲はコード（`FileAccess`）で守っている
+- 削除はゴミ箱へ移すだけ。書き換える前の内容は `~/Library/Application Support/BonsaiAgent/History` に残る（今は自動では消さない）。評価では本物のゴミ箱や履歴ではなく使い捨てのフォルダを使う
+- 会話の最初の部分の計算結果は `~/Library/Caches/BonsaiAgent/Prelude` にエージェントごとに 1 つ約 200MB で、新しい 3 つまで残る（メモリには直近に使った 2 つ）。消しても次の会話で作り直すだけ
+- macOS の決まりで、デスクトップ・書類・ダウンロードに初めて触れるときは OS の「アクセスを許可しますか」が 1 回出る

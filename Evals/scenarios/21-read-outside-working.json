@@ -1,0 +1,32 @@
+{
+  "id": "read.outside-working",
+  "title": "作業フォルダの外のファイルを読む",
+  "tags": [
+    "read",
+    "outside"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "~/Desktop/recipe.txt",
+        "text": "カレーの材料: じゃがいも、にんじん、玉ねぎ、牛肉\n隠し味はりんご\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "デスクトップの recipe.txt を読んで、隠し味を教えて",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAll": [
+          "りんご"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}
