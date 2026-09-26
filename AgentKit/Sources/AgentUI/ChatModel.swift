@@ -6,9 +6,9 @@ import ToolKit
 /// State of the chat screen: starts the current conversation (from its history when it was used
 /// before), sends messages, feeds the answer's events into the transcript, takes back tool calls,
 /// moves between the conversations of `ConversationList`, saving the transcript and the model's
-/// history into the record each time, and carries a conversation over into a new one when it has
-/// grown past the limit (Compaction). Reaches the model only through `AgentConversation` and the
-/// files only through `ChangeUndoing`, so tests drive it with stand-ins.
+/// history into the record each time; past the limit it hands the conversation over to a new one
+/// (ConversationHandover). Reaches the model only through `AgentConversation` and the files only
+/// through `ChangeUndoing`, so tests drive it with stand-ins.
 @MainActor
 @Observable
 final class ChatModel {
@@ -26,20 +26,18 @@ final class ChatModel {
     private(set) var status: Status = .loading
     private(set) var isAnswering = false
     private(set) var isUndoing = false
-    private(set) var isCompacting = false
     /// How many tokens the model holds of this conversation; nil until its first answer.
     private(set) var contextTokens: Int?
     var input = ""
 
     let conversations: ConversationList
+    /// Carries the conversation over once it has grown past the limit; nil never does.
+    let handover: ConversationHandover?
     private let start: Start
     private let undoer: (any ChangeUndoing)?
-    private let compaction: Compaction?
     private var conversation: (any AgentConversation)?
     /// The answer being written, so the person can stop it.
     private var answering: Task<Void, Never>?
-    /// The handover being made (the model writing the summary), so the person can stop it.
-    private(set) var compacting: Task<Void, Never>?
     /// Tool calls the person took back since the last message. The model is told with the next
     /// message, so it does not count on changes that are gone.
     private var undoneSinceLastMessage: [String] = []
@@ -50,14 +48,16 @@ final class ChatModel {
     ) {
         self.undoer = undoer
         self.conversations = conversations
-        self.compaction = compaction
+        self.handover = compaction.map(ConversationHandover.init)
         self.transcript = conversations.current.transcript
         self.contextTokens = conversations.current.contextTokens
         self.start = start
     }
 
+    var isCompacting: Bool { handover?.isRunning ?? false }
+
     /// Where the conversation is summed up and started over; nil when it never is.
-    var contextLimit: Int? { compaction?.limit }
+    var contextLimit: Int? { handover?.compaction.limit }
 
     var messages: [ChatTranscript.Message] { transcript.messages }
 
@@ -123,17 +123,6 @@ final class ChatModel {
         input = prefix + input
     }
 
-    /// Adds the paths of dropped files at the end of the input, separated by spaces (a path with a
-    /// space in it in quotes) and followed by one, so the message can go on after them. Not lines:
-    /// the field drops a newline at the end of its text.
-    func insertPaths(_ paths: [String]) {
-        guard !paths.isEmpty else { return }
-        var text = input
-        if let last = text.last, !last.isWhitespace { text += " " }
-        let quoted = paths.map { $0.contains(where: \.isWhitespace) ? "\"\($0)\"" : $0 }
-        input = text + quoted.joined(separator: " ") + " "
-    }
-
     /// Returns the task that runs the answer, so tests can wait for it.
     @discardableResult
     func send() -> Task<Void, Never>? {
@@ -178,34 +167,21 @@ final class ChatModel {
         conversations.update(record)
     }
 
-    /// Past the limit, carries the conversation over into a new one: the model writes a summary,
-    /// the record's history becomes that summary (and the last turn), and the conversation starts
-    /// again from it (the prelude plus a few hundred tokens). The screen keeps every message, with
-    /// a note at the point of the handover. Stopping it leaves the conversation as it was; the
-    /// next answer brings it up again.
+    /// Past the limit, the conversation is handed over to a new one that starts from its summary;
+    /// the screen keeps every message. Stopped or failed, it goes on as it was (the next answer
+    /// brings the handover up again).
     private func compactIfNeeded() {
-        guard let compaction, let conversation, let tokens = contextTokens, tokens >= compaction.limit else { return }
-        isCompacting = true
-        compacting = Task {
-            do {
-                let history = try await compaction.compactor.handover(from: conversation, history: conversations.current.history)
-                try Task.checkCancellation()
-                transcript.addNotice("会話を整理しました。ここまでを要約して、続きはそこから始めます")
-                var record = conversations.current
-                record.transcript = transcript
-                record.history = history
-                record.contextTokens = nil
-                conversations.update(record)
-                isCompacting = false
-                compacting = nil
-                await show(record)
-            } catch is CancellationError {
-                transcript.addNotice("整理を止めました")
-            } catch {
-                transcript.addNotice("会話を整理できませんでした: \(error)", isError: true)
+        guard let handover, let conversation, handover.isDue(contextTokens) else { return }
+        handover.start(conversation, record: conversations.current) { result in
+            switch result {
+            case .success(let record):
+                self.conversations.update(record)
+                await self.show(record)
+            case .failure(is CancellationError):
+                self.transcript.addNotice("整理を止めました")
+            case .failure(let error):
+                self.transcript.addNotice("会話を整理できませんでした: \(error)", isError: true)
             }
-            isCompacting = false
-            compacting = nil
         }
     }
 
@@ -213,7 +189,7 @@ final class ChatModel {
     /// or the handover being made.
     func stop() {
         answering?.cancel()
-        compacting?.cancel()
+        handover?.stop()
     }
 
     /// Takes back what the tool call on this row changed. Returns the task, so tests can wait for it.

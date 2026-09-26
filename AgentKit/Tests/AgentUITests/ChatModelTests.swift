@@ -45,7 +45,7 @@ struct ChatModelTests {
         #expect(model.contextTokens == 2_050)
         #expect(model.conversations.current.contextTokens == 2_050)
 
-        await model.compacting?.value
+        await model.handover?.task?.value
         #expect(!model.isCompacting)
         #expect(model.contextTokens == nil)
         #expect(model.conversations.current.history == summary)
@@ -54,16 +54,6 @@ struct ChatModelTests {
         #expect(model.messages.last?.text.contains("整理") == true)
     }
 
-    @Test func droppedPathsFollowTheTextSeparatedBySpaces() {
-        let model = ChatModel { _ in ScriptedConversation(events: []) }
-        model.insertPaths(["memo.txt"])
-        #expect(model.input == "memo.txt ")
-        model.input = "この2つを比べて"
-        model.insertPaths(["~/Desktop/a.txt", "notes/会議 資料.txt"])
-        #expect(model.input == "この2つを比べて ~/Desktop/a.txt \"notes/会議 資料.txt\" ")
-        model.insertPaths([])
-        #expect(model.input == "この2つを比べて ~/Desktop/a.txt \"notes/会議 資料.txt\" ")
-    }
 
     @Test func errorsBecomeANotice() async throws {
         let model = ChatModel { _ in ScriptedConversation(events: [.text("途中")], failure: .busy) }

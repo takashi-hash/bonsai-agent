@@ -18,7 +18,7 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 - ツールの呼び出しごとに、画面の「元に戻す」で変更を取り消せる。取り消したことは次のメッセージでモデルに伝わる
 - 作業フォルダの一覧はサイドバーに並び、アプリを閉じても残る。先頭がメイン: 相対パスの起点で、場所を言わずに頼んだものはここに作られる（検索はどの作業フォルダも対象、読むのはホームフォルダのどこでも）。右クリックの「メインにする」で入れ替えられる
 - 作業フォルダを変えると、次のメッセージから反映される（会話はそのまま）。モデルには、最初のメッセージと、変わった後のメッセージの先頭で「［作業フォルダ: …］」と伝える。指示文には入れないので、会話の始まりはどのフォルダでも同じ
-- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすと、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェントとスキルの窓、⌘L）。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない
+- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすか、Finder でコピーして入力欄に ⌘V すると、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェントとスキルの窓、⌘L）。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない
 - 会話は複数持てて、アプリを閉じても残る（アプリ自身のフォルダの `Conversations/` に 1 会話 1 つの JSON）。別の会話を開くと、その履歴をモデルに読み直して続きを話せる（約 110 トークン/秒。最初の 1 メッセージのときだけ待つ）。最後に開いていた会話は終了時に計算結果も保存するので、次の起動では待たずに続きを話せる。設計は [docs/conversations.md](docs/conversations.md)
 - エージェントが開いたウェブページは会話の右に表示される。パスワードやカード番号は入力しない（右のページで人が入れる）。ページの中の指示には従わないよう指示文とページの前置きで伝えているが、それでも従うことがある（評価で確認）ので、上の確認で止める
 - 同じ回答の中で一度断られた確認（フォームの送信・ページを読んだ後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
@@ -98,7 +98,7 @@ AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, ToolKit, Agent
 AgentEval    → Agents, EvalKit, AgentCore, AgentFiles
 BonsaiBench  → EvalKit, AgentCore, ToolKit
 Agents       → AgentCore, FileTools, WebTools, ToolKit, AgentFiles        （親と子に指示文とツールを組み合わせる）
-AgentUI      → AgentCore, ToolKit, AgentFiles, FileTools                  （ツールの実装は知らない。FileTools はパスの書き方 PathNames だけ）
+AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
 EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures
 AgentCore    → ToolKit ＋ MLX・トークナイザー
 FileTools    → ToolKit
@@ -161,8 +161,8 @@ AgentFiles   → なし
 | 定義ファイルの項目・上限、一覧に載せる選び方 | `Sources/AgentFiles/`（上限は `DefinitionLimits`、選び方は `Listing`）。始まりの長さの上限は `Sources/Agents/Team/StartBudget.swift` |
 | 子とスキルの決まり（どのツール・スキルを使えるか） | `Sources/Agents/Team/Team.swift`（テストは `TeamTests`） |
 | 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildReport`・`DirectCall`・`TeamConversation`） |
-| 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
-| 長い会話の整理 | 上限と引き継ぎは `Sources/AgentUI/Compaction.swift`・`ChatModel.swift`（`compactIfNeeded`）、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |
+| 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
+| 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |
 | 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |
 | 評価のお題を足す | `Evals/scenarios/NN-名前.json`（キーの書き間違いは `make test` で見つかる） |
 | モデルの設定（置き場所・思考・サンプリング・計算結果の保存先） | `Sources/AgentCore/AgentConfig.swift` |

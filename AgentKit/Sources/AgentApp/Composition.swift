@@ -33,6 +33,12 @@ enum Composition {
     static let conversations = ConversationList(
         records: ConversationStorage.load(), currentID: ConversationStorage.lastID, onChange: ConversationStorage.apply)
 
+    /// Files dropped on the conversation or pasted into the composer are named the way the tools
+    /// name paths for the model (PathNames): relative inside the main working folder, ~/… in home.
+    static let attachments = FileAttachments { file in
+        PathNames(home: .homeDirectory, main: workingFolders.folders[0]).shown(file)
+    }
+
     /// A conversation past this many tokens is summed up by the model and started over from the
     /// summary (Compaction, AssistantCompactor). The default comes from the measurements in
     /// docs/conversations.md; `defaults write … compactAt N` sets another one (for trying it out).

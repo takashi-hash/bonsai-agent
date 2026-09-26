@@ -15,7 +15,7 @@ public struct AgentAppScene: Scene {
             ChatView(
                 folders: Composition.workingFolders, approvals: Composition.approvals, undo: Composition.changes,
                 page: Composition.browser.page, agents: Composition.agents, conversations: Composition.conversations,
-                compaction: Composition.compaction
+                attachments: Composition.attachments, compaction: Composition.compaction
             ) { record in
                 try await Composition.startConversation(for: record)
             }

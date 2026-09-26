@@ -47,10 +47,9 @@ public struct PathNames: Sendable {
     }
 
     /// The system spells some folders two ways (/private/var/… and /var/…); this picks one, without
-    /// following a link at the end of the path. A file dropped from the Finder can arrive as a file
-    /// reference URL (file:///.file/id=…), whose path is the real one.
+    /// following a link at the end of the path.
     static func normalized(_ url: URL) -> URL {
-        let url = URL(filePath: url.path).standardizedFileURL
+        let url = url.standardizedFileURL
         return url.deletingLastPathComponent().resolvingSymlinksInPath().appending(path: url.lastPathComponent)
     }
 
