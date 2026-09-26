@@ -6,6 +6,8 @@ import SwiftUI
 struct MarkdownCodeBlockView: View {
     let language: String?
     let code: String
+    /// Still being written: no selection yet (see SelectableWhenSettled).
+    var isStreaming = false
     @State private var copied = false
 
     var body: some View {
@@ -21,7 +23,7 @@ struct MarkdownCodeBlockView: View {
             .padding(.vertical, 6)
             Divider()
             ScrollView(.horizontal) {
-                Text(code).font(.system(size: 13, design: .monospaced)).textSelection(.enabled).padding(12)
+                Text(code).font(.system(size: 13, design: .monospaced)).modifier(SelectableWhenSettled(isStreaming: isStreaming)).padding(12)
             }
         }
         .background(Theme.panel, in: .rect(cornerRadius: 10))

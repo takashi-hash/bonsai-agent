@@ -28,7 +28,7 @@ struct MarkdownView: View {
                         paragraph(text).foregroundStyle(.secondary)
                     }
                 case .code(let language, let code):
-                    MarkdownCodeBlockView(language: language, code: code)
+                    MarkdownCodeBlockView(language: language, code: code, isStreaming: isStreaming)
                 case .rule:
                     Divider()
                 case .table(let header, let rows):
@@ -44,7 +44,7 @@ struct MarkdownView: View {
     }
 
     private func paragraph(_ text: AttributedString) -> some View {
-        Text(text).font(Self.bodyFont).lineSpacing(3).textSelection(.enabled)
+        Text(text).font(Self.bodyFont).lineSpacing(3).modifier(SelectableWhenSettled(isStreaming: isStreaming))
     }
 
     private static func headingFont(_ level: Int) -> Font {

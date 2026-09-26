@@ -25,26 +25,29 @@ final class ChatModel {
     /// saved computation of it when there is one).
     typealias Start = @Sendable (ConversationRecord) async throws -> any AgentConversation
 
+    /// How often the answer being written is redrawn at most (about 12 times a second).
+    static let redrawInterval: Duration = .milliseconds(80)
+
     private(set) var transcript: ChatTranscript
     private(set) var status: Status = .loading
     private(set) var isAnswering = false
     private(set) var isUndoing = false
+    /// A procedure the person started is being carried out.
+    private(set) var isRunningProcedure = false
     /// How many tokens the model holds of this conversation; nil until its first answer.
     private(set) var contextTokens: Int?
     var input = ""
-    /// A procedure the person started is being carried out.
-    private(set) var isRunningProcedure = false
 
     let conversations: ConversationList
     /// Carries the conversation over once it has grown past the limit; nil never does.
     let handover: ConversationHandover?
     private let start: Start
     private let undoer: (any ChangeUndoing)?
+    /// Carries out the procedures the person starts; nil when the app has none.
+    private let procedures: (any ProcedureRunning)?
     private var conversation: (any AgentConversation)?
     /// The answer being written, so the person can stop it.
     private var answering: Task<Void, Never>?
-    /// Carries out the procedures the person starts; nil when the app has none.
-    private let procedures: (any ProcedureRunning)?
     /// The procedure being carried out, so the person can stop it.
     private var running: Task<Void, Never>?
     /// What the model is told in front of the next message: tool calls the person took back (so it
@@ -58,10 +61,10 @@ final class ChatModel {
         self.undoer = undoer
         self.conversations = conversations
         self.handover = compaction.map(ConversationHandover.init)
+        self.procedures = procedures
         self.transcript = conversations.current.transcript
         self.contextTokens = conversations.current.contextTokens
         self.start = start
-        self.procedures = procedures
     }
 
     var isCompacting: Bool { handover?.isRunning ?? false }
@@ -147,17 +150,35 @@ final class ChatModel {
         notesForNextMessage = []
         isAnswering = true
         let task = Task {
+            // Pieces of text are shown in batches: every piece redrawn on its own kept the main
+            // thread busy laying out the whole growing message (measured on a long code answer).
+            var pending = ""
+            var shown = ContinuousClock.now
             do {
                 for try await event in conversation.send(message) {
-                    if case .finished(let stats) = event { contextTokens = stats.contextTokens }
+                    if case .text(let piece) = event {
+                        pending += piece
+                        guard ContinuousClock.now - shown >= Self.redrawInterval else { continue }
+                    } else if case .finished(let stats) = event {
+                        contextTokens = stats.contextTokens
+                    }
+                    if !pending.isEmpty {
+                        transcript.apply(.text(pending))
+                        pending = ""
+                        shown = .now
+                    }
+                    if case .text = event { continue }
                     transcript.apply(event)
                     if case .toolFinished(let call, _, _) = event, let undoer, await undoer.canUndo(callID: call.id) {
                         transcript.markUndoable(call.id)
                     }
                 }
             } catch where !Task.isCancelled {
+                if !pending.isEmpty { transcript.apply(.text(pending)) }
                 transcript.addNotice("エラー: \(error)", isError: true)
-            } catch {}
+            } catch {
+                if !pending.isEmpty { transcript.apply(.text(pending)) }
+            }
             if Task.isCancelled {
                 transcript.stopRunningTools()
                 transcript.addNotice("止めました")
@@ -171,27 +192,6 @@ final class ChatModel {
         return task
     }
 
-    /// Keeps the record up to date with what is on screen and what the model saw.
-    private func save(history: [HistoryEntry]) {
-        var record = conversations.current
-        record.transcript = transcript
-        record.history = history
-        record.contextTokens = contextTokens
-        conversations.update(record)
-    }
-
-    /// Past the limit, the conversation is handed over to a new one that starts from its summary;
-    /// the screen keeps every message. Stopped or failed, it goes on as it was (the next answer
-    /// brings the handover up again).
-    private func compactIfNeeded() {
-        guard let handover, let conversation, handover.isDue(contextTokens) else { return }
-        handover.start(conversation, record: conversations.current) { result in
-            switch result {
-            case .success(let record):
-                self.conversations.update(record)
-                await self.show(record)
-            case .failure(is CancellationError):
-                self.transcript.addNotice("整理を止めました")
     /// Carries out a procedure the person started (the ライブラリ window's 実行, or "/name" alone in
     /// the composer): its card follows the steps, the model hears what it made with the next
     /// message, and the record keeps the card. The runner's tools record their changes under the
@@ -238,6 +238,27 @@ final class ChatModel {
         return task
     }
 
+    /// Keeps the record up to date with what is on screen and what the model saw.
+    private func save(history: [HistoryEntry]) {
+        var record = conversations.current
+        record.transcript = transcript
+        record.history = history
+        record.contextTokens = contextTokens
+        conversations.update(record)
+    }
+
+    /// Past the limit, the conversation is handed over to a new one that starts from its summary;
+    /// the screen keeps every message. Stopped or failed, it goes on as it was (the next answer
+    /// brings the handover up again).
+    private func compactIfNeeded() {
+        guard let handover, let conversation, handover.isDue(contextTokens) else { return }
+        handover.start(conversation, record: conversations.current) { result in
+            switch result {
+            case .success(let record):
+                self.conversations.update(record)
+                await self.show(record)
+            case .failure(is CancellationError):
+                self.transcript.addNotice("整理を止めました")
             case .failure(let error):
                 self.transcript.addNotice("会話を整理できませんでした: \(error)", isError: true)
             }
@@ -248,6 +269,7 @@ final class ChatModel {
     /// the procedure being carried out, or the handover being made.
     func stop() {
         answering?.cancel()
+        running?.cancel()
         handover?.stop()
     }
 
@@ -270,6 +292,5 @@ final class ChatModel {
             if let conversation { await save(history: conversation.history()) }
             isUndoing = false
         }
-        running?.cancel()
     }
 }
