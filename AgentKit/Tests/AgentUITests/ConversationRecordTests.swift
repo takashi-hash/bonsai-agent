@@ -40,4 +40,11 @@ struct ConversationRecordTests {
         #expect(title("~/Desktop/plan.txt") == "~/Desktop/plan.txt")
         #expect(title("要点を教えて ~/Desktop/plan.txt") == "要点を教えて ~/Desktop/plan.txt")
     }
+
+    @Test func theTitleNamesAProcedureStartedFirst() {
+        var transcript = ChatTranscript()
+        transcript.startProcedure(name: "monthly-report", steps: [(title: "書き出す", detail: "報告.docx")])
+        transcript.addUserMessage("ありがとう")
+        #expect(ConversationRecord(transcript: transcript).title == "定型処理 monthly-report")
+    }
 }

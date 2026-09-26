@@ -21,7 +21,8 @@ indirect enum ScenarioSchema: Sendable {
             "files": .array(.object(["path": .value, "text": .value, "format": .value])), "folders": .value,
         ]),
         "turns": .array(.object([
-            "workingFolders": .value, "compact": .value, "user": .value, "expect": turnExpectation, "advisory": turnExpectation,
+            "workingFolders": .value, "compact": .value, "procedure": .object(["name": .value, "inputs": .value]),
+            "user": .value, "expect": turnExpectation, "advisory": turnExpectation,
         ])),
         "final": state, "finalAdvisory": state,
     ])

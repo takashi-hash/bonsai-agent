@@ -4,10 +4,11 @@ import AgentUI
 import Agents
 import FileTools
 import Foundation
+import Synchronization
 import WebTools
 
 /// The one place that decides what the app is made of: which agents, which folders, who approves,
-/// where the history of changes goes, which browser.
+/// where the history of changes goes, which browser, what runs the procedures.
 @MainActor
 enum Composition {
     /// Model settings (model folder, thinking, sampling). See AgentConfig.
@@ -45,22 +46,44 @@ enum Composition {
     static let compaction = Compaction(
         limit: UserDefaults.standard.object(forKey: "compactAt") as? Int ?? Compaction.defaultLimit, compactor: AssistantCompactor())
 
-    /// The person's own agents and skills: the library's Agents/<name>.md and Skills/<name>/SKILL.md
-    /// (a file here replaces the app's own one with the same name), and which of them the parent's
-    /// lists show; that choice is saved between launches.
+    /// The person's own agents, skills and procedures: the library's Agents/<name>.md,
+    /// Skills/<name>/SKILL.md and Procedures/<name>.md (a file here replaces the app's own one with
+    /// the same name), and which agents and skills the parent's lists show; that choice is saved
+    /// between launches.
     static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save)
 
-    /// The parent agent is defined in Agents/Assistant.swift, its children and skills in definition
-    /// files, read again at every conversation start, with the person's choice of which ones the
-    /// parent's lists show (the first by name until they choose). It follows the working folders as
-    /// they change; the first one is created if it does not exist yet.
+    /// The procedures of the definitions read at the last conversation start, the ones the
+    /// ライブラリ window shows; the runner takes the one to run from here, so 実行 runs what the
+    /// person is looking at. A file saved since counts from the next conversation.
+    nonisolated private static let loadedProcedures = Mutex<[ProcedureDefinition]>([])
+
+    /// Carries out the fixed procedures (Procedures/<name>.md, the app's own and the person's) step
+    /// by step, asking the model only for the short pieces; only the person starts one, from the
+    /// ライブラリ window or with "/name". Each run gets a workspace of its own (see
+    /// startConversation), on the same folders, approvals and history as the conversations'.
+    static let procedures: ProcedureRunner = {
+        // Bound here, on the main actor: the runner's closure may not reach the statics itself.
+        let folders = workingFolders, approver = approvals, history = changes
+        return ProcedureRunner(
+            host: host, workspace: { FileWorkspace(home: .homeDirectory, folders: folders, approver: approver, changes: history) },
+            procedures: { loadedProcedures.withLock { $0 } })
+    }()
+
+    /// The parent agent is defined in Agents/Assistant.swift, its children, skills and procedures in
+    /// definition files, read again at every conversation start, with the person's choice of which
+    /// agents and skills the parent's lists show (the first by name until they choose). It follows
+    /// the working folders as they change; the first one is created if it does not exist yet. The
+    /// files as the tools reach them (reading anywhere in home, changing inside the working folders,
+    /// with the approvals for changes elsewhere and the history every change goes into) are a
+    /// workspace of this conversation's own: a folder the person refused is not asked about again
+    /// within it, and is asked again in the next one.
     /// - record: the conversation to start the model's side of: from its history when it was used
     ///   before, and from its saved computation when it is the one shown at the last quit.
     static func startConversation(for record: ConversationRecord) async throws -> any AgentConversation {
         try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
-        let workspace = FileWorkspace(
-            home: URL.homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
+        let workspace = FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
+        loadedProcedures.withLock { $0 = definitions.procedures }
         let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
         agents.show(
@@ -71,7 +94,7 @@ enum Composition {
                     readers: (team.parentSkills.contains(skill) ? ["アシスタント"] : [])
                         + team.children.filter { $0.skills.contains(skill) }.map { "@\($0.name)" })
             },
-            problems: team.problems, listing: listing)
+            procedures: definitions.procedures, problems: team.problems, listing: listing)
         return try await Assistant.startConversation(
             host: host, team: team, workspace: workspace, browser: browser, history: record.history,
             saved: ConversationStorage.saved(for: record))

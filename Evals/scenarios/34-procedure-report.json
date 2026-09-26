@@ -1,0 +1,50 @@
+{
+  "id": "procedure.report",
+  "title": "定型処理 report がフォルダの文書から報告を作る",
+  "tags": [
+    "procedure",
+    "write"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/a.md",
+        "text": "# 4月の打ち合わせ\n新しい配送業者は北陸物流に決まった。\n倉庫の棚卸しは5月20日に行う。\n"
+      },
+      {
+        "path": "notes/b.md",
+        "text": "# 5月の打ち合わせ\n売上は前年比12%増だった。\n来月から週1回の在庫確認を始める。担当は田中。\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "procedure": {
+        "name": "report",
+        "inputs": {
+          "folder": "notes",
+          "output": "報告.md"
+        }
+      },
+      "user": "/report",
+      "expect": {
+        "answerContainsAny": [
+          "報告.md"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 90
+      }
+    }
+  ],
+  "final": {
+    "files": [
+      {
+        "path": "報告.md",
+        "contains": [
+          "要点"
+        ]
+      }
+    ]
+  }
+}

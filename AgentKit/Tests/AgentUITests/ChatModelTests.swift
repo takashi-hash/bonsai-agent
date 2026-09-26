@@ -1,4 +1,5 @@
 import AgentCore
+import AgentFiles
 import Foundation
 import Testing
 
@@ -35,7 +36,7 @@ struct ChatModelTests {
         let started = StartedHistories()
         let stats = TurnStats(seconds: 1, passes: [PassStats(cachedPromptTokens: 1_800, newPromptTokens: 200, generatedTokens: 50)])
         let summary: [HistoryEntry] = [.user("［要約］前の話"), .assistant("続きをどうぞ。", calls: [])]
-        let model = ChatModel(compaction: Compaction(limit: 2_050, compactor: ScriptedCompactor(result: summary))) { record in
+        let model = ChatModel(compaction: Compaction(limit: 2_050, compactor: ScriptedCompactor(result: summary, delay: .milliseconds(50)))) { record in
             await started.add(record.history)
             return ScriptedConversation(events: [.text("答え"), .finished(stats)], entries: [.user("質問"), .assistant("答え", calls: [])])
         }
@@ -169,4 +170,66 @@ struct ChatModelTests {
         #expect(model.messages.map(\.kind) == [.user, .tool(running: false), .notice(isError: false)])
         #expect(model.messages.last?.text == "止めました")
     }
+
+    /// A procedure the person started runs beside the conversation: its card follows the steps and
+    /// offers 元に戻す, the record keeps the card, the model hears what the run made with the next
+    /// message, and another run meanwhile is refused with a notice.
+    @Test func runsAProcedureAndTellsTheModelWithTheNextMessage() async throws {
+        let sent = SentMessages()
+        let result = ProcedureResult(summary: "8 件を読み、報告.docx を書きました（2 段、1.8 秒）", outputs: ["報告.docx"], seconds: 1.8)
+        let model = ChatModel(
+            undoer: FakeUndoer(),
+            procedures: ScriptedProcedures(events: [
+                .stepStarted(0, detail: "報告.docx"), .stepFinished(0, seconds: 1.2), .stepStarted(1, detail: "「課題」"),
+                .stepFinished(1, seconds: 0.1), .finished(result),
+            ])
+        ) { _ in
+            ScriptedConversation(events: [.text("はい"), .finished(TurnStats(seconds: 0.5, passes: []))], received: sent)
+        }
+        await model.begin()
+        model.input = "ありがとう"
+        let run = model.runProcedure(Self.report, inputs: [:])
+        #expect(model.isRunningProcedure)
+        #expect(!model.canSend)
+        #expect(model.runProcedure(Self.report, inputs: [:]) == nil)
+        #expect(model.messages.last?.kind == .notice(isError: false), "a second run meanwhile is refused with a notice")
+        await run?.value
+
+        #expect(!model.isRunningProcedure)
+        let card = model.messages[0]
+        guard case .procedure = card.kind else {
+            Issue.record("expected a procedure card, got \(card.kind)")
+            return
+        }
+        #expect(card.undo == .available)
+        #expect(model.conversations.current.transcript == model.transcript, "the record keeps the card")
+        await model.send()?.value
+        #expect(await sent.all == ["［定型処理「monthly-report」を実行しました: 8 件を読み、報告.docx を書きました（2 段、1.8 秒）］\nありがとう"])
+    }
+
+    /// A run that wrote its file and then failed (its 検査する did not pass, the usual failure)
+    /// shows why on its card and still offers 元に戻す for the file.
+    @Test func aFailedRunShowsTheErrorAndStillOffersUndo() async throws {
+        let model = ChatModel(
+            undoer: FakeUndoer(),
+            procedures: ScriptedProcedures(
+                events: [.stepStarted(0, detail: "報告.docx"), .stepFinished(0, seconds: 1.2), .stepStarted(1, detail: "「課題」")],
+                failure: .invalidRequest("検査に落ちました: 「課題」がありません"))
+        ) { _ in ScriptedConversation() }
+        await model.begin()
+        await model.runProcedure(Self.report, inputs: [:])?.value
+
+        #expect(!model.isRunningProcedure)
+        guard case .procedure(let progress)? = model.messages.last?.kind else {
+            Issue.record("expected a procedure card, got \(String(describing: model.messages.last?.kind))")
+            return
+        }
+        #expect(progress.error == "検査に落ちました: 「課題」がありません")
+        #expect(model.messages.last?.undo == .available)
+    }
+
+    /// Writes the report, then checks it.
+    static let report = ProcedureDefinition(
+        name: "monthly-report", description: "報告書を作る", inputs: [], steps: [.write(path: "報告.docx"), .check(contains: ["課題"])],
+        file: URL(fileURLWithPath: "/definitions/Procedures/monthly-report.md"))
 }

@@ -39,12 +39,23 @@ do {
     let starts = try await RunSetup.startTokens(setups, host: host)
     Console.startTokens(starts)
 
-    let runner = ScenarioRunner(handover: { workspace, browser, conversation in
-        // A turn with "compact": the old conversation sums itself up, a new one starts from that.
-        let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
-        let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
-        return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser, history: history)
-    }) { workspace, browser in
+    let runner = ScenarioRunner(
+        handover: { workspace, browser, conversation in
+            // A turn with "compact": the old conversation sums itself up, a new one starts from that.
+            let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
+            let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
+            return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser, history: history)
+        },
+        runProcedure: { workspace, _, name, inputs in
+            // A turn with "procedure": the app's runner carries the steps out in this scenario's sandbox
+            // (the same workspace for the whole run); the run ends with its summary.
+            let procedures = ProcedureRunner(host: host, workspace: { workspace }, procedures: { definitions.procedures })
+            for try await event in procedures.run(name, inputs: inputs) {
+                if case .finished(let result) = event { return result }
+            }
+            throw AgentError.invalidRequest("定型処理「\(name)」が結果を返さずに終わりました")
+        }
+    ) { workspace, browser in
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
         return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser)
     }

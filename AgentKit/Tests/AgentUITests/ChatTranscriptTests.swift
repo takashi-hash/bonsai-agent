@@ -53,4 +53,38 @@ struct ChatTranscriptTests {
         #expect(transcript.messages.map(\.kind) == [.tool(running: false), .tool(running: false)])
         #expect(transcript.messages.map(\.isNested) == [false, true])
     }
+
+    /// A procedure's card follows its run: the step that runs (its argument filled in as it starts)
+    /// and its notes, the time each step took, and the result; a failure marks the step that was
+    /// running. Events reach the last card.
+    @Test func aProcedureRunBecomesOneCardThatFollowsItsSteps() {
+        var transcript = ChatTranscript()
+        transcript.startProcedure(name: "monthly-report", steps: [(title: "集める", detail: "{folder}/*.md"), (title: "書き出す", detail: "{output}")])
+        transcript.apply(.stepStarted(0, detail: "reports/*.md"))
+        transcript.apply(.progress(0, "3 / 8"))
+        #expect(Self.progress(transcript)?.steps.map(\.status) == [.running, .waiting])
+        #expect(Self.progress(transcript)?.steps.map(\.detail) == ["reports/*.md", "{output}"])
+        #expect(Self.progress(transcript)?.steps[0].note == "3 / 8")
+        transcript.apply(.stepFinished(0, seconds: 1.24))
+        transcript.apply(.stepStarted(1, detail: "報告.docx"))
+        transcript.apply(.stepFinished(1, seconds: 0.5))
+        transcript.apply(.finished(ProcedureResult(summary: "8 件を読み、報告.docx を書きました（2 段、1.8 秒）", outputs: ["報告.docx"], seconds: 1.8)))
+        let done = Self.progress(transcript)
+        #expect(done?.steps.map(\.status) == [.done, .done])
+        #expect(done?.steps.map(\.note) == ["1.2 秒", "0.5 秒"])
+        #expect(done?.result?.outputs == ["報告.docx"])
+        #expect(transcript.messages[0].text == "monthly-report")
+
+        transcript.startProcedure(name: "weekly", steps: [(title: "集める", detail: "*.md")])
+        transcript.apply(.stepStarted(0, detail: "*.md"))
+        transcript.failProcedure("見つかりません")
+        #expect(Self.progress(transcript)?.steps.map(\.status) == [.failed])
+        #expect(Self.progress(transcript)?.error == "見つかりません")
+        guard case .procedure(let first) = transcript.messages[0].kind else { return }
+        #expect(first == done, "the first card stays as it was")
+    }
+
+    static func progress(_ transcript: ChatTranscript) -> ProcedureProgress? {
+        if case .procedure(let progress)? = transcript.messages.last?.kind { progress } else { nil }
+    }
 }

@@ -1,4 +1,5 @@
 import AgentCore
+import Agents
 import FileTools
 import Testing
 import ToolKit
@@ -66,6 +67,33 @@ struct ScenarioRunnerTests {
 
         #expect(result.turns.map(\.answer) == ["一つ目の答え", "要約から続けます"])
         #expect(result.turns.map(\.handover) == [nil, "［要約］前の話"])
+    }
+
+    /// A turn with `procedure` runs it in place of a message: the run's summary is graded as the
+    /// answer, and what the run wrote is checked like the agent's files.
+    @Test func aTurnCanRunAProcedure() async {
+        let scenario = Scenario(
+            id: "t", title: "t", tags: [], fixture: nil, approval: nil,
+            turns: [
+                Turn(
+                    procedure: ProcedureCall(name: "report", inputs: ["output": "報告.md"]), user: "/report",
+                    expect: TurnExpectation(answerContainsAny: ["報告.md"]), advisory: nil)
+            ],
+            final: StateExpectation(files: [FileExpectation(path: "報告.md", contains: ["要点"])]), finalAdvisory: nil)
+        let runner = ScenarioRunner(runProcedure: { workspace, browser, name, inputs in
+            let output = inputs["output"] ?? "?"
+            let create = Assistant.tools(workspace: workspace, browser: browser).first { $0.name == "create_file" }!
+            _ = try await create.call(ToolArguments(["path": .string(output), "text": .string("## 要点\n- メモは 2 件\n")]))
+            return ProcedureResult(summary: "\(name): \(output) に書きました", outputs: [output], seconds: 1)
+        }) { workspace, browser in
+            ScriptedAgent(workspace: workspace, browser: browser, toolName: nil, arguments: [:], answer: "送られないはず")
+        }
+
+        let result = await runner.run(scenario)
+
+        #expect(result.passed, "\(result.checks.filter { !$0.passed })")
+        #expect(result.turns.first?.procedure == "report")
+        #expect(result.turns.first?.answer == "report: 報告.md に書きました")
     }
 
     @Test func anAgentThatDoesNothingFails() async {

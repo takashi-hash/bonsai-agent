@@ -1,10 +1,12 @@
 import AgentFiles
 import SwiftUI
 
-/// The ライブラリ window: the child agents and skills, with what each one is. The list on the left
-/// shows the listed ones (常時) first and folds the rest under "ほか n", finds any by name or
-/// description, and ends with each kind's folder button; the detail on the right shows the
-/// selected one (AgentInfoView, SkillInfoView), where 常時 is switched.
+/// The ライブラリ window: the child agents, skills and procedures, with what each one is. The list
+/// on the left shows the listed agents and skills (常時) first and folds the rest under "ほか n",
+/// lists every procedure (the model never starts one, so none is listed), finds any by name or
+/// description, and ends each kind with its folder button; the detail on the right shows the
+/// selected one (AgentInfoView, SkillInfoView, ProcedureInfoView), where 常時 is switched or a
+/// procedure is run.
 public struct LibraryView: View {
     let agents: AgentDirectory
     @State private var selection: LibraryItem?
@@ -21,7 +23,7 @@ public struct LibraryView: View {
             List(selection: $selection) {
                 Section {
                     agentRows
-                    let problems = agents.problems.filter { !$0.isAboutSkill }
+                    let problems = agents.problems.filter { !$0.isAboutSkill && !$0.isAboutProcedure }
                     if !problems.isEmpty {
                         DefinitionProblemsRow(problems: problems)
                     }
@@ -42,6 +44,20 @@ public struct LibraryView: View {
                         help: "自分のスキルを置くフォルダ（Skills/<名前>/SKILL.md）を Finder で開く。新しい会話から使われる")
                 } header: {
                     Text(Self.title("スキル", total: agents.skills.count, listed: agents.listedSkills.count))
+                }
+                Section {
+                    ForEach(agents.procedures(matching: filter), id: \.name) { procedure in
+                        ProcedureLibraryRow(procedure: procedure).tag(LibraryItem.procedure(procedure.name))
+                    }
+                    let problems = agents.problems.filter(\.isAboutProcedure)
+                    if !problems.isEmpty {
+                        DefinitionProblemsRow(problems: problems)
+                    }
+                    DefinitionsButton(
+                        title: "定型処理のフォルダを開く…", folder: Definitions.proceduresFolder(in: agents.folder),
+                        help: "自分の定型処理を置くフォルダ（Procedures/<名前>.md）を Finder で開く。新しい会話から使われる")
+                } header: {
+                    Text("定型処理  \(agents.procedures.count)")
                 }
             }
             .listStyle(.sidebar)
@@ -116,6 +132,12 @@ public struct LibraryView: View {
         case .skill(let name)?:
             if let skill = agents.skills.first(where: { $0.name == name }) {
                 ScrollView { SkillInfoView(skill: skill, directory: agents) { agents.requestAddress("/\(skill.name)") } }
+            }
+        case .procedure(let name)?:
+            if let procedure = agents.procedures.first(where: { $0.name == name }) {
+                // Its own identity per procedure, so the form's values start over for another one.
+                ScrollView { ProcedureInfoView(procedure: procedure, directory: agents) { agents.requestProcedure(procedure, inputs: $0) } }
+                    .id(procedure.name)
             }
         case nil:
             Text("左で選ぶと中身が見えます").foregroundStyle(.secondary)

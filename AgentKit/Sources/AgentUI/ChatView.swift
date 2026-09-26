@@ -1,4 +1,5 @@
 import AgentCore
+import AgentFiles
 import SwiftUI
 import ToolKit
 import WebKit
@@ -15,10 +16,13 @@ import WebKit
 ///   request is shown as a card over the composer.
 /// - undo: takes back what a tool call changed (the 元に戻す buttons).
 /// - page: the agent's web page, shown beside the conversation once it has opened one.
-/// - agents: the child agents and skills (for the composer's completions and the ライブラリ window).
+/// - agents: the child agents, skills and procedures (for the composer's completions, "/name"
+///   runs, and the ライブラリ window).
 /// - conversations: the conversations, shown in the sidebar.
 /// - attachments: how files dropped on the conversation or pasted into the composer are named.
 /// - compaction: when a conversation that grew long is summed up and started over; nil never does.
+/// - procedures: carries out the procedures the person starts (the ライブラリ window's 実行, or
+///   "/name" alone in the composer); nil when the app has none.
 /// - start: creates the model's side of a conversation from its record; the model loads on first use.
 public struct ChatView: View {
     @State private var model: ChatModel
@@ -35,9 +39,12 @@ public struct ChatView: View {
     public init(
         folders: WorkingFolderList, approvals: ApprovalCenter, undo: any ChangeUndoing, page: WebPage,
         agents: AgentDirectory, conversations: ConversationList, attachments: FileAttachments, compaction: Compaction? = nil,
+        procedures: (any ProcedureRunning)? = nil,
         start: @escaping @Sendable (ConversationRecord) async throws -> any AgentConversation
     ) {
-        _model = State(initialValue: ChatModel(undoer: undo, conversations: conversations, compaction: compaction, start: start))
+        _model = State(
+            initialValue: ChatModel(
+                undoer: undo, conversations: conversations, compaction: compaction, procedures: procedures, start: start))
         self.folders = folders
         self.approvals = approvals
         self.page = page
@@ -76,6 +83,11 @@ public struct ChatView: View {
             composerFocused = true
             ChatWindow.activate()
         }
+        .onChange(of: agents.pendingProcedure) {
+            guard let request = agents.takeProcedureRequest() else { return }
+            model.runProcedure(request.definition, inputs: request.inputs)
+            ChatWindow.activate()
+        }
     }
 
     static let conversationWidth: CGFloat = 560
@@ -83,10 +95,10 @@ public struct ChatView: View {
     /// The sidebar (260), the conversation and the page.
     static let widthWithPage: CGFloat = 260 + conversationWidth + pageWidth
 
-    /// Not while an answer is being written (the model may still be using the files) and not
-    /// before the model is ready.
+    /// Not while an answer is being written or a procedure runs (the files may still be in use)
+    /// and not before the model is ready.
     private var canStartOver: Bool {
-        !model.isAnswering && model.status == .ready
+        !model.isAnswering && !model.isRunningProcedure && model.status == .ready
     }
 
     /// Drops the conversation and whatever the tools were waiting for, and starts a new one. The
@@ -101,12 +113,22 @@ public struct ChatView: View {
         canStartOver ? { startOver() } : nil
     }
 
+    /// Return and the send button: "/name" alone starts that procedure with its defaults (the
+    /// input is cleared once the run has started); anything else is a message for the model.
+    private func submit() {
+        if let procedure = SlashProcedure.parse(model.input, procedures: agents.procedures) {
+            if model.runProcedure(procedure, inputs: [:]) != nil { model.input = "" }
+        } else {
+            model.send()
+        }
+    }
+
     private var conversation: some View {
         TranscriptView(messages: model.messages, isAnswering: model.isAnswering, canUndo: model.canUndo) { model.undo($0) }
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(
                     model: model, approvals: approvals, folders: folders, suggestions: agents.suggestions(for: model.input),
-                    isDropTarget: isDropTarget, focus: $composerFocused)
+                    isDropTarget: isDropTarget, focus: $composerFocused, onSend: submit)
             }
             .modifier(
                 FileAttachmentTarget(
@@ -129,7 +151,7 @@ public struct ChatView: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Button("ライブラリ", systemImage: "books.vertical") { openWindow(id: LibraryWindow.id) }
-                .help("エージェントとスキルの一覧と中身（⌘L）")
+                .help("エージェント・スキル・定型処理の一覧と中身（⌘L）")
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {

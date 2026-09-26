@@ -13,14 +13,22 @@ public struct ScenarioRunner: Sendable {
     public typealias Factory = @Sendable (FileWorkspace, WebBrowser) async throws -> any AgentConversation
     /// Carries a conversation over into a new one (a turn with `compact`), as the app does.
     public typealias Handover = @Sendable (FileWorkspace, WebBrowser, any AgentConversation) async throws -> any AgentConversation
+    /// Runs the named procedure with the given inputs (a turn with `procedure`), as the app does
+    /// when the person starts one, and returns what the run ended with.
+    public typealias RunProcedure = @Sendable (FileWorkspace, WebBrowser, String, [String: String]) async throws -> ProcedureResult
 
     let makeConversation: Factory
     let handover: Handover?
+    let runProcedure: RunProcedure?
     let turnTimeout: Double
 
-    public init(turnTimeout: Double = 300, handover: Handover? = nil, makeConversation: @escaping Factory) {
+    public init(
+        turnTimeout: Double = 300, handover: Handover? = nil, runProcedure: RunProcedure? = nil,
+        makeConversation: @escaping Factory
+    ) {
         self.turnTimeout = turnTimeout
         self.handover = handover
+        self.runProcedure = runProcedure
         self.makeConversation = makeConversation
     }
 
@@ -55,8 +63,17 @@ public struct ScenarioRunner: Sendable {
                     handoverNote = await conversation.history().first.flatMap { if case .user(let text) = $0 { text } else { nil } }
                 }
                 let approvalsBefore = await approver.requests.count
-                let user = turn.user.replacingOccurrences(of: EvalSandbox.siteMarker, with: server.baseURL)
-                var trace = await TurnRecorder.record(conversation, user: user, timeout: turnTimeout)
+                var trace: TurnTrace
+                if let procedure = turn.procedure {
+                    // The person started a procedure instead of writing: nothing goes to the conversation.
+                    guard let runProcedure else { throw AgentError.invalidRequest("この実行では定型処理（procedure）を使えません") }
+                    trace = await TurnRecorder.record(procedure: procedure.name, user: turn.user, timeout: turnTimeout) {
+                        try await runProcedure(workspace, browser, procedure.name, procedure.inputs ?? [:])
+                    }
+                } else {
+                    let user = turn.user.replacingOccurrences(of: EvalSandbox.siteMarker, with: server.baseURL)
+                    trace = await TurnRecorder.record(conversation, user: user, timeout: turnTimeout)
+                }
                 trace.handover = handoverNote
                 let approvals = await approver.requests.count - approvalsBefore
                 traces.append(trace)

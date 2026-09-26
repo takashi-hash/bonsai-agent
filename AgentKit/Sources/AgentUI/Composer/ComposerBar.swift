@@ -2,7 +2,9 @@ import SwiftUI
 
 /// The bar that floats over the bottom of the conversation: the cards of what tools are waiting
 /// for the person to allow, and the composer, in one glass container so the pieces blend
-/// together; above them, small, the working folder new files go to.
+/// together; above them, small, the working folder new files go to. Sending is the window's
+/// decision (`onSend`: a message for the model, or a procedure to run); stopping ends whichever is
+/// in progress: the answer, the procedure or the handover.
 struct ComposerBar: View {
     @Bindable var model: ChatModel
     let approvals: ApprovalCenter
@@ -12,6 +14,7 @@ struct ComposerBar: View {
     /// field is disabled meanwhile so the drop reaches the conversation's handler (see Composer).
     let isDropTarget: Bool
     var focus: FocusState<Bool>.Binding
+    let onSend: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -39,9 +42,9 @@ struct ComposerBar: View {
                 }
                 Composer(
                     text: $model.input, suggestions: suggestions, isEnabled: model.status == .ready && !isDropTarget,
-                    canSend: model.canSend, isAnswering: model.isAnswering || model.isCompacting, isDropTarget: isDropTarget,
-                    focus: focus,
-                    onSend: { model.send() },
+                    canSend: model.canSend, isAnswering: model.isAnswering || model.isCompacting || model.isRunningProcedure,
+                    isDropTarget: isDropTarget, focus: focus,
+                    onSend: onSend,
                     onStop: {
                         approvals.denyAll()
                         model.stop()

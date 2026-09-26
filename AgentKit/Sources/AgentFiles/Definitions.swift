@@ -1,17 +1,24 @@
 import Foundation
 
-/// The agents and skills that were loaded, and the files that were not (with the reason).
+/// The agents, skills and procedures that were loaded, and the files that were not (with the reason).
 public struct Definitions: Sendable, Equatable {
     /// Sorted by name, so the parent's lists (and with them the saved start of its conversation)
     /// do not depend on the order the files were found in. Any number: which of them the parent's
     /// lists show is the Listing's business.
     public var agents: [AgentDefinition]
     public var skills: [SkillDefinition]
+    /// Sorted by name too. The person starts one by "/name", so a procedure never shares a
+    /// skill's name (see `load`).
+    public var procedures: [ProcedureDefinition]
     public var problems: [DefinitionProblem]
 
-    public init(agents: [AgentDefinition] = [], skills: [SkillDefinition] = [], problems: [DefinitionProblem] = []) {
+    public init(
+        agents: [AgentDefinition] = [], skills: [SkillDefinition] = [], procedures: [ProcedureDefinition] = [],
+        problems: [DefinitionProblem] = []
+    ) {
         self.agents = agents
         self.skills = skills
+        self.procedures = procedures
         self.problems = problems
     }
 
@@ -19,9 +26,12 @@ public struct Definitions: Sendable, Equatable {
     public static func agentsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.agentsFolder) }
     /// The folder of skill folders inside a definitions folder (`Skills/<name>/SKILL.md`).
     public static func skillsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.skillsFolder) }
+    /// The folder of procedure files inside a definitions folder (`Procedures/<name>.md`).
+    public static func proceduresFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.proceduresFolder) }
 
     /// Copies a definition file into `folder` at its place in the layout (`Agents/<name>.md`,
-    /// `Skills/<name>/SKILL.md`), so a built-in one can be changed there; an existing file is kept.
+    /// `Skills/<name>/SKILL.md`, `Procedures/<name>.md`), so a built-in one can be changed there;
+    /// an existing file is kept.
     /// Returns the file in `folder`.
     public static func copy(_ file: URL, into folder: URL) throws -> URL {
         let destination = DefinitionFolder.place(of: file, in: folder)
@@ -34,19 +44,26 @@ public struct Definitions: Sendable, Equatable {
 
     /// Reads the folders in order (see DefinitionFolder). A definition replaces one with the same
     /// name from an earlier folder, so the app's own folder goes first and the person's last.
+    /// A procedure named like a skill (from any folder) is left out: "/name" could not tell them apart.
     public static func load(from folders: [URL]) -> Definitions {
         var agents: [String: AgentDefinition] = [:]
         var skills: [String: SkillDefinition] = [:]
+        var procedures: [String: ProcedureDefinition] = [:]
         var problems: [DefinitionProblem] = []
         for folder in folders {
             let found = DefinitionFolder.read(folder)
             problems += found.problems
             merge(found.agents, into: &agents, name: \.name, file: \.file, problems: &problems)
             merge(found.skills, into: &skills, name: \.name, file: \.file, problems: &problems)
+            merge(found.procedures, into: &procedures, name: \.name, file: \.file, problems: &problems)
+        }
+        for procedure in procedures.values.sorted(by: { $0.name < $1.name }) where skills[procedure.name] != nil {
+            problems.append(DefinitionProblem(file: procedure.file, message: "スキル「\(procedure.name)」と同じ名前です（/名前 で区別できません）"))
+            procedures[procedure.name] = nil
         }
         return Definitions(
             agents: agents.values.sorted { $0.name < $1.name }, skills: skills.values.sorted { $0.name < $1.name },
-            problems: problems)
+            procedures: procedures.values.sorted { $0.name < $1.name }, problems: problems)
     }
 
     /// Two files of one folder with the same name: the first (by file name) is kept.

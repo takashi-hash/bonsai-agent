@@ -41,6 +41,7 @@ struct DefinitionsTests {
         ("Agents/broken.md", TestFolder.agent("web", body: String(repeating: "長", count: 401)), "指示文が長すぎます"),
         ("Skills/weather/SKILL.md", "---\nname: weather\ndescription: 例\n---\n" + String(repeating: "長", count: 1_501), "手順が長すぎます"),
         ("Skills/weather/README.md", "天気の手順", "ファイルがありません"),
+        ("Procedures/broken.md", TestFolder.procedure("broken", body: "1. 集める: {folder}/*.md"), "「{folder}」という入力はありません"),
     ])
     func aFileWithAProblemIsLeftOutWithTheReason(path: String, text: String, reason: String) throws {
         let folder = TestFolder()
@@ -51,8 +52,27 @@ struct DefinitionsTests {
 
         #expect(definitions.agents.map(\.name) == ["good"])
         #expect(definitions.skills.isEmpty)
+        #expect(definitions.procedures.isEmpty)
         #expect(definitions.problems.count == 1)
         #expect(definitions.problems.first?.description.contains(reason) == true, "\(definitions.problems)")
+    }
+
+    /// The person starts a skill or a procedure by "/name", so a procedure named like a skill (even
+    /// one from another folder) is left out with the reason; the skill stays.
+    @Test func readsProceduresAndLeavesOutOneNamedLikeASkill() throws {
+        let app = TestFolder()
+        let person = TestFolder()
+        try app.write("Skills/weather/SKILL.md", "---\nname: weather\ndescription: 天気\n---\n手順\n")
+        try person.write("Procedures/weather.md", TestFolder.procedure("weather"))
+        try person.write("Procedures/monthly-report.md", TestFolder.procedure("monthly-report", body: "集める: reports/*.md\nまとめる: 報告に"))
+
+        let definitions = Definitions.load(from: [app.root, person.root])
+
+        #expect(definitions.procedures.map(\.name) == ["monthly-report"])
+        #expect(definitions.procedures.first?.steps == [.collect(pattern: "reports/*.md"), .combine(request: "報告に")])
+        #expect(definitions.skills.map(\.name) == ["weather"])
+        #expect(definitions.problems.map(\.description) == ["Procedures/weather.md: スキル「weather」と同じ名前です（/名前 で区別できません）"])
+        #expect(definitions.problems.first?.isAboutProcedure == true)
     }
 
     /// A built-in definition is copied to the same place in the person's folder, never over a file there.

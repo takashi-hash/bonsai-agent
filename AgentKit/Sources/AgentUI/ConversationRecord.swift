@@ -27,12 +27,21 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
         self.contextTokens = contextTokens
     }
 
-    /// The first line of the first thing the person wrote, cut short, without the paths of dropped
-    /// files in front of it; "新しい会話" before that.
+    /// The first thing the person did: the first line of what they wrote, cut short, without the
+    /// paths of dropped files in front of it, or 「定型処理 name」 for a procedure they started;
+    /// "新しい会話" before either.
     var title: String {
-        guard let first = transcript.messages.first(where: { $0.kind == .user }) else { return "新しい会話" }
-        let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        let title = Self.withoutLeadingPaths(line)
+        let first = transcript.messages.first { message in
+            if case .procedure = message.kind { true } else { message.kind == .user }
+        }
+        guard let first else { return "新しい会話" }
+        let title: String
+        if case .procedure = first.kind {
+            title = "定型処理 \(first.text)"
+        } else {
+            let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            title = Self.withoutLeadingPaths(line)
+        }
         return title.count <= Self.titleLength ? title : String(title.prefix(Self.titleLength)) + "…"
     }
 

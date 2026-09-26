@@ -23,10 +23,35 @@ struct FrontMatterTests {
         #expect(matter.body == "本文です。")
     }
 
-    @Test func saysWhichLineIsWrong() {
+    /// The indented lines belong to the key above them, not to the file's fields.
+    @Test func readsIndentedLinesUnderAKeyWithAnEmptyValueAsItsMap() throws {
+        let matter = try FrontMatter(
+            """
+            ---
+            name: monthly-report
+            inputs:
+              output: "月次報告.docx"
+              folder: reports
+            ---
+            本文
+            """)
+        #expect(matter.map("inputs").map(\.key) == ["output", "folder"])
+        #expect(matter.map("inputs").map(\.value) == ["月次報告.docx", "reports"])
+        #expect(matter.fields.keys.sorted() == ["inputs", "name"])
+        #expect(matter.map("name").isEmpty)
+    }
+
+    /// The lines the parser refuses, and the maps the file kind refuses: here only `inputs` takes one.
+    @Test(arguments: [
+        ("---\nname: web\n- search_web\n---\n本文", "3 行目"),
+        ("---\nname: web\n  folder: reports\n---\n本文", "3 行目: 字下げ"),
+        ("---\nname: web\ntools:\n  search_web: yes\n---\n本文", "tools の下の字下げした行は使えません"),
+        ("---\nname: web\ninputs: folder\n---\n本文", "inputs は値を書かず、下に字下げして「項目: 値」を並べます"),
+    ])
+    func saysWhichLineOrKeyIsWrong(text: String, reason: String) {
         let error = #expect(throws: DefinitionError.self) {
-            try FrontMatter("---\nname: web\n- search_web\n---\n本文")
+            try FrontMatter(text).checkKeys(allowed: ["name", "tools", "inputs"], maps: ["inputs"])
         }
-        #expect(error?.message.contains("3 行目") == true)
+        #expect(error?.message.contains(reason) == true, "\(error?.message ?? "no error")")
     }
 }

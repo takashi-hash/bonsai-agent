@@ -1,38 +1,62 @@
 import AgentCore
 import Foundation
 
-/// Sends one message and records what comes back as a `TurnTrace`.
+/// Records one turn as a `TurnTrace`: a message sent to the conversation, or a procedure run in
+/// its place. Gives up after `timeout` seconds; the trace then carries a timeout error.
 public enum TurnRecorder {
-    /// Gives up after `timeout` seconds; the trace then carries a timeout error.
+    /// Sends one message and records what comes back.
     public static func record(
         _ conversation: any AgentConversation, user: String, timeout: Double = 300
     ) async -> TurnTrace {
+        await record(TurnTrace(user: user), timeout: timeout) { trace, start in
+            for try await event in conversation.send(user) {
+                switch event {
+                case .text(let piece):
+                    if trace.firstTextSeconds == nil, !piece.allSatisfy(\.isWhitespace) {
+                        trace.firstTextSeconds = Date().timeIntervalSince(start)
+                    }
+                    trace.answer += piece
+                case .toolStarted:
+                    break
+                case .toolFinished(let call, let result, let seconds):
+                    trace.toolCalls.append(
+                        TurnTrace.ToolCall(name: call.name, arguments: call.arguments, result: result, seconds: seconds))
+                case .inside(let outer, .toolFinished(let call, let result, let seconds)):
+                    trace.toolCalls.append(
+                        TurnTrace.ToolCall(
+                            name: call.name, arguments: call.arguments, result: result, seconds: seconds, inside: outer.name))
+                case .inside:
+                    break
+                case .finished(let stats):
+                    trace.passes = stats.passes
+                }
+            }
+        }
+    }
+
+    /// Runs a procedure in place of a message and records what it ended with: the summary stands
+    /// as the answer, so the turn is graded like any other. `user` is only the label ("/report").
+    public static func record(
+        procedure: String, user: String, timeout: Double = 300,
+        run: @escaping @Sendable () async throws -> ProcedureResult
+    ) async -> TurnTrace {
+        var trace = TurnTrace(user: user)
+        trace.procedure = procedure
+        return await record(trace, timeout: timeout) { trace, _ in
+            trace.answer = try await run().summary
+        }
+    }
+
+    /// Fills the trace under a watchdog. An error, or the timeout, ends up in the trace instead of
+    /// being thrown, so the turn is graded as failed and the run goes on.
+    private static func record(
+        _ initial: TurnTrace, timeout: Double, fill: @escaping @Sendable (inout TurnTrace, Date) async throws -> Void
+    ) async -> TurnTrace {
         let start = Date()
         let recording = Task { () -> TurnTrace in
-            var trace = TurnTrace(user: user)
+            var trace = initial
             do {
-                for try await event in conversation.send(user) {
-                    switch event {
-                    case .text(let piece):
-                        if trace.firstTextSeconds == nil, !piece.allSatisfy(\.isWhitespace) {
-                            trace.firstTextSeconds = Date().timeIntervalSince(start)
-                        }
-                        trace.answer += piece
-                    case .toolStarted:
-                        break
-                    case .toolFinished(let call, let result, let seconds):
-                        trace.toolCalls.append(
-                            TurnTrace.ToolCall(name: call.name, arguments: call.arguments, result: result, seconds: seconds))
-                    case .inside(let outer, .toolFinished(let call, let result, let seconds)):
-                        trace.toolCalls.append(
-                            TurnTrace.ToolCall(
-                                name: call.name, arguments: call.arguments, result: result, seconds: seconds, inside: outer.name))
-                    case .inside:
-                        break
-                    case .finished(let stats):
-                        trace.passes = stats.passes
-                    }
-                }
+                try await fill(&trace, start)
             } catch {
                 trace.error = "\(error)"
             }

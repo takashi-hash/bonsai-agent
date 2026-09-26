@@ -53,7 +53,7 @@ struct Composer: View {
             if isAnswering {
                 Button("停止", systemImage: "stop.fill", action: onStop)
                     .keyboardShortcut(".", modifiers: .command)
-                    .help("回答を止める（⌘.）")
+                    .help("回答や定型処理を止める（⌘.）")
             } else {
                 Button("送信", systemImage: "arrow.up", action: onSend)
                     .disabled(!canSend)

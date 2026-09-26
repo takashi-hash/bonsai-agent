@@ -18,6 +18,9 @@ public struct TurnTrace: Codable, Sendable {
     /// When the conversation was carried over before this turn: the note the new one started from
     /// (the summary), to judge what it kept.
     public var handover: String?
+    /// For a turn that ran a procedure in place of a message: its name. The answer is then the
+    /// run's summary, and the turn has no tool calls of its own.
+    public var procedure: String?
     public var answer = ""
     public var toolCalls: [ToolCall] = []
     public var passes: [PassStats] = []

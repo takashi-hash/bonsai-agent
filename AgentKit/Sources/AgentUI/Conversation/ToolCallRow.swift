@@ -23,17 +23,7 @@ struct ToolCallRow: View {
                 Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
             }
             Spacer(minLength: 0)
-            switch message.undo {
-            case .available:
-                Button("元に戻す", systemImage: "arrow.uturn.backward", action: onUndo)
-                    .buttonStyle(.borderless)
-                    .font(.callout)
-                    .disabled(!canUndo)
-            case .done:
-                Label("元に戻しました", systemImage: "checkmark").font(.callout).foregroundStyle(.secondary)
-            case nil:
-                EmptyView()
-            }
+            UndoControl(undo: message.undo, canUndo: canUndo, onUndo: onUndo)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

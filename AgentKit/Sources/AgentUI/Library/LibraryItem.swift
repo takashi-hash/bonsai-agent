@@ -2,4 +2,5 @@
 enum LibraryItem: Hashable {
     case agent(String)
     case skill(String)
+    case procedure(String)
 }

@@ -18,6 +18,8 @@ struct MessageRow: View {
             ToolCallRow(message: message, isRunning: running, canUndo: canUndo, onUndo: onUndo)
         case .notice(let isError):
             NoticeRow(text: message.text, isError: isError)
+        case .procedure(let progress):
+            ProcedureRow(progress: progress, undo: message.undo, canUndo: canUndo, onUndo: onUndo)
         }
     }
 }

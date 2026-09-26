@@ -6,19 +6,23 @@ import Foundation
 ///     ---
 ///     name: web
 ///     tools: search_web, open_page
+///     inputs:
+///       folder: reports
 ///     ---
 ///     The text (instructions or steps).
 ///
-/// A small subset of YAML on purpose: one `key: value` per line, lists separated by commas. The two
-/// fields every definition has, `name` and `description`, are read and checked here.
+/// A small subset of YAML on purpose: one `key: value` per line, lists separated by commas, and one
+/// level of indented `key: value` lines under a key whose own value is empty (a map; which keys
+/// take one is the file kind's to say, see `checkKeys`). The two fields every definition has,
+/// `name` and `description`, are read and checked here.
 struct FrontMatter {
     let fields: [String: String]
     let body: String
+    private let maps: [String: [(key: String, value: String)]]
 
     init(_ text: String) throws {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
-            $0.trimmingCharacters(in: .whitespaces)
-        }
+        let rawLines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        var lines = rawLines.map { $0.trimmingCharacters(in: .whitespaces) }
         guard lines.first == "---" else {
             throw DefinitionError("1 行目が「---」ではありません（先頭の --- と --- の間に name などを書きます）")
         }
@@ -27,25 +31,51 @@ struct FrontMatter {
             throw DefinitionError("項目の終わりの「---」がありません")
         }
         var fields: [String: String] = [:]
+        var maps: [String: [(key: String, value: String)]] = [:]
+        // The key whose indented lines are being read: the last one with an empty value.
+        var open: String?
         for (index, line) in lines[..<end].enumerated() where !line.isEmpty && !line.hasPrefix("#") {
             let lineNumber = index + 2
             guard let colon = line.firstIndex(of: ":") else {
                 throw DefinitionError("\(lineNumber) 行目は「項目: 値」の形にしてください")
             }
             let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            guard fields[key] == nil else {
-                throw DefinitionError("\(lineNumber) 行目: \(key) が 2 回あります")
+            let value = Self.unquoted(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces))
+            // The raw line still has its indentation (rawLines[0] is the first `---`).
+            if rawLines[index + 1].first?.isWhitespace == true {
+                guard let parent = open else {
+                    throw DefinitionError("\(lineNumber) 行目: 字下げした「項目: 値」は、値を空にした項目（inputs: など）の下に書きます")
+                }
+                guard !maps[parent, default: []].contains(where: { $0.key == key }) else {
+                    throw DefinitionError("\(lineNumber) 行目: \(key) が 2 回あります")
+                }
+                maps[parent, default: []].append((key, value))
+            } else {
+                guard fields[key] == nil else {
+                    throw DefinitionError("\(lineNumber) 行目: \(key) が 2 回あります")
+                }
+                fields[key] = value
+                open = value.isEmpty ? key : nil
             }
-            fields[key] = Self.unquoted(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces))
         }
         self.fields = fields
+        self.maps = maps
         self.body = lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Fails on a key the file kind does not know, so a typo (`skill:`) is not silently ignored.
-    func checkKeys(allowed: [String]) throws {
+    /// Fails on a key the file kind does not know, so a typo (`skill:`) is not silently ignored; on
+    /// indented lines under a key not in `maps` (the keys that take a map), so they are not silently
+    /// dropped; and on a value written on a map key's own line (`inputs: x`).
+    func checkKeys(allowed: [String], maps: [String] = []) throws {
         if let unknown = fields.keys.sorted().first(where: { !allowed.contains($0) }) {
             throw DefinitionError("\(unknown) という項目はありません（使えるのは \(allowed.joined(separator: "・"))）")
+        }
+        if let key = self.maps.keys.sorted().first(where: { !maps.contains($0) }) {
+            let hint = maps.isEmpty ? "" : "（字下げして書けるのは \(maps.joined(separator: "・")) の下だけです）"
+            throw DefinitionError("\(key) の下の字下げした行は使えません\(hint)")
+        }
+        if let key = maps.first(where: { !(fields[$0] ?? "").isEmpty }) {
+            throw DefinitionError("\(key) は値を書かず、下に字下げして「項目: 値」を並べます")
         }
     }
 
@@ -73,6 +103,11 @@ struct FrontMatter {
     /// Empty when the key is missing.
     func list(_ key: String) -> [String] {
         (fields[key] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// The indented `key: value` lines under the key, in file order; empty when there are none.
+    func map(_ key: String) -> [(key: String, value: String)] {
+        maps[key] ?? []
     }
 
     private static func unquoted(_ value: String) -> String {

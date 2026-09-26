@@ -11,6 +11,8 @@ struct ChatTranscript: Equatable, Sendable, Codable {
             case tool(running: Bool)
             /// A line from the app itself: an error, or a note such as "止めました".
             case notice(isError: Bool)
+            /// A procedure the person started; its card follows the steps.
+            case procedure(ProcedureProgress)
         }
 
         /// Whether a tool call's changes can be taken back, or already were.
@@ -96,6 +98,29 @@ struct ChatTranscript: Equatable, Sendable, Codable {
         }
     }
 
+    /// Opens the card of a procedure the person started; the runner's events then move it along.
+    /// Returns the card's id: what the run changes is recorded under it, so 元に戻す works by it.
+    @discardableResult
+    mutating func startProcedure(name: String, steps: [(title: String, detail: String)]) -> UUID {
+        let message = Message(kind: .procedure(ProcedureProgress(name: name, steps: steps)), text: name)
+        messages.append(message)
+        return message.id
+    }
+
+    mutating func apply(_ event: ProcedureEvent) {
+        updateProcedure { $0.apply(event) }
+    }
+
+    /// The run ended with an error: the step that was running is marked, and the message shown.
+    mutating func failProcedure(_ message: String) {
+        updateProcedure { $0.fail(message) }
+    }
+
+    /// After the person stopped the run: the step that was running is marked as stopped.
+    mutating func stopProcedure() {
+        updateProcedure { $0.stop() }
+    }
+
     private mutating func startTool(_ call: ToolInvocation, isNested: Bool) {
         messages.append(
             Message(
@@ -107,5 +132,14 @@ struct ChatTranscript: Equatable, Sendable, Codable {
         guard let index = messages.firstIndex(where: { $0.id == call.id }) else { return }
         messages[index].kind = .tool(running: false)
         messages[index].detail = ToolCallSummary.finished(call, result: result)
+    }
+
+    /// Changes the last procedure's card: the one running (there is one run at a time).
+    private mutating func updateProcedure(_ change: (inout ProcedureProgress) -> Void) {
+        guard let index = messages.lastIndex(where: { if case .procedure = $0.kind { true } else { false } }),
+            case .procedure(var progress) = messages[index].kind
+        else { return }
+        change(&progress)
+        messages[index].kind = .procedure(progress)
     }
 }

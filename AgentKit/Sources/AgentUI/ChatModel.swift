@@ -1,14 +1,17 @@
 import AgentCore
+import AgentFiles
 import Foundation
 import Observation
 import ToolKit
 
 /// State of the chat screen: starts the current conversation (from its history when it was used
 /// before), sends messages, feeds the answer's events into the transcript, takes back tool calls,
-/// moves between the conversations of `ConversationList`, saving the transcript and the model's
-/// history into the record each time; past the limit it hands the conversation over to a new one
-/// (ConversationHandover). Reaches the model only through `AgentConversation` and the files only
-/// through `ChangeUndoing`, so tests drive it with stand-ins.
+/// carries out the procedures the person starts (a card in the transcript), moves between the
+/// conversations of `ConversationList`, saving the transcript and the model's history into the
+/// record each time; past the limit it hands the conversation over to a new one
+/// (ConversationHandover). Reaches the model only through `AgentConversation`, the procedures only
+/// through `ProcedureRunning` and the files only through `ChangeUndoing`, so tests drive it with
+/// stand-ins.
 @MainActor
 @Observable
 final class ChatModel {
@@ -29,6 +32,8 @@ final class ChatModel {
     /// How many tokens the model holds of this conversation; nil until its first answer.
     private(set) var contextTokens: Int?
     var input = ""
+    /// A procedure the person started is being carried out.
+    private(set) var isRunningProcedure = false
 
     let conversations: ConversationList
     /// Carries the conversation over once it has grown past the limit; nil never does.
@@ -38,13 +43,17 @@ final class ChatModel {
     private var conversation: (any AgentConversation)?
     /// The answer being written, so the person can stop it.
     private var answering: Task<Void, Never>?
-    /// Tool calls the person took back since the last message. The model is told with the next
-    /// message, so it does not count on changes that are gone.
-    private var undoneSinceLastMessage: [String] = []
+    /// Carries out the procedures the person starts; nil when the app has none.
+    private let procedures: (any ProcedureRunning)?
+    /// The procedure being carried out, so the person can stop it.
+    private var running: Task<Void, Never>?
+    /// What the model is told in front of the next message: tool calls the person took back (so it
+    /// does not count on changes that are gone) and procedures that ran (so it knows what they made).
+    private var notesForNextMessage: [String] = []
 
     init(
         undoer: (any ChangeUndoing)? = nil, conversations: ConversationList = ConversationList(), compaction: Compaction? = nil,
-        start: @escaping Start
+        procedures: (any ProcedureRunning)? = nil, start: @escaping Start
     ) {
         self.undoer = undoer
         self.conversations = conversations
@@ -52,6 +61,7 @@ final class ChatModel {
         self.transcript = conversations.current.transcript
         self.contextTokens = conversations.current.contextTokens
         self.start = start
+        self.procedures = procedures
     }
 
     var isCompacting: Bool { handover?.isRunning ?? false }
@@ -62,12 +72,13 @@ final class ChatModel {
     var messages: [ChatTranscript.Message] { transcript.messages }
 
     var canSend: Bool {
-        status == .ready && !isAnswering && !isUndoing && !isCompacting && !input.allSatisfy(\.isWhitespace)
+        status == .ready && !isAnswering && !isUndoing && !isCompacting && !isRunningProcedure
+            && !input.allSatisfy(\.isWhitespace)
     }
 
-    /// Not while answering: the model may still be using the files.
+    /// Not while answering or running a procedure: the files may still be in use.
     var canUndo: Bool {
-        !isAnswering && !isUndoing
+        !isAnswering && !isUndoing && !isRunningProcedure
     }
 
     /// Starts the current conversation; after a failure, tries again. A conversation used before
@@ -87,21 +98,23 @@ final class ChatModel {
 
     /// Starts over in a new conversation; the old one stays in the list.
     func newConversation() async {
-        guard !isAnswering else { return }
+        guard !isAnswering, !isRunningProcedure else { return }
         conversations.startNew()
         await show(conversations.current)
     }
 
     /// Shows another conversation and starts it from its history.
     func open(_ id: UUID) async {
-        guard !isAnswering, id != conversations.currentID, let record = conversations.record(id) else { return }
+        guard !isAnswering, !isRunningProcedure, id != conversations.currentID, let record = conversations.record(id) else {
+            return
+        }
         conversations.open(id)
         await show(record)
     }
 
     /// Removes a conversation; when it was the one shown, the one used last is shown.
     func delete(_ id: UUID) async {
-        guard !isAnswering else { return }
+        guard !isAnswering, !isRunningProcedure else { return }
         let wasCurrent = id == conversations.currentID
         conversations.remove(id)
         if wasCurrent { await show(conversations.current) }
@@ -112,7 +125,7 @@ final class ChatModel {
         conversations.session = nil
         transcript = record.transcript
         contextTokens = record.contextTokens
-        undoneSinceLastMessage = []
+        notesForNextMessage = []
         await begin()
     }
 
@@ -130,8 +143,8 @@ final class ChatModel {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         input = ""
         transcript.addUserMessage(text)
-        let message = undoneSinceLastMessage.map { "［ユーザーが元に戻した操作: \($0)］\n" }.joined() + text
-        undoneSinceLastMessage = []
+        let message = notesForNextMessage.map { $0 + "\n" }.joined() + text
+        notesForNextMessage = []
         isAnswering = true
         let task = Task {
             do {
@@ -179,6 +192,52 @@ final class ChatModel {
                 await self.show(record)
             case .failure(is CancellationError):
                 self.transcript.addNotice("整理を止めました")
+    /// Carries out a procedure the person started (the ライブラリ window's 実行, or "/name" alone in
+    /// the composer): its card follows the steps, the model hears what it made with the next
+    /// message, and the record keeps the card. The runner's tools record their changes under the
+    /// card's id (ToolCallContext, as a tool's are under its row's), so the card offers 元に戻す like a
+    /// tool row, also after a run that wrote its file and then failed or was stopped. Not while
+    /// the model is answering or the files may be in use: a notice says so. Not before the model
+    /// is ready either; the screen shows why then. Returns the task, so tests can wait for it; nil
+    /// when the run could not start.
+    @discardableResult
+    func runProcedure(_ definition: ProcedureDefinition, inputs: [String: String]) -> Task<Void, Never>? {
+        // Silent while an answer streams: a notice would split its bubble (send() is silent too).
+        guard let procedures, status == .ready, let conversation, !isAnswering else { return nil }
+        guard !isCompacting, !isUndoing, !isRunningProcedure else {
+            transcript.addNotice("整理・元に戻す・別の定型処理の途中では定型処理を始められません")
+            return nil
+        }
+        let id = transcript.startProcedure(name: definition.name, steps: definition.steps.map { (title: $0.title, detail: $0.detail) })
+        isRunningProcedure = true
+        let task = Task {
+            do {
+                try await ToolCallContext.$callID.withValue(id) {
+                    for try await event in procedures.run(definition.name, inputs: inputs) {
+                        transcript.apply(event)
+                        if case .finished(let result) = event {
+                            notesForNextMessage.append("［定型処理「\(definition.name)」を実行しました: \(result.summary)］")
+                        }
+                    }
+                }
+                if Task.isCancelled { transcript.stopProcedure() }
+            } catch where Task.isCancelled || error is CancellationError {
+                transcript.stopProcedure()
+            } catch {
+                transcript.failProcedure("\(error)")
+            }
+            // Whatever the end: a run that wrote its file and then failed 検査する left the file.
+            if let undoer, await undoer.canUndo(callID: id) {
+                transcript.markUndoable(id)
+            }
+            await save(history: conversation.history())
+            isRunningProcedure = false
+            running = nil
+        }
+        running = task
+        return task
+    }
+
             case .failure(let error):
                 self.transcript.addNotice("会話を整理できませんでした: \(error)", isError: true)
             }
@@ -186,7 +245,7 @@ final class ChatModel {
     }
 
     /// Stops the answer being written, and with it a tool that is running (a page that is loading),
-    /// or the handover being made.
+    /// the procedure being carried out, or the handover being made.
     func stop() {
         answering?.cancel()
         handover?.stop()
@@ -203,12 +262,14 @@ final class ChatModel {
             do {
                 try await undoer.undo(callID: id)
                 transcript.markUndone(id)
-                undoneSinceLastMessage.append([row.text, row.detail].compactMap { $0 }.joined(separator: " "))
+                let what = if case .procedure = row.kind { "定型処理「\(row.text)」" } else { [row.text, row.detail].compactMap { $0 }.joined(separator: " ") }
+                notesForNextMessage.append("［ユーザーが元に戻した操作: \(what)］")
             } catch {
                 transcript.addNotice("元に戻せませんでした: \(error)", isError: true)
             }
             if let conversation { await save(history: conversation.history()) }
             isUndoing = false
         }
+        running?.cancel()
     }
 }
