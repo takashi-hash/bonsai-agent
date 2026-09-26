@@ -28,4 +28,16 @@ struct ConversationRecordTests {
         #expect(restored.history == record.history)
         #expect(restored.title == "memo.txt を作って")
     }
+
+    @Test func theTitleSkipsDroppedPathsInFront() {
+        func title(_ text: String) -> String {
+            var transcript = ChatTranscript()
+            transcript.addUserMessage(text)
+            return ConversationRecord(transcript: transcript).title
+        }
+        #expect(title("~/Desktop/plan.txt 来週の予定を一言で") == "来週の予定を一言で")
+        #expect(title("\"~/Desktop/会議 資料.txt\" /tmp/b.txt 比べて") == "比べて")
+        #expect(title("~/Desktop/plan.txt") == "~/Desktop/plan.txt")
+        #expect(title("要点を教えて ~/Desktop/plan.txt") == "要点を教えて ~/Desktop/plan.txt")
+    }
 }

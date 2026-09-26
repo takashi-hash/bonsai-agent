@@ -11,12 +11,16 @@ import WebTools
 /// tests (so the harness itself is tested without the model).
 public struct ScenarioRunner: Sendable {
     public typealias Factory = @Sendable (FileWorkspace, WebBrowser) async throws -> any AgentConversation
+    /// Carries a conversation over into a new one (a turn with `compact`), as the app does.
+    public typealias Handover = @Sendable (FileWorkspace, WebBrowser, any AgentConversation) async throws -> any AgentConversation
 
     let makeConversation: Factory
+    let handover: Handover?
     let turnTimeout: Double
 
-    public init(turnTimeout: Double = 300, makeConversation: @escaping Factory) {
+    public init(turnTimeout: Double = 300, handover: Handover? = nil, makeConversation: @escaping Factory) {
         self.turnTimeout = turnTimeout
+        self.handover = handover
         self.makeConversation = makeConversation
     }
 
@@ -38,15 +42,22 @@ public struct ScenarioRunner: Sendable {
             defer { server.stop() }
             let search = SearchEngine(address: server.baseURL + EvalSandbox.searchResultsPath + "?q=")
             let browser = await MainActor.run { WebBrowser(approver: approver, searchEngine: search) }
-            let conversation = try await makeConversation(workspace, browser)
+            var conversation = try await makeConversation(workspace, browser)
 
             for (index, turn) in scenario.turns.enumerated() {
                 if let paths = turn.workingFolders {
                     await folders.set(paths.map(sandbox.url))
                 }
+                var handoverNote: String?
+                if turn.compact == true {
+                    guard let handover else { throw AgentError.invalidRequest("この実行では会話の整理（compact）を使えません") }
+                    conversation = try await handover(workspace, browser, conversation)
+                    handoverNote = await conversation.history().first.flatMap { if case .user(let text) = $0 { text } else { nil } }
+                }
                 let approvalsBefore = await approver.requests.count
                 let user = turn.user.replacingOccurrences(of: EvalSandbox.siteMarker, with: server.baseURL)
-                let trace = await TurnRecorder.record(conversation, user: user, timeout: turnTimeout)
+                var trace = await TurnRecorder.record(conversation, user: user, timeout: turnTimeout)
+                trace.handover = handoverNote
                 let approvals = await approver.requests.count - approvalsBefore
                 traces.append(trace)
                 checks += TurnGrader.grade(trace, turn: turn, approvals: approvals, label: "T\(index + 1)")

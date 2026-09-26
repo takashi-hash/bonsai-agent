@@ -8,4 +8,10 @@ public struct TurnStats: Sendable, Equatable {
         self.seconds = seconds
         self.passes = passes
     }
+
+    /// How many tokens the conversation holds after this turn: what the last pass reused, read and
+    /// wrote. This is what a follow-up starts from, and what grows with every turn.
+    public var contextTokens: Int {
+        passes.last.map { $0.cachedPromptTokens + $0.newPromptTokens + $0.generatedTokens } ?? 0
+    }
 }

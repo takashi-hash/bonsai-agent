@@ -13,8 +13,10 @@ struct ScriptedAgent: AgentConversation {
     let toolName: String?
     let arguments: [String: ToolArguments.Value]
     let answer: String
+    /// What it reports as its history.
+    var entries: [HistoryEntry] = []
 
-    func history() async -> [HistoryEntry] { [] }
+    func history() async -> [HistoryEntry] { entries }
 
     func saveCache(to file: URL, conversation id: String) async throws {}
 

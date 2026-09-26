@@ -33,6 +33,12 @@ enum Composition {
     static let conversations = ConversationList(
         records: ConversationStorage.load(), currentID: ConversationStorage.lastID, onChange: ConversationStorage.apply)
 
+    /// A conversation past this many tokens is summed up by the model and started over from the
+    /// summary (Compaction, AssistantCompactor). The default comes from the measurements in
+    /// docs/conversations.md; `defaults write … compactAt N` sets another one (for trying it out).
+    static let compaction = Compaction(
+        limit: UserDefaults.standard.object(forKey: "compactAt") as? Int ?? Compaction.defaultLimit, compactor: AssistantCompactor())
+
     /// The person's own agents and skills: the library's Agents/<name>.md and Skills/<name>/SKILL.md
     /// (a file here replaces the app's own one with the same name), and which of them the parent's
     /// lists show; that choice is saved between launches.

@@ -29,6 +29,42 @@ struct ChatModelTests {
         #expect(model.input == "/weather ")
     }
 
+    /// After each answer the model's context size is kept (and saved); past the limit the
+    /// conversation is summed up and started over from the summary, with a note on screen.
+    @Test func keepsTheContextSizeAndCarriesOverPastTheLimit() async throws {
+        let started = StartedHistories()
+        let stats = TurnStats(seconds: 1, passes: [PassStats(cachedPromptTokens: 1_800, newPromptTokens: 200, generatedTokens: 50)])
+        let summary: [HistoryEntry] = [.user("［要約］前の話"), .assistant("続きをどうぞ。", calls: [])]
+        let model = ChatModel(compaction: Compaction(limit: 2_050, compactor: ScriptedCompactor(result: summary))) { record in
+            await started.add(record.history)
+            return ScriptedConversation(events: [.text("答え"), .finished(stats)], entries: [.user("質問"), .assistant("答え", calls: [])])
+        }
+        await model.begin()
+        model.input = "質問"
+        await model.send()?.value
+        #expect(model.contextTokens == 2_050)
+        #expect(model.conversations.current.contextTokens == 2_050)
+
+        await model.compacting?.value
+        #expect(!model.isCompacting)
+        #expect(model.contextTokens == nil)
+        #expect(model.conversations.current.history == summary)
+        #expect(await started.all == [[], summary])
+        #expect(model.messages.map(\.kind) == [.user, .assistant, .notice(isError: false)])
+        #expect(model.messages.last?.text.contains("整理") == true)
+    }
+
+    @Test func droppedPathsFollowTheTextSeparatedBySpaces() {
+        let model = ChatModel { _ in ScriptedConversation(events: []) }
+        model.insertPaths(["memo.txt"])
+        #expect(model.input == "memo.txt ")
+        model.input = "この2つを比べて"
+        model.insertPaths(["~/Desktop/a.txt", "notes/会議 資料.txt"])
+        #expect(model.input == "この2つを比べて ~/Desktop/a.txt \"notes/会議 資料.txt\" ")
+        model.insertPaths([])
+        #expect(model.input == "この2つを比べて ~/Desktop/a.txt \"notes/会議 資料.txt\" ")
+    }
+
     @Test func errorsBecomeANotice() async throws {
         let model = ChatModel { _ in ScriptedConversation(events: [.text("途中")], failure: .busy) }
         await model.begin()

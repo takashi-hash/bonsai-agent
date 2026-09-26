@@ -15,6 +15,9 @@ public struct TurnTrace: Codable, Sendable {
     }
 
     public var user: String
+    /// When the conversation was carried over before this turn: the note the new one started from
+    /// (the summary), to judge what it kept.
+    public var handover: String?
     public var answer = ""
     public var toolCalls: [ToolCall] = []
     public var passes: [PassStats] = []

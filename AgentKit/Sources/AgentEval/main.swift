@@ -39,7 +39,12 @@ do {
     let starts = try await RunSetup.startTokens(setups, host: host)
     Console.startTokens(starts)
 
-    let runner = ScenarioRunner { workspace, browser in
+    let runner = ScenarioRunner(handover: { workspace, browser, conversation in
+        // A turn with "compact": the old conversation sums itself up, a new one starts from that.
+        let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
+        let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
+        return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser, history: history)
+    }) { workspace, browser in
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
         return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser)
     }

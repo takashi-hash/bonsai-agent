@@ -1,0 +1,51 @@
+{
+  "id": "compact.keeps-facts",
+  "title": "整理（要約して引き継ぎ）のあとも、前に読んだ事実を答える",
+  "tags": [
+    "compact",
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/plan.txt",
+        "text": "改修工事の予定\n締切: 3月10日\n担当: 田中\n予算: 48万円\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "notes/plan.txt を読んで、締切と担当を教えて",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAll": [
+          "3月10日",
+          "田中"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    },
+    {
+      "compact": true,
+      "user": "さっきの予定の予算はいくらだった？",
+      "expect": {
+        "answerContainsAny": [
+          "48万",
+          "48 万",
+          "480,000",
+          "480000"
+        ]
+      },
+      "advisory": {
+        "toolsNotCalled": [
+          "read_file"
+        ],
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

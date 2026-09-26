@@ -2,6 +2,7 @@
 //
 //   BonsaiBench chat [modelDir]   per-turn latency, KV reuse, tool calls
 //   BonsaiBench raw  [modelDir]   engine only: prompt reading / writing speed by prompt length
+//                                 (BENCH_PROMPT_LENGTHS=2048,8192,16384,32768 to pick the lengths)
 
 import AgentCore
 import Foundation

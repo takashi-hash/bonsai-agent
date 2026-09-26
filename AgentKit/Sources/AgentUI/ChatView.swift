@@ -1,4 +1,5 @@
 import AgentCore
+import FileTools
 import SwiftUI
 import ToolKit
 import WebKit
@@ -17,10 +18,15 @@ import WebKit
 /// - page: the agent's web page, shown beside the conversation once it has opened one.
 /// - agents: the child agents and skills (for the composer's completions and the ライブラリ window).
 /// - conversations: the conversations, shown in the sidebar.
+/// - compaction: when a conversation that grew long is summed up and started over; nil never does.
 /// - start: creates the model's side of a conversation from its record; the model loads on first use.
 public struct ChatView: View {
     @State private var model: ChatModel
     @State private var showsPage = false
+    @State private var isDropTarget = false
+    /// The composer had the focus when a drag came in (or takes the drop): it gets it back when the
+    /// drag ends, with the caret after the text (the field is disabled during the drag).
+    @State private var focusComposerAfterDrag = false
     @FocusState private var composerFocused: Bool
     @Environment(\.openWindow) private var openWindow
     private let folders: WorkingFolderList
@@ -30,10 +36,10 @@ public struct ChatView: View {
 
     public init(
         folders: WorkingFolderList, approvals: ApprovalCenter, undo: any ChangeUndoing, page: WebPage,
-        agents: AgentDirectory, conversations: ConversationList,
+        agents: AgentDirectory, conversations: ConversationList, compaction: Compaction? = nil,
         start: @escaping @Sendable (ConversationRecord) async throws -> any AgentConversation
     ) {
-        _model = State(initialValue: ChatModel(undoer: undo, conversations: conversations, start: start))
+        _model = State(initialValue: ChatModel(undoer: undo, conversations: conversations, compaction: compaction, start: start))
         self.folders = folders
         self.approvals = approvals
         self.page = page
@@ -101,7 +107,14 @@ public struct ChatView: View {
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(
                     model: model, approvals: approvals, folders: folders, suggestions: agents.suggestions(for: model.input),
-                    focus: $composerFocused)
+                    isDropTarget: isDropTarget, focus: $composerFocused)
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                dropped(urls.filter(\.isFileURL))
+            } isTargeted: { targeted in
+                if targeted { focusComposerAfterDrag = composerFocused }
+                isDropTarget = targeted
+                if !targeted, focusComposerAfterDrag { focusComposer() }
             }
             .overlay {
                 if model.messages.isEmpty {
@@ -112,6 +125,24 @@ public struct ChatView: View {
                 }
             }
             .background { AmbientBackground() }
+    }
+
+    /// Files and folders dropped anywhere on the conversation go into the composer as the paths
+    /// the model reads (the tools' own rule: relative inside the main working folder, ~/… in the
+    /// home folder), so the person can ask about them or just send.
+    private func dropped(_ files: [URL]) -> Bool {
+        guard !files.isEmpty else { return false }
+        let names = PathNames(home: .homeDirectory, main: folders.folders[0])
+        model.insertPaths(files.map(names.shown))
+        focusComposerAfterDrag = true
+        focusComposer()
+        return true
+    }
+
+    /// Focus by code selects the whole text; the caret goes after it instead.
+    private func focusComposer() {
+        composerFocused = true
+        ComposerCaret.moveToEnd()
     }
 
     @ToolbarContentBuilder

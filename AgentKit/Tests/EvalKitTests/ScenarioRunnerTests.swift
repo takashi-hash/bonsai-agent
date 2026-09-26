@@ -47,6 +47,27 @@ struct ScenarioRunnerTests {
         #expect(result.turns.first?.toolCalls.first?.result.contains("a.txt") == true)
     }
 
+    /// A turn with `compact` continues in the conversation the handover returns; the trace keeps
+    /// the note that conversation started from.
+    @Test func aTurnCanStartFromAHandover() async {
+        let scenario = Scenario(
+            id: "t", title: "t", tags: [], fixture: nil, approval: nil,
+            turns: [Turn(user: "一つ目", expect: nil, advisory: nil), Turn(compact: true, user: "二つ目", expect: nil, advisory: nil)],
+            final: nil, finalAdvisory: nil)
+        let runner = ScenarioRunner(handover: { workspace, browser, _ in
+            ScriptedAgent(
+                workspace: workspace, browser: browser, toolName: nil, arguments: [:], answer: "要約から続けます",
+                entries: [.user("［要約］前の話")])
+        }) { workspace, browser in
+            ScriptedAgent(workspace: workspace, browser: browser, toolName: nil, arguments: [:], answer: "一つ目の答え")
+        }
+
+        let result = await runner.run(scenario)
+
+        #expect(result.turns.map(\.answer) == ["一つ目の答え", "要約から続けます"])
+        #expect(result.turns.map(\.handover) == [nil, "［要約］前の話"])
+    }
+
     @Test func anAgentThatDoesNothingFails() async {
         let result = await Self.runner(tool: nil, arguments: [:], answer: "消しました").run(Samples.deleteOld)
         #expect(!result.passed)

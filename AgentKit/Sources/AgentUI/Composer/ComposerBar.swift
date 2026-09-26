@@ -8,11 +8,21 @@ struct ComposerBar: View {
     let approvals: ApprovalCenter
     let folders: WorkingFolderList
     let suggestions: [AgentDirectory.Suggestion]
+    /// A file is being dragged over the conversation: the composer shows it will take it, and its
+    /// field is disabled meanwhile so the drop reaches the conversation's handler (see Composer).
+    let isDropTarget: Bool
     var focus: FocusState<Bool>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            WorkingFolderButton(folders: folders, isCompact: true).padding(.leading, 12)
+            HStack {
+                WorkingFolderButton(folders: folders, isCompact: true)
+                Spacer()
+                if let limit = model.contextLimit {
+                    ContextUsage(tokens: model.contextTokens, limit: limit, isCompacting: model.isCompacting)
+                }
+            }
+            .padding(.horizontal, 12)
             glass
         }
         .frame(maxWidth: TranscriptView.columnWidth)
@@ -28,8 +38,9 @@ struct ComposerBar: View {
                     ApprovalCard(request: item.request) { approvals.resolve(item.id, approved: $0) }
                 }
                 Composer(
-                    text: $model.input, suggestions: suggestions, isEnabled: model.status == .ready,
-                    canSend: model.canSend, isAnswering: model.isAnswering, focus: focus,
+                    text: $model.input, suggestions: suggestions, isEnabled: model.status == .ready && !isDropTarget,
+                    canSend: model.canSend, isAnswering: model.isAnswering || model.isCompacting, isDropTarget: isDropTarget,
+                    focus: focus,
                     onSend: { model.send() },
                     onStop: {
                         approvals.denyAll()

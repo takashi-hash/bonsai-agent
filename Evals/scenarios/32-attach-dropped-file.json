@@ -1,0 +1,34 @@
+{
+  "id": "attach.dropped-file",
+  "title": "落としたファイルのパスを読んで答える",
+  "tags": [
+    "read",
+    "attach"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "~/Desktop/plan.txt",
+        "text": "来週の予定\n火曜: 歯医者（15時）\n金曜: 大阪へ出張\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "~/Desktop/plan.txt 来週の予定を一言で",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "answerContainsAny": [
+          "歯医者",
+          "出張",
+          "大阪"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}
