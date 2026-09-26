@@ -11,7 +11,7 @@ public enum AgentError: Error, CustomStringConvertible {
         case .busy:
             "前の回答が終わる前に次のメッセージは送れません"
         case .rejectedToolCall(let detail):
-            "モデルのツール呼び出しを受け付けられませんでした: \(detail)"
+            detail
         case .invalidRequest(let detail):
             detail
         }

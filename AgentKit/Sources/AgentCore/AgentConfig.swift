@@ -10,7 +10,10 @@ public struct AgentConfig: Sendable {
     /// so every 100 thinking tokens add about 5 s.
     public var thinking: Bool
 
-    /// Upper bound on generated tokens per generation pass.
+    /// Upper bound on generated tokens per generation pass. A whole file written in one tool call
+    /// counts (code runs at about 3 characters a token, so 8,192 is a 25 KB file); a pass cut off
+    /// here loses its tool call (ToolCallRejection). A runaway pass ends after about 7 minutes
+    /// at 20 tokens/s; the person can stop it before that.
     public var maxTokens: Int
 
     /// Sampling. Defaults are the model's own recommendation (generation_config.json).
@@ -26,7 +29,7 @@ public struct AgentConfig: Sendable {
     public init(
         modelDirectory: URL = AgentConfig.defaultModelDirectory,
         thinking: Bool = false,
-        maxTokens: Int = 2048,
+        maxTokens: Int = 8192,
         temperature: Float = 1.0,
         topP: Float = 0.95,
         topK: Int = 20,

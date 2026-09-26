@@ -12,6 +12,8 @@ public actor Conversation: AgentConversation {
     /// the session's async methods.
     nonisolated(unsafe) private let session: ChatSession
     private let dispatcher: ToolDispatcher
+    /// The tokens one pass may write, named when a tool call was cut off there.
+    private let outputLimit: Int?
     private var isAnswering = false
 
     /// - start: the computation to start from; the session computes only what comes after it.
@@ -19,6 +21,7 @@ public actor Conversation: AgentConversation {
     ///   it again (after the prelude), or from a saved cache only what is new.
     init(container: ModelContainer, setup: SessionSetup, tools: [any AgentTool], start: SessionStart, history: [HistoryEntry]) {
         self.dispatcher = ToolDispatcher(tools: tools)
+        self.outputLimit = setup.parameters.maxTokens
         let messages = HistoryMessages.messages(history)
         switch start {
         case .saved(let snapshot, let tokens):
@@ -74,21 +77,26 @@ public actor Conversation: AgentConversation {
         session.toolDispatch = dispatcher.handler(reporting: continuation)
         let start = Date()
         var passes: [PassStats] = []
-        for try await generation in session.streamDetails(to: text) {
-            switch generation {
-            case .chunk(let piece):
-                continuation.yield(.text(piece))
-            case .info(let info):
-                passes.append(
-                    PassStats(
-                        cachedPromptTokens: info.cachedPromptTokenCount,
-                        newPromptTokens: info.promptTokenCount,
-                        generatedTokens: info.generationTokenCount))
-            case .toolCall:
-                break  // the session runs it through the dispatcher and reports it there
-            case .rejectedToolCall(let rejection):
-                throw AgentError.rejectedToolCall("\(rejection)")
+        do {
+            for try await generation in session.streamDetails(to: text) {
+                switch generation {
+                case .chunk(let piece):
+                    continuation.yield(.text(piece))
+                case .info(let info):
+                    passes.append(
+                        PassStats(
+                            cachedPromptTokens: info.cachedPromptTokenCount,
+                            newPromptTokens: info.promptTokenCount,
+                            generatedTokens: info.generationTokenCount))
+                case .toolCall:
+                    break  // the session runs it through the dispatcher and reports it there
+                case .rejectedToolCall(let rejection):
+                    throw AgentError.rejectedToolCall(ToolCallRejection.message(rejection, outputLimit: outputLimit))
+                }
             }
+        } catch let error as RejectedToolCallError {
+            // The session ends the turn on a rejected call too, after the pass.
+            throw AgentError.rejectedToolCall(ToolCallRejection.message(error.rejection, outputLimit: outputLimit))
         }
         continuation.yield(.finished(TurnStats(seconds: Date().timeIntervalSince(start), passes: passes)))
     }

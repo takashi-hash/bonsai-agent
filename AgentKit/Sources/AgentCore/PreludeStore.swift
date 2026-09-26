@@ -6,7 +6,9 @@ import MLXLMCommon
 /// own; memory holds only the ones used last (about 200 MB each), the others are read from the
 /// folder again. Only the newest few files are kept.
 actor PreludeStore {
-    static let filesKept = 3
+    /// The parent, the web child and the procedures' asks each have one; room for a few more before
+    /// an old one is dropped (a dropped one costs about 14 s to compute again).
+    static let filesKept = 5
     static let keptInMemory = 2
 
     let folder: URL?
