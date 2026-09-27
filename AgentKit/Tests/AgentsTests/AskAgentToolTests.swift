@@ -23,6 +23,17 @@ struct AskAgentToolTests {
         #expect(report.hasSuffix(String(repeating: "晴", count: ChildReport.limit) + "…（以下略）"))
     }
 
+    /// The task reaches the child with the form its report must take, so it compresses its findings
+    /// itself (the parent's cut is only the insurance).
+    @Test func theChildIsAskedTheTaskWithTheFormOfTheReport() async throws {
+        let child = RecordingConversation()
+        let tool = AskAgentTool(listed: [ChildAgent.stub("web")], all: [ChildAgent.stub("web")]) { _ in child }
+
+        _ = try await tool.call(ToolArguments(["agent": .string("web"), "task": .string("横浜の天気")]))
+
+        #expect(await child.messages == ["横浜の天気\n［報告の形: 「結論」「根拠」「出典」「未確認」の 4 つの見出しで、全体で 600 字以内］"])
+    }
+
     /// Only the listed children are offered; one the person named can still be asked.
     @Test func aChildThatIsNotListedCanStillBeAskedByName() async throws {
         let tool = AskAgentTool(listed: [], all: [ChildAgent.stub("web")]) { _ in ScriptedChild(events: [.text("晴れ")]) }

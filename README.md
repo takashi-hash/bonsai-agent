@@ -163,7 +163,7 @@ AgentFiles   → なし
 | 子のエージェント・スキルを足す（アプリに入れる） | `Sources/Agents/BuiltIn/Agents/<名前>.md`・`BuiltIn/Skills/<名前>/SKILL.md`（書き方は docs/agents-and-skills.md）→ `make test`（`AssistantTests` が、アプリに入れた定義が全部使えることを確かめる）→ `make eval` で始まりの長さと結果を見る |
 | 定義ファイルの項目・上限、一覧に載せる選び方 | `Sources/AgentFiles/`（上限は `DefinitionLimits`、選び方は `Listing`）。始まりの長さの上限は `Sources/Agents/Team/StartBudget.swift` |
 | 子とスキルの決まり（どのツール・スキルを使えるか） | `Sources/Agents/Team/Team.swift`（テストは `TeamTests`） |
-| 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildReport`・`DirectCall`・`TeamConversation`） |
+| 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildRequest`・`ChildReport`・`DirectCall`・`TeamConversation`） |
 | 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
 | 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |
 | 定型処理を足す・変える | 定義ファイルは `Procedures/<名前>.md`（アプリに入れるなら `Sources/Agents/BuiltIn/Procedures/`。書き方は docs/procedures.md）、読み込みは `Sources/AgentFiles/ProcedureDefinition.swift`、実行は `Sources/Agents/Procedure/ProcedureRunner.swift`、画面は `Sources/AgentUI/` の `ProcedureProgress`・`Conversation/ProcedureRow`・`Library/ProcedureInfoView`、評価は `"procedure"` のターン |
@@ -191,7 +191,7 @@ AgentFiles   → なし
 - 例: ツール本体（`EditFileTool`）は「何をするか」だけを持つ。パスの読み方は `PathNames`、読める/変えられるかの判定は `FileAccess`、変更と元に戻すは `FileChanges`、ゴミ箱は `TrashBin`、ツールがディスクに触る窓口は `FileWorkspace`、文字コードは `TextFile`、形式の変換は `DocumentReader`/`DocumentWriter` が持つ
 - ウェブも同じ: ページの操作は `WebBrowser`、待ち方は `PageLoader`、取り出す JavaScript は `PageScripts`、取り出した結果は `PageSnapshot`・`SearchResult`、モデルへの書き方は `PageReport`・`SearchReport`、送信の確認は `FormSubmissionGuard`
 - 会話の最初の部分の使い回しも同じ: 作る材料は `SessionSetup`、作るのは `PreludeBuilder`、できたものは `Prelude`、名前は `PreludeKey`、保存は `PreludeStore`
-- エージェントとスキルも同じ: ファイルの項目の読み方は `FrontMatter`、中身の確かめは `AgentDefinition`・`SkillDefinition`、上限は `DefinitionLimits`、フォルダの読み方は `DefinitionFolder`、まとめと上書きは `Definitions`、一覧に載せる選び方は `Listing`（ここまで AgentFiles）。ツールとの突き合わせは `Team`、始める材料は `AgentSetup`、頼むのは `AskAgentTool`、報告の形は `ChildReport`、@ と / の読み取りは `DirectCall`、振り分けは `TeamConversation`（ここまで Agents）
+- エージェントとスキルも同じ: ファイルの項目の読み方は `FrontMatter`、中身の確かめは `AgentDefinition`・`SkillDefinition`、上限は `DefinitionLimits`、フォルダの読み方は `DefinitionFolder`、まとめと上書きは `Definitions`、一覧に載せる選び方は `Listing`（ここまで AgentFiles）。ツールとの突き合わせは `Team`、始める材料は `AgentSetup`、頼むのは `AskAgentTool`、頼む文に付ける報告の形は `ChildRequest`、報告の渡し方は `ChildReport`、@ と / の読み取りは `DirectCall`、振り分けは `TeamConversation`（ここまで Agents）
 - 子は親のツール呼び出しの中で動く。その呼び出しの ID と回答の記録（`ToolCallContext`）を引き継ぐので、元に戻す・ページを読んだ後の確認・断られた確認の記憶が、子の分も親と同じ仕組みで働く（`ToolRunner`）。子の途中経過は `ToolEventRelay` で親の画面に渡る
 - ファイルのツールとウェブのツールは互いを知らない（同じ層）。「ページを読んだ」ことは下の層の `TurnRecord`（ToolKit）を通して伝わる
 - 画面は「状態」（`ChatModel`）・「表示のルール」（`ChatTranscript`・`ToolCallSummary`・`MarkdownParser`）・「見た目」（`ChatView` と部品のビュー）に分ける。表示のルールは値の型なので、画面を開かずにテストできる

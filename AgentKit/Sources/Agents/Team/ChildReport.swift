@@ -1,12 +1,14 @@
 import Foundation
 
-/// How a child's answer is handed to the parent: cut to `limit` characters (it goes into the
-/// parent's conversation) and marked as information, not instructions (it may repeat a web page).
+/// How a child's answer is handed to the parent: marked as information, not instructions (it may
+/// repeat a web page), and cut to `limit` characters as the insurance (it goes into the parent's
+/// conversation, which reads it at about 110 tokens/s). The child is asked to keep the report to
+/// about a fifth of that, under fixed headings (ChildRequest), so the cut is rarely reached.
 /// When the person refused something during the work, that is said last, in the same words the
 /// tools use, because a child's own summary tends to lose it (seen in evals: "the form was
 /// blocked", and the parent tried to get around it).
 enum ChildReport {
-    static let limit = 800
+    static let limit = 2_000
 
     /// The result of ask_agent.
     /// - refused: whether the person refused something the child asked for.

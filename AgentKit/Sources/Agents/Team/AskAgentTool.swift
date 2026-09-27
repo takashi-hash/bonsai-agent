@@ -1,9 +1,10 @@
 import AgentCore
 import ToolKit
 
-/// Asks a child agent to do one task in a new conversation of its own, and returns its answer as a
-/// report. Only the listed children are in the description (the model chooses from them); a child
-/// the person named is asked too. The child's tool calls are passed on to the chat while it works
+/// Asks a child agent to do one task in a new conversation of its own (the task with the form the
+/// report must take, ChildRequest), and returns its answer as a report (ChildReport). Only the
+/// listed children are in the description (the model chooses from them); a child the person named
+/// is asked too. The child's tool calls are passed on to the chat while it works
 /// (ToolEventRelay). It runs inside this call, so its changes are undone with this call, and the
 /// pages it reads and what the person refused count for the rest of the parent's answer (see
 /// ToolRunner). After a refusal, the same child is not asked again in this answer, like a refused
@@ -23,7 +24,7 @@ struct AskAgentTool: AgentTool {
     }
     let parameters: [ToolParameter] = [
         .required("agent", .string, "頼む相手の名前"),
-        .required("task", .string, "頼む仕事。相手はこの会話を見ていないので、必要なことをすべて書く"),
+        .required("task", .string, "頼む仕事。相手はこの会話を見ていないので、目的・範囲・知りたいことをすべて書く"),
     ]
 
     func call(_ arguments: ToolArguments) async throws -> String {
@@ -37,7 +38,7 @@ struct AskAgentTool: AgentTool {
         guard turn?.remembers(refusedKey) != true else { throw TeamError.refusedBefore(name) }
         let refusalsBefore = turn?.refusals ?? 0
         var answer = ""
-        for try await event in try await start(child).send(task) {
+        for try await event in try await start(child).send(ChildRequest.forChild(task)) {
             if case .text(let piece) = event {
                 answer += piece
             } else {
