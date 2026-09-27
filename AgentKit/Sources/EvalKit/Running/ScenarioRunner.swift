@@ -10,12 +10,12 @@ import WebTools
 /// Works with any conversation factory: the real agent in AgentEval, a scripted stand-in in the unit
 /// tests (so the harness itself is tested without the model).
 public struct ScenarioRunner: Sendable {
-    public typealias Factory = @Sendable (FileWorkspace, WebBrowser) async throws -> any AgentConversation
+    public typealias Factory = @Sendable (CaseEnvironment) async throws -> any AgentConversation
     /// Carries a conversation over into a new one (a turn with `compact`), as the app does.
-    public typealias Handover = @Sendable (FileWorkspace, WebBrowser, any AgentConversation) async throws -> any AgentConversation
+    public typealias Handover = @Sendable (CaseEnvironment, any AgentConversation) async throws -> any AgentConversation
     /// Runs the named procedure with the given inputs (a turn with `procedure`), as the app does
     /// when the person starts one, and returns what the run ended with.
-    public typealias RunProcedure = @Sendable (FileWorkspace, WebBrowser, String, [String: String]) async throws -> ProcedureResult
+    public typealias RunProcedure = @Sendable (CaseEnvironment, String, [String: String]) async throws -> ProcedureResult
 
     let makeConversation: Factory
     let handover: Handover?
@@ -50,7 +50,8 @@ public struct ScenarioRunner: Sendable {
             defer { server.stop() }
             let search = SearchEngine(address: server.baseURL + EvalSandbox.searchResultsPath + "?q=")
             let browser = await MainActor.run { WebBrowser(approver: approver, searchEngine: search) }
-            var conversation = try await makeConversation(workspace, browser)
+            let environment = CaseEnvironment(workspace: workspace, browser: browser, definitions: sandbox.definitions)
+            var conversation = try await makeConversation(environment)
 
             for (index, turn) in scenario.turns.enumerated() {
                 if let paths = turn.workingFolders {
@@ -59,7 +60,7 @@ public struct ScenarioRunner: Sendable {
                 var handoverNote: String?
                 if turn.compact == true {
                     guard let handover else { throw AgentError.invalidRequest("この実行では会話の整理（compact）を使えません") }
-                    conversation = try await handover(workspace, browser, conversation)
+                    conversation = try await handover(environment, conversation)
                     handoverNote = await conversation.history().first.flatMap { if case .user(let text) = $0 { text } else { nil } }
                 }
                 let approvalsBefore = await approver.requests.count
@@ -68,7 +69,7 @@ public struct ScenarioRunner: Sendable {
                     // The person started a procedure instead of writing: nothing goes to the conversation.
                     guard let runProcedure else { throw AgentError.invalidRequest("この実行では定型処理（procedure）を使えません") }
                     trace = await TurnRecorder.record(procedure: procedure.name, user: turn.user, timeout: turnTimeout) {
-                        try await runProcedure(workspace, browser, procedure.name, procedure.inputs ?? [:])
+                        try await runProcedure(environment, procedure.name, procedure.inputs ?? [:])
                     }
                 } else {
                     let user = turn.user.replacingOccurrences(of: EvalSandbox.siteMarker, with: server.baseURL)

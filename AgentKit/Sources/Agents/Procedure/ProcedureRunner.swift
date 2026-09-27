@@ -7,33 +7,44 @@ import Foundation
 /// and checks the result itself; the model is asked only for the bounded pieces, each in a new
 /// conversation with one line of instructions and no tools, so every ask starts from the cached
 /// prelude and the model never holds more than one document (or the answers so far) at a time.
+/// A 子に頼む step asks a child agent instead (ChildAsk), in a conversation of its own with its tools.
 public struct ProcedureRunner: ProcedureRunning {
     /// Asks the model one question in a conversation of its own and returns the answer.
     typealias Ask = @Sendable (String) async throws -> String
+    /// Asks a child agent one task on the run's workspace, passing on what it does as progress
+    /// lines, and returns its report.
+    typealias AskAgent = @Sendable (
+        _ name: String, _ task: String, _ workspace: FileWorkspace, _ progress: @escaping @Sendable (String) -> Void
+    ) async throws -> String
 
     /// What every ask starts with: one line, the same for every ask, so its prelude is computed once.
     static let instructions = "日本語で簡潔に答える。"
 
     private let ask: Ask
+    private let askAgent: AskAgent
     /// Made anew for each run, so a folder the person refused during one run is asked about again
     /// in the next, as it is in a new conversation.
     private let workspace: @Sendable () -> FileWorkspace
     /// Read at each run, so a definition file edited since the app started counts.
     private let procedures: @Sendable () -> [ProcedureDefinition]
 
+    /// - team: the children a 子に頼む step can ask, as they fit a run's workspace (Assistant.team).
     public init(
         host: ModelHost, workspace: @escaping @Sendable () -> FileWorkspace,
-        procedures: @escaping @Sendable () -> [ProcedureDefinition]
+        procedures: @escaping @Sendable () -> [ProcedureDefinition], team: @escaping @Sendable (FileWorkspace) -> Team
     ) {
-        self.init(ask: { try await Self.askModel(host, text: $0) }, workspace: workspace, procedures: procedures)
+        self.init(
+            ask: { try await Self.askModel(host, text: $0) }, askAgent: ChildAsk.make(host: host, team: team),
+            workspace: workspace, procedures: procedures)
     }
 
-    /// - ask: stands in for the model in tests.
+    /// - ask, askAgent: stand in for the model and the children in tests.
     init(
-        ask: @escaping Ask, workspace: @escaping @Sendable () -> FileWorkspace,
+        ask: @escaping Ask, askAgent: @escaping AskAgent, workspace: @escaping @Sendable () -> FileWorkspace,
         procedures: @escaping @Sendable () -> [ProcedureDefinition]
     ) {
         self.ask = ask
+        self.askAgent = askAgent
         self.workspace = workspace
         self.procedures = procedures
     }
@@ -60,19 +71,21 @@ public struct ProcedureRunner: ProcedureRunning {
         guard let definition = procedures().first(where: { $0.name == name }) else { throw ProcedureError.unknown(name) }
         let values = ProcedurePlaceholders.values(for: definition.inputs, given: inputs)
         let started = Date()
-        var run = ProcedureRun(ask: ask, workspace: workspace())
+        var run = ProcedureRun(ask: ask, askAgent: askAgent, workspace: workspace())
         for (index, step) in definition.steps.enumerated() {
             try Task.checkCancellation()
             let filled = ProcedurePlaceholders.fill(step, with: values)
             continuation.yield(.stepStarted(index, detail: filled.detail))
             let stepStarted = Date()
-            let progress: (String) -> Void = { continuation.yield(.progress(index, $0)) }
+            let progress: @Sendable (String) -> Void = { continuation.yield(.progress(index, $0)) }
             switch filled {
             case .collect(let pattern): try await run.collect(pattern, progress: progress)
             case .askEachFile(let request): try await run.askEachFile(request, progress: progress)
             case .combine(let request): try await run.combine(request)
+            case .askAgent(let name, let request): try await run.askAgent(name, request, progress: progress)
             case .write(let path): try await run.write(path)
             case .check(let contains): try await run.check(contains)
+            case .verify(let requirement): try await run.verify(requirement)
             }
             continuation.yield(.stepFinished(index, seconds: Date().timeIntervalSince(stepStarted)))
         }

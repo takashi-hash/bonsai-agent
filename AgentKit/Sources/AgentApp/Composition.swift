@@ -52,21 +52,27 @@ enum Composition {
     /// between launches.
     static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save)
 
-    /// The procedures of the definitions read at the last conversation start, the ones the
-    /// ライブラリ window shows; the runner takes the one to run from here, so 実行 runs what the
-    /// person is looking at. A file saved since counts from the next conversation.
-    nonisolated private static let loadedProcedures = Mutex<[ProcedureDefinition]>([])
+    /// The definitions read at the last conversation start (with which agents and skills the
+    /// parent's lists show), the ones the ライブラリ window shows; the runner takes the procedure to
+    /// run and the children it may ask from here, so 実行 runs what the person is looking at. A
+    /// file saved since counts from the next conversation.
+    nonisolated private static let loaded = Mutex<(definitions: Definitions, listing: Listing)>((Definitions(), Listing()))
 
     /// Carries out the fixed procedures (Procedures/<name>.md, the app's own and the person's) step
-    /// by step, asking the model only for the short pieces; only the person starts one, from the
-    /// ライブラリ window or with "/name". Each run gets a workspace of its own (see
-    /// startConversation), on the same folders, approvals and history as the conversations'.
+    /// by step, asking the model only for the short pieces and a child agent where a step says so;
+    /// only the person starts one, from the ライブラリ window or with "/name". Each run gets a
+    /// workspace of its own (see startConversation), on the same folders, approvals and history as
+    /// the conversations', and the children as they fit that workspace.
     static let procedures: ProcedureRunner = {
-        // Bound here, on the main actor: the runner's closure may not reach the statics itself.
-        let folders = workingFolders, approver = approvals, history = changes
+        // Bound here, on the main actor: the runner's closures may not reach the statics themselves.
+        let folders = workingFolders, approver = approvals, history = changes, pages = browser
         return ProcedureRunner(
             host: host, workspace: { FileWorkspace(home: .homeDirectory, folders: folders, approver: approver, changes: history) },
-            procedures: { loadedProcedures.withLock { $0 } })
+            procedures: { loaded.withLock { $0.definitions.procedures } },
+            team: { workspace in
+                let (definitions, listing) = loaded.withLock { $0 }
+                return Assistant.team(definitions, listing: listing, workspace: workspace, browser: pages)
+            })
     }()
 
     /// The parent agent is defined in Agents/Assistant.swift, its children, skills and procedures in
@@ -83,8 +89,8 @@ enum Composition {
         try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
         let workspace = FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
-        loadedProcedures.withLock { $0 = definitions.procedures }
         let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
+        loaded.withLock { $0 = (definitions, listing) }
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
         agents.show(
             agents: team.children.map { AgentDirectory.Agent(definition: $0.definition, skills: $0.skills) },

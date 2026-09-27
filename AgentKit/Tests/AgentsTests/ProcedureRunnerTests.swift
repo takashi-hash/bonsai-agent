@@ -25,7 +25,7 @@ struct ProcedureRunnerTests {
                 asked.add(message)
                 return message.hasPrefix("次の文書「") ? "要約: " + message.split(separator: "「")[1].split(separator: "」")[0] : report
             },
-            workspace: { workspace }, procedures: { [Self.monthlyReport] })
+            askAgent: Self.noChild, workspace: { workspace }, procedures: { [Self.monthlyReport] })
 
         var events: [String] = []
         var result: ProcedureResult?
@@ -67,7 +67,8 @@ struct ProcedureRunnerTests {
         defer { test.remove() }
         try test.write("reports/売上-08.md", "8月の売上は100万円")
         let workspace = test.workspace
-        let runner = ProcedureRunner(ask: { _ in "売上だけ" }, workspace: { workspace }, procedures: { [Self.monthlyReport] })
+        let runner = ProcedureRunner(
+            ask: { _ in "売上だけ" }, askAgent: Self.noChild, workspace: { workspace }, procedures: { [Self.monthlyReport] })
 
         await #expect(throws: ProcedureError.checkFailed(missing: ["課題"])) {
             for try await _ in runner.run("monthly-report", inputs: ["folder": "reports"]) {}
@@ -82,6 +83,63 @@ struct ProcedureRunnerTests {
             for try await _ in runner.run("nobody", inputs: [:]) {}
         }
     }
+
+    /// 子に頼む hands the text so far to the child with the request and takes its report as the text
+    /// (what it does shows as progress); 確かめる asks the model whether the written file meets the
+    /// requirement and stops the run with its reason when it says no.
+    @Test func asksAChildAndHasTheModelVerifyTheResult() async throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
+        try test.write("notes/a.md", "配送業者は北陸物流")
+        let asked = MessageLog()
+        let workspace = test.workspace
+        func runner(verdict: String) -> ProcedureRunner {
+            ProcedureRunner(
+                ask: { message in
+                    asked.add(message)
+                    return message.hasPrefix("次の文書が要件を満たすか") ? verdict : "まとめ: 北陸物流に決定"
+                },
+                askAgent: { name, task, _, progress in
+                    asked.add("\(name): \(task)")
+                    progress("ページを開く http://example.test/")
+                    return "## 結論\n北陸物流は 2026 年に社名変更"
+                },
+                workspace: { workspace }, procedures: { [Self.research] })
+        }
+
+        var events: [String] = []
+        for try await event in runner(verdict: "**はい**").run("research", inputs: [:]) { events.append(Self.line(event)) }
+
+        #expect(
+            events == [
+                "start 0 notes/*.md", "progress 0 1 件", "finish 0",
+                "start 1 @web 各社の最新情報を調べる", "progress 1 @web · ページを開く http://example.test/", "finish 1",
+                "start 2 一つにまとめる", "finish 2",
+                "start 3 調査.md", "finish 3",
+                "start 4 社名が最新", "finish 4",
+                "done 調査.md",
+            ])
+        #expect(asked.all[0] == "web: 各社の最新情報を調べる\n\n## a.md\n配送業者は北陸物流")
+        #expect(asked.all[1] == "一つにまとめる\n\n## 結論\n北陸物流は 2026 年に社名変更")
+        #expect(asked.all[2].hasPrefix("次の文書が要件を満たすか確かめて。"))
+        #expect(asked.all[2].hasSuffix("要件: 社名が最新\n\n文書:\nまとめ: 北陸物流に決定"))
+
+        try FileManager.default.removeItem(at: test.work.appending(path: "調査.md"))
+        await #expect(throws: ProcedureError.verifyFailed(reason: "いいえ、社名が古いままです")) {
+            for try await _ in runner(verdict: "いいえ、社名が古いままです").run("research", inputs: [:]) {}
+        }
+    }
+
+    static let research = ProcedureDefinition(
+        name: "research", description: "メモの内容を子に調べさせて確かめる", inputs: [],
+        steps: [
+            .collect(pattern: "notes/*.md"), .askAgent(name: "web", request: "各社の最新情報を調べる"), .combine(request: "一つにまとめる"),
+            .write(path: "調査.md"), .verify(requirement: "社名が最新"),
+        ],
+        file: URL(fileURLWithPath: "/definitions/Procedures/research.md"))
+
+    /// Stands in for the children when a procedure has no 子に頼む step.
+    static let noChild: ProcedureRunner.AskAgent = { name, _, _, _ in throw ProcedureError.unknownAgent(name) }
 
     static let monthlyReport = ProcedureDefinition(
         name: "monthly-report", description: "各ファイルを要約して報告書を作る",

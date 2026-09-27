@@ -52,7 +52,7 @@ AgentKit/                              コードはすべてここ（Swift パ�
     Agents/           層2  アシスタント（親の指示文とツール・作業フォルダの伝え方）
       BuiltIn/              アプリに入っている子・スキル・定型処理の定義ファイル（Agents/web.md・Skills/weather/SKILL.md・Procedures/report.md）
       Team/                 定義とツールの突き合わせ（Team）・ask_agent・use_skill・@ と / の振り分け・報告の渡し方・始まりの重さの上限
-      Procedure/            定型処理の実行（ProcedureRunner: 段を 1 つずつ進め、モデルには区切った問いだけを新しい会話で頼む）
+      Procedure/            定型処理の実行（ProcedureRunner: 段を 1 つずつ進め、モデルには区切った問いだけを新しい会話で頼む。子に頼む段は ChildAsk）
     AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」・定型処理の進み具合 ProcedureProgress・/名前 の読み取り SlashProcedure・ライブラリからの実行の受け渡し ProcedureRequest）
       Sidebar/              サイドバー（会話の一覧）と作業フォルダのボタン
       Library/              ライブラリの窓（エージェント・スキル・定型処理の一覧（定型処理の行 ProcedureLibraryRow）と中身・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く）
@@ -135,6 +135,7 @@ AgentFiles   → なし
   - `"approval": "deny"` のお題では、確認（作業フォルダへの追加・フォームの送信・ページを読んだ後の変更）を断る（既定は許可）
   - ターンに `"workingFolders": ["~/Documents/…"]` を書くと、そのメッセージの前に作業フォルダを切り替える（画面で変えたのと同じ）
   - ターンに `"procedure": {"name": "report", "inputs": {"folder": "notes", "output": "報告.md"}}` を書くと、メッセージを送る代わりにその定型処理を実行する（`user` は記録の見出し。まとめの文が答えとして採点され、書き出したファイルは `final` で確かめる）
+  - お題だけの定義ファイル（エージェント・スキル・定型処理）は fixture に `{definitions}/Agents/<名前>.md` のようなパスで置く。アプリに入っているものと一緒に、会話の始まりごとに読まれる
 - 採点は 2 種類
   - **必須チェック**（`expect`・`final`）：落ちたらそのお題は不合格。ツールの選択、引数、答えの中身、確認の回数、終わった後のファイルの状態
   - **助言チェック**（`advisory`・`finalAdvisory`）：品質の目安。時間、余計な読み直しなど

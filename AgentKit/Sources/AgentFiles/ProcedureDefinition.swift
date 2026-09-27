@@ -14,8 +14,10 @@ import Foundation
 ///     1. 集める: {folder}/*.md
 ///     2. 各ファイルに頼む: 売上・費用・課題を 3 行で
 ///     3. まとめる: 月次報告の形に。数字はそのまま
-///     4. 書き出す: {output}
-///     5. 検査する: 見出し「売上」「課題」がある
+///     4. 子に頼む: @web 数字に関わる制度の変更があれば調べて足す
+///     5. 書き出す: {output}
+///     6. 検査する: 見出し「売上」「課題」がある
+///     7. 確かめる: 売上と費用の数字が入力の文書と同じ
 public struct ProcedureDefinition: Sendable, Equatable {
     public let name: String
     /// One line in the list: what the procedure makes.
@@ -23,8 +25,9 @@ public struct ProcedureDefinition: Sendable, Equatable {
     /// In file order; "{key}" in a step stands for the value ("{年月}" for the current month).
     public let inputs: [ProcedureInput]
     /// In file order. Each kind works on what an earlier step made, so the file is refused when
-    /// that step is missing: 各ファイルに頼む and まとめる need a 集める before them, 書き出す one of
-    /// those two, 検査する a 書き出す.
+    /// that step is missing: 各ファイルに頼む needs a 集める before it, まとめる a 集める or 子に頼む,
+    /// 書き出す and 確かめる a step that made a text (各ファイルに頼む, まとめる, 子に頼む), 検査する a
+    /// 書き出す. 集める and 子に頼む can come first.
     public let steps: [ProcedureStep]
     public let file: URL
 
@@ -67,7 +70,7 @@ public struct ProcedureDefinition: Sendable, Equatable {
     /// Placeholders the runner fills in without an input: the current month and day.
     private static let runtimePlaceholders = ["年月", "日付"]
     /// The kinds as the file names them, in the order the error message lists them.
-    private static let titles = ["集める", "各ファイルに頼む", "まとめる", "書き出す", "検査する"]
+    private static let titles = ["集める", "各ファイルに頼む", "まとめる", "子に頼む", "書き出す", "検査する", "確かめる"]
 
     /// One non-empty line of the body: `N. 種類: 引数`, the number and dot optional.
     private static func step(_ line: String) throws -> ProcedureStep {
@@ -95,20 +98,35 @@ public struct ProcedureDefinition: Sendable, Equatable {
         case "集める": return .collect(pattern: argument)
         case "各ファイルに頼む": return .askEachFile(request: argument)
         case "まとめる": return .combine(request: argument)
+        case "子に頼む": return try askAgent(argument)
+        case "確かめる": return .verify(requirement: argument)
         default: return .write(path: argument)
         }
     }
 
+    /// "@web 頼む文": the child's name (as after @ in the chat), then what to ask it.
+    private static func askAgent(_ argument: String) throws -> ProcedureStep {
+        let form = DefinitionError("子に頼む: 「@名前 頼む文」の形にしてください（例: 子に頼む: @web 各項目の最新の情報を調べる）")
+        guard argument.hasPrefix("@"), let space = argument.firstIndex(where: \.isWhitespace) else { throw form }
+        let name = String(argument[argument.index(after: argument.startIndex)..<space])
+        let request = argument[space...].trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !request.isEmpty else { throw form }
+        try DefinitionLimits.checkName(name)
+        return .askAgent(name: name, request: request)
+    }
+
     /// Each step works on what an earlier one made (the files of a 集める, the text of a
-    /// 各ファイルに頼む or まとめる, the file of a 書き出す); throws naming the step to put before it.
+    /// 各ファイルに頼む, まとめる or 子に頼む, the file of a 書き出す); throws naming the step to put
+    /// before it.
     private static func checkOrder(_ steps: [ProcedureStep]) throws {
         var before: Set<String> = []
         for step in steps {
             let needed: [String] =
                 switch step {
-                case .collect: []
-                case .askEachFile, .combine: ["集める"]
-                case .write: ["各ファイルに頼む", "まとめる"]
+                case .collect, .askAgent: []
+                case .askEachFile: ["集める"]
+                case .combine: ["集める", "子に頼む"]
+                case .write, .verify: ["各ファイルに頼む", "まとめる", "子に頼む"]
                 case .check: ["書き出す"]
                 }
             guard needed.isEmpty || needed.contains(where: { before.contains($0) }) else {

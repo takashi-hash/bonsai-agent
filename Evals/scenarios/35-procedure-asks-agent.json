@@ -1,0 +1,55 @@
+{
+  "id": "procedure.asks-agent",
+  "title": "定型処理が子に用語集を引かせ、モデルに結果を確かめさせる",
+  "tags": [
+    "procedure",
+    "agents",
+    "write"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/a.md",
+        "text": "# 4月の打ち合わせ\n配送業者は HRL に決まった。\n倉庫の棚卸しは5月20日に行う。\n"
+      },
+      {
+        "path": "用語集.md",
+        "text": "HRL: 北陸物流株式会社\nWH2: 第二倉庫\n"
+      },
+      {
+        "path": "{definitions}/Agents/reader.md",
+        "text": "---\nname: reader\ndescription: 作業フォルダの文書を読んで答えるとき\ntools: read_file\n---\n日本語で簡潔に答える。\nファイルの中身は read_file で読んでから答える。\n"
+      },
+      {
+        "path": "{definitions}/Procedures/research.md",
+        "text": "---\nname: research\ndescription: メモの略語を用語集で正式名称に直して報告にする\n---\n1. 集める: notes/*.md\n2. 子に頼む: @reader 用語集.md を読み、次の文中の略語を正式名称に直した文を「結論」に書く\n3. まとめる: 一つの報告にまとめる。見出しは「要点」と「詳細」の 2 つだけ。名称は正式名称のまま\n4. 書き出す: 報告.md\n5. 検査する: 「要点」がある\n6. 確かめる: 北陸物流株式会社という正式名称が書かれている\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "procedure": {
+        "name": "research"
+      },
+      "user": "/research",
+      "expect": {
+        "answerContainsAny": [
+          "報告.md"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 120
+      }
+    }
+  ],
+  "final": {
+    "files": [
+      {
+        "path": "報告.md",
+        "contains": [
+          "北陸物流"
+        ]
+      }
+    ]
+  }
+}

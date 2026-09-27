@@ -58,21 +58,27 @@ struct DefinitionsTests {
     }
 
     /// The person starts a skill or a procedure by "/name", so a procedure named like a skill (even
-    /// one from another folder) is left out with the reason; the skill stays.
-    @Test func readsProceduresAndLeavesOutOneNamedLikeASkill() throws {
+    /// one from another folder) is left out with the reason; the skill stays. So is a procedure
+    /// whose 子に頼む names an agent no file defines.
+    @Test func readsProceduresAndLeavesOutOneNamedLikeASkillOrAskingAnUnknownAgent() throws {
         let app = TestFolder()
         let person = TestFolder()
         try app.write("Skills/weather/SKILL.md", "---\nname: weather\ndescription: 天気\n---\n手順\n")
         try person.write("Procedures/weather.md", TestFolder.procedure("weather"))
         try person.write("Procedures/monthly-report.md", TestFolder.procedure("monthly-report", body: "集める: reports/*.md\nまとめる: 報告に"))
+        try person.write("Procedures/research.md", TestFolder.procedure("research", body: "子に頼む: @nobody 調べる\n書き出す: 調査.md"))
 
         let definitions = Definitions.load(from: [app.root, person.root])
 
         #expect(definitions.procedures.map(\.name) == ["monthly-report"])
         #expect(definitions.procedures.first?.steps == [.collect(pattern: "reports/*.md"), .combine(request: "報告に")])
         #expect(definitions.skills.map(\.name) == ["weather"])
-        #expect(definitions.problems.map(\.description) == ["Procedures/weather.md: スキル「weather」と同じ名前です（/名前 で区別できません）"])
-        #expect(definitions.problems.first?.isAboutProcedure == true)
+        #expect(
+            definitions.problems.map(\.description) == [
+                "Procedures/research.md: 子に頼む: 「nobody」というエージェントはいません（Agents/nobody.md がありません）",
+                "Procedures/weather.md: スキル「weather」と同じ名前です（/名前 で区別できません）",
+            ])
+        #expect(definitions.problems.map(\.isAboutProcedure) == [true, true])
     }
 
     /// A built-in definition is copied to the same place in the person's folder, never over a file there.

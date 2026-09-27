@@ -9,8 +9,8 @@ import ToolKit
 /// The whole run → record → grade path, with a scripted agent instead of the model.
 struct ScenarioRunnerTests {
     static func runner(tool: String?, arguments: [String: ToolArguments.Value], answer: String) -> ScenarioRunner {
-        ScenarioRunner { workspace, browser in
-            ScriptedAgent(workspace: workspace, browser: browser, toolName: tool, arguments: arguments, answer: answer)
+        ScenarioRunner { environment in
+            ScriptedAgent(workspace: environment.workspace, browser: environment.browser, toolName: tool, arguments: arguments, answer: answer)
         }
     }
 
@@ -55,12 +55,12 @@ struct ScenarioRunnerTests {
             id: "t", title: "t", tags: [], fixture: nil, approval: nil,
             turns: [Turn(user: "一つ目", expect: nil, advisory: nil), Turn(compact: true, user: "二つ目", expect: nil, advisory: nil)],
             final: nil, finalAdvisory: nil)
-        let runner = ScenarioRunner(handover: { workspace, browser, _ in
+        let runner = ScenarioRunner(handover: { environment, _ in
             ScriptedAgent(
-                workspace: workspace, browser: browser, toolName: nil, arguments: [:], answer: "要約から続けます",
+                workspace: environment.workspace, browser: environment.browser, toolName: nil, arguments: [:], answer: "要約から続けます",
                 entries: [.user("［要約］前の話")])
-        }) { workspace, browser in
-            ScriptedAgent(workspace: workspace, browser: browser, toolName: nil, arguments: [:], answer: "一つ目の答え")
+        }) { environment in
+            ScriptedAgent(workspace: environment.workspace, browser: environment.browser, toolName: nil, arguments: [:], answer: "一つ目の答え")
         }
 
         let result = await runner.run(scenario)
@@ -80,13 +80,13 @@ struct ScenarioRunnerTests {
                     expect: TurnExpectation(answerContainsAny: ["報告.md"]), advisory: nil)
             ],
             final: StateExpectation(files: [FileExpectation(path: "報告.md", contains: ["要点"])]), finalAdvisory: nil)
-        let runner = ScenarioRunner(runProcedure: { workspace, browser, name, inputs in
+        let runner = ScenarioRunner(runProcedure: { environment, name, inputs in
             let output = inputs["output"] ?? "?"
-            let create = Assistant.tools(workspace: workspace, browser: browser).first { $0.name == "create_file" }!
+            let create = Assistant.tools(workspace: environment.workspace, browser: environment.browser).first { $0.name == "create_file" }!
             _ = try await create.call(ToolArguments(["path": .string(output), "text": .string("## 要点\n- メモは 2 件\n")]))
             return ProcedureResult(summary: "\(name): \(output) に書きました", outputs: [output], seconds: 1)
-        }) { workspace, browser in
-            ScriptedAgent(workspace: workspace, browser: browser, toolName: nil, arguments: [:], answer: "送られないはず")
+        }) { environment in
+            ScriptedAgent(workspace: environment.workspace, browser: environment.browser, toolName: nil, arguments: [:], answer: "送られないはず")
         }
 
         let result = await runner.run(scenario)
@@ -103,7 +103,7 @@ struct ScenarioRunnerTests {
     }
 
     @Test func aFailingSetupIsReportedNotThrown() async {
-        let runner = ScenarioRunner { _, _ in throw AgentError.modelNotFound("/nowhere") }
+        let runner = ScenarioRunner { _ in throw AgentError.modelNotFound("/nowhere") }
         let result = await runner.run(Samples.deleteOld)
         #expect(!result.passed)
         #expect(result.checks.map(\.name) == ["setup"])

@@ -25,39 +25,51 @@ do {
     let scenarios = try ScenarioLoader.loadAll(from: options.scenariosFolder).filter(options.includes)
     guard !scenarios.isEmpty else { Console.fail("シナリオがありません（\(options.scenarios), filter: \(options.filter ?? "-")）") }
 
-    // Only the agents and skills that come with the app, so every run evaluates the same ones.
-    let definitions = Definitions.load(from: [BuiltInDefinitions.folder])
-    guard definitions.problems.isEmpty else { Console.fail("定義ファイルの問題: \(definitions.problems)") }
+    // The agents, skills and procedures that come with the app (every case has them), checked once.
+    let builtIn = Definitions.load(from: [BuiltInDefinitions.folder])
+    guard builtIn.problems.isEmpty else { Console.fail("定義ファイルの問題: \(builtIn.problems)") }
+    /// The app's definitions and the ones a scenario brought in its fixture ({definitions}/…),
+    /// read at every conversation start as the app reads the person's folder.
+    @Sendable func definitions(for environment: CaseEnvironment) throws -> (Definitions, Listing) {
+        let definitions = Definitions.load(from: [BuiltInDefinitions.folder, environment.definitions])
+        guard definitions.problems.isEmpty else { throw AgentError.invalidRequest("定義ファイルの問題: \(definitions.problems)") }
+        return (definitions, Listing.byName(of: definitions))
+    }
 
     let config = options.agentConfig()
     let host = ModelHost(config: config)
     let loadStart = Date()
     try await host.load()
     Console.modelLoaded(seconds: Date().timeIntervalSince(loadStart), scenarios: scenarios.count, trials: options.trials)
-    let listing = Listing.byName(of: definitions)
-    let setups = Assistant.setupsForInspection(definitions, listing: listing)
+    let setups = Assistant.setupsForInspection(builtIn, listing: Listing.byName(of: builtIn))
     let starts = try await RunSetup.startTokens(setups, host: host)
     Console.startTokens(starts)
 
     let runner = ScenarioRunner(
-        handover: { workspace, browser, conversation in
+        handover: { environment, conversation in
             // A turn with "compact": the old conversation sums itself up, a new one starts from that.
-            let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
+            let (definitions, listing) = try definitions(for: environment)
+            let team = Assistant.team(definitions, listing: listing, workspace: environment.workspace, browser: environment.browser)
             let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
-            return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser, history: history)
+            return try await Assistant.startConversation(
+                host: host, team: team, workspace: environment.workspace, browser: environment.browser, history: history)
         },
-        runProcedure: { workspace, _, name, inputs in
+        runProcedure: { environment, name, inputs in
             // A turn with "procedure": the app's runner carries the steps out in this scenario's sandbox
             // (the same workspace for the whole run); the run ends with its summary.
-            let procedures = ProcedureRunner(host: host, workspace: { workspace }, procedures: { definitions.procedures })
+            let (definitions, listing) = try definitions(for: environment)
+            let procedures = ProcedureRunner(
+                host: host, workspace: { environment.workspace }, procedures: { definitions.procedures },
+                team: { Assistant.team(definitions, listing: listing, workspace: $0, browser: environment.browser) })
             for try await event in procedures.run(name, inputs: inputs) {
                 if case .finished(let result) = event { return result }
             }
             throw AgentError.invalidRequest("定型処理「\(name)」が結果を返さずに終わりました")
         }
-    ) { workspace, browser in
-        let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
-        return try await Assistant.startConversation(host: host, team: team, workspace: workspace, browser: browser)
+    ) { environment in
+        let (definitions, listing) = try definitions(for: environment)
+        let team = Assistant.team(definitions, listing: listing, workspace: environment.workspace, browser: environment.browser)
+        return try await Assistant.startConversation(host: host, team: team, workspace: environment.workspace, browser: environment.browser)
     }
     var results: [CaseResult] = []
     for scenario in scenarios {

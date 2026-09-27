@@ -44,7 +44,8 @@ public struct Definitions: Sendable, Equatable {
 
     /// Reads the folders in order (see DefinitionFolder). A definition replaces one with the same
     /// name from an earlier folder, so the app's own folder goes first and the person's last.
-    /// A procedure named like a skill (from any folder) is left out: "/name" could not tell them apart.
+    /// A procedure named like a skill (from any folder) is left out: "/name" could not tell them
+    /// apart. So is one whose 子に頼む names an agent no file defines.
     public static func load(from folders: [URL]) -> Definitions {
         var agents: [String: AgentDefinition] = [:]
         var skills: [String: SkillDefinition] = [:]
@@ -57,13 +58,23 @@ public struct Definitions: Sendable, Equatable {
             merge(found.skills, into: &skills, name: \.name, file: \.file, problems: &problems)
             merge(found.procedures, into: &procedures, name: \.name, file: \.file, problems: &problems)
         }
-        for procedure in procedures.values.sorted(by: { $0.name < $1.name }) where skills[procedure.name] != nil {
-            problems.append(DefinitionProblem(file: procedure.file, message: "スキル「\(procedure.name)」と同じ名前です（/名前 で区別できません）"))
-            procedures[procedure.name] = nil
+        for procedure in procedures.values.sorted(by: { $0.name < $1.name }) {
+            if skills[procedure.name] != nil {
+                problems.append(DefinitionProblem(file: procedure.file, message: "スキル「\(procedure.name)」と同じ名前です（/名前 で区別できません）"))
+                procedures[procedure.name] = nil
+            } else if let name = procedure.steps.lazy.compactMap(Self.askedAgent).first(where: { agents[$0] == nil }) {
+                problems.append(DefinitionProblem(file: procedure.file, message: "子に頼む: 「\(name)」というエージェントはいません（Agents/\(name).md がありません）"))
+                procedures[procedure.name] = nil
+            }
         }
         return Definitions(
             agents: agents.values.sorted { $0.name < $1.name }, skills: skills.values.sorted { $0.name < $1.name },
             procedures: procedures.values.sorted { $0.name < $1.name }, problems: problems)
+    }
+
+    /// The child a 子に頼む step names.
+    private static func askedAgent(_ step: ProcedureStep) -> String? {
+        if case .askAgent(let name, _) = step { name } else { nil }
     }
 
     /// Two files of one folder with the same name: the first (by file name) is kept.

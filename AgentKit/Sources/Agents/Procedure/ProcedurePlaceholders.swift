@@ -21,8 +21,10 @@ enum ProcedurePlaceholders {
         case .collect(let pattern): .collect(pattern: fill(pattern, with: values))
         case .askEachFile(let request): .askEachFile(request: fill(request, with: values))
         case .combine(let request): .combine(request: fill(request, with: values))
+        case .askAgent(let name, let request): .askAgent(name: name, request: fill(request, with: values))
         case .write(let path): .write(path: fill(path, with: values))
         case .check(let contains): .check(contains: contains.map { fill($0, with: values) })
+        case .verify(let requirement): .verify(requirement: fill(requirement, with: values))
         }
     }
 
