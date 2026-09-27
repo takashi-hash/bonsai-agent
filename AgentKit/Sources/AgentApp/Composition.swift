@@ -52,7 +52,7 @@ enum Composition {
     /// Skills/<name>/SKILL.md and Procedures/<name>.md (a file here replaces the app's own one with
     /// the same name), and which agents and skills the parent's lists show; that choice is saved
     /// between launches.
-    static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save)
+    static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save) { await reloadDefinitions() }
 
     /// The MCP servers of the definition files (MCP/<name>.md): started at a conversation start,
     /// kept running between conversations, and asked again at every start for the tools the
@@ -101,29 +101,43 @@ enum Composition {
         let mcp = await servers.tools(for: definitions.servers, approver: approvals)
         loaded.withLock { $0 = (definitions, listing, mcp.tools) }
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser, extra: mcp.tools)
-        agents.show(
-            agents: team.children.map { AgentDirectory.Agent(definition: $0.definition, skills: $0.skills) },
-            skills: team.skills.map { skill in
-                AgentDirectory.Skill(
-                    definition: skill,
-                    readers: (team.parentSkills.contains(skill) ? ["アシスタント"] : [])
-                        + team.children.filter { $0.skills.contains(skill) }.map { "@\($0.name)" })
-            },
-            procedures: definitions.procedures,
-            // Only the tools that fit (one whose program is missing is among the problems instead).
-            tools: definitions.tools.filter { tool in !team.problems.contains { $0.file == tool.file } }.map { tool in
-                AgentDirectory.Tool(
-                    definition: tool, users: team.children.filter { $0.definition.tools.contains(tool.name) }.map { "@\($0.name)" })
-            },
-            servers: mcp.servers.compactMap { status in
-                definitions.servers.first { $0.name == status.name }.map {
-                    AgentDirectory.Server(definition: $0, tools: status.tools, problem: status.problem)
-                }
-            },
-            problems: team.problems + mcp.problems, listing: listing)
+        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, listing: listing, differ: false)
         return try await Assistant.startConversation(
             host: host, team: team, workspace: workspace, browser: browser, history: record.history,
             saved: ConversationStorage.saved(for: record))
+    }
+
+    /// Reads the definition files again and shows them in the ライブラリ window, with the MCP servers
+    /// as a conversation start would have them (a new one starts, a changed one starts again). The
+    /// running conversation keeps the definitions it started with; the window says when they differ.
+    static func reloadDefinitions() async {
+        let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
+        let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
+        let mcp = await servers.tools(for: definitions.servers, approver: approvals)
+        let team = Assistant.teamForInspection(definitions, listing: listing, extra: mcp.tools)
+        let differ = loaded.withLock { $0.definitions } != definitions
+        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, listing: listing, differ: differ)
+    }
+
+    /// What the ライブラリ window shows: the definitions as they fit the tools, who has what, the
+    /// names a child can be given, and the files that could not be used.
+    private static func show(
+        _ definitions: Definitions, team: Team, servers: [MCPServerStatus], serverProblems: [DefinitionProblem],
+        listing: Listing, differ: Bool
+    ) {
+        agents.show(
+            definitions, agents: team.children.map { AgentDirectory.Agent(definition: $0.definition, skills: $0.skills) },
+            skills: team.skills.map { skill in
+                AgentDirectory.Skill(
+                    definition: skill, readers: team.children.filter { $0.skills.contains(skill) }.map(\.name),
+                    readableByParent: team.parentSkills.contains(skill))
+            },
+            procedures: definitions.procedures,
+            // Only the tools that fit (one whose program is missing is among the problems instead).
+            tools: definitions.tools.filter { tool in !team.problems.contains { $0.file == tool.file } },
+            servers: servers.map { AgentDirectory.Server(definition: $0.definition, tools: $0.tools, problem: $0.problem) },
+            availableTools: team.toolNames, problems: team.problems + serverProblems, listing: listing,
+            differsFromConversation: differ)
     }
 
     /// Before the app quits: stops the MCP servers, and writes the current conversation's

@@ -7,10 +7,6 @@ import ToolKit
 /// that went away, starts it again; a file that is gone stops it. One that cannot start or list
 /// gives no tools and a problem on its file, and is tried again at the next start. One per app.
 public actor MCPServerRegistry {
-    /// What the library shows for one file: the server's name, the tools an agent can be given,
-    /// and what is wrong (why it gives no tools, or which of its tools cannot be used).
-    public typealias Status = (name: String, tools: [String], problem: String?)
-
     private var servers: [String: MCPServer] = [:]
 
     public init() {}
@@ -19,7 +15,7 @@ public actor MCPServerRegistry {
     /// servers are not, or whose tools cannot all be used; and a status per file.
     public func tools(
         for definitions: [ServerDefinition], approver: any Approver
-    ) async -> (tools: [any AgentTool], problems: [DefinitionProblem], servers: [Status]) {
+    ) async -> (tools: [any AgentTool], problems: [DefinitionProblem], servers: [MCPServerStatus]) {
         let wanted = Dictionary(definitions.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         for (name, server) in servers {
             let running = await server.isRunning
@@ -40,7 +36,7 @@ public actor MCPServerRegistry {
         }
         var tools: [any AgentTool] = []
         var problems: [DefinitionProblem] = []
-        var statuses: [Status] = []
+        var statuses: [MCPServerStatus] = []
         var names: Set<String> = []
         for definition in definitions {
             switch outcomes[definition.name] {
@@ -56,10 +52,10 @@ public actor MCPServerRegistry {
                     listed.append(tool.name)
                 }
                 problems += wrong.map { DefinitionProblem(file: definition.file, message: $0) }
-                statuses.append((definition.name, listed, wrong.isEmpty ? nil : wrong.joined(separator: "。")))
+                statuses.append(MCPServerStatus(definition: definition, tools: listed, problem: wrong.isEmpty ? nil : wrong.joined(separator: "。")))
             case .failed(let message):
                 problems.append(DefinitionProblem(file: definition.file, message: message))
-                statuses.append((definition.name, [], message))
+                statuses.append(MCPServerStatus(definition: definition, tools: [], problem: message))
             case nil:
                 break  // A second file with the same name: Definitions keeps one, but be safe.
             }

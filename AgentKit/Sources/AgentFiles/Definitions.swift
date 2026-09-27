@@ -29,16 +29,29 @@ public struct Definitions: Sendable, Equatable {
         self.problems = problems
     }
 
-    /// The folder of agent files inside a definitions folder (`Agents/<name>.md`).
-    public static func agentsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.agentsFolder) }
-    /// The folder of skill folders inside a definitions folder (`Skills/<name>/SKILL.md`).
-    public static func skillsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.skillsFolder) }
-    /// The folder of procedure files inside a definitions folder (`Procedures/<name>.md`).
-    public static func proceduresFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.proceduresFolder) }
-    /// The folder of tool files inside a definitions folder (`Tools/<name>.md`).
-    public static func toolsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.toolsFolder) }
-    /// The folder of MCP server files inside a definitions folder (`MCP/<name>.md`).
-    public static func serversFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.serversFolder) }
+    /// Where the app keeps the person's definitions (the app's own come from its bundle): the
+    /// evals put a scenario's in the same place of a stand-in home.
+    public static func defaultFolder(inHome home: URL) -> URL {
+        home.appending(path: "Library/Application Support/BonsaiAgent")
+    }
+
+    /// Why a new definition may not have this name, or nil: a definition of the kind has it
+    /// already, or a skill and a procedure would share it ("/name" could not tell them apart, so
+    /// `load` leaves the procedure out).
+    public func problem(naming name: String, as kind: DefinitionKind) -> String? {
+        let taken: [String] =
+            switch kind {
+            case .agent: agents.map(\.name)
+            case .skill: skills.map(\.name)
+            case .procedure: procedures.map(\.name)
+            case .tool: tools.map(\.name)
+            case .server: servers.map(\.name)
+            }
+        if taken.contains(name) { return "同じ名前があります" }
+        if kind == .skill, procedures.contains(where: { $0.name == name }) { return "定型処理「\(name)」と同じ名前です（/名前 で区別できません）" }
+        if kind == .procedure, skills.contains(where: { $0.name == name }) { return "スキル「\(name)」と同じ名前です（/名前 で区別できません）" }
+        return nil
+    }
 
     /// Copies a definition file into `folder` at its place in the layout (`Agents/<name>.md`,
     /// `Skills/<name>/SKILL.md`, `Procedures/<name>.md`, …), so a built-in one can be changed there;

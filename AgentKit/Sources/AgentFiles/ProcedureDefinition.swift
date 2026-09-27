@@ -18,7 +18,8 @@ import Foundation
 ///     5. 書き出す: {output}
 ///     6. 検査する: 見出し「売上」「課題」がある
 ///     7. 確かめる: 売上と費用の数字が入力の文書と同じ
-public struct ProcedureDefinition: Sendable, Equatable {
+public struct ProcedureDefinition: DefinitionFile, Equatable {
+    public static let kind = DefinitionKind.procedure
     public let name: String
     /// One line in the list: what the procedure makes.
     public let description: String
@@ -39,6 +40,20 @@ public struct ProcedureDefinition: Sendable, Equatable {
         self.file = file
     }
 
+    /// The definition as its file is written (what `init(reading:file:)` reads): the inputs as the
+    /// indented map, the steps numbered.
+    public var fileText: String {
+        var lines = ["---", "name: \(name)", "description: \(description)"]
+        if !inputs.isEmpty {
+            lines.append("inputs:")
+            lines += inputs.map { "  \($0.key): \($0.defaultValue)" }
+        }
+        lines.append("---")
+        lines += steps.enumerated().map { "\($0.offset + 1). \($0.element.title): \($0.element.detail)" }
+        lines.append("")
+        return lines.joined(separator: "\n")
+    }
+
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.
     init(reading text: String, file: URL) throws {
         let matter = try FrontMatter(text)
@@ -54,13 +69,13 @@ public struct ProcedureDefinition: Sendable, Equatable {
         try Self.checkOrder(steps)
         // A default naming another input ("報告-{folder}.md") would be ambiguous, so only the dates.
         for input in inputs {
-            if let other = Self.placeholders(in: input.defaultValue).first(where: { !Self.runtimePlaceholders.contains($0) }) {
+            if let other = Delimited.placeholders(in: input.defaultValue).first(where: { !Self.runtimePlaceholders.contains($0) }) {
                 throw DefinitionError("入力の既定値に使えるのは {年月} と {日付} だけです（\(input.key) に {\(other)} があります）")
             }
         }
         let known = Set(inputs.map(\.key)).union(Self.runtimePlaceholders)
         for step in steps {
-            if let unknown = Self.placeholders(in: step.detail).first(where: { !known.contains($0) }) {
+            if let unknown = Delimited.placeholders(in: step.detail).first(where: { !known.contains($0) }) {
                 throw DefinitionError("「{\(unknown)}」という入力はありません（inputs に書くか、{年月}・{日付} を使います）")
             }
         }
@@ -69,9 +84,6 @@ public struct ProcedureDefinition: Sendable, Equatable {
 
     /// Placeholders the runner fills in without an input: the current month and day.
     private static let runtimePlaceholders = ["年月", "日付"]
-    /// The kinds as the file names them, in the order the error message lists them.
-    private static let titles = ["集める", "各ファイルに頼む", "まとめる", "子に頼む", "書き出す", "検査する", "確かめる"]
-
     /// One non-empty line of the body: `N. 種類: 引数`, the number and dot optional.
     private static func step(_ line: String) throws -> ProcedureStep {
         var rest = Substring(line)
@@ -81,26 +93,27 @@ public struct ProcedureDefinition: Sendable, Equatable {
         guard let colon = rest.firstIndex(of: ":") else {
             throw DefinitionError("「\(line)」は「種類: 内容」の形にしてください（: は半角。例: 集める: {folder}/*.md）")
         }
-        let kind = rest[..<colon].trimmingCharacters(in: .whitespaces)
+        let title = rest[..<colon].trimmingCharacters(in: .whitespaces)
         let argument = rest[rest.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        guard titles.contains(kind) else {
-            throw DefinitionError("知らない段の種類「\(kind)」（使えるのは \(titles.joined(separator: "・"))）")
+        guard let kind = ProcedureStep.Kind(rawValue: title) else {
+            throw DefinitionError("知らない段の種類「\(title)」（使えるのは \(ProcedureStep.Kind.allCases.map(\.rawValue).joined(separator: "・"))）")
         }
-        if kind == "検査する" {
-            let items = quoted(in: argument)
+        if kind == .check {
+            let items = Delimited.items(in: argument, from: "「", to: "」").filter { !$0.isEmpty }
             guard !items.isEmpty else {
                 throw DefinitionError("検査する: 「」で囲んだ文字がありません（例: 検査する: 見出し「売上」「課題」がある）")
             }
             return .check(contains: items)
         }
-        guard !argument.isEmpty else { throw DefinitionError("「\(kind):」の後に内容がありません") }
+        guard !argument.isEmpty else { throw DefinitionError("「\(title):」の後に内容がありません") }
         switch kind {
-        case "集める": return .collect(pattern: argument)
-        case "各ファイルに頼む": return .askEachFile(request: argument)
-        case "まとめる": return .combine(request: argument)
-        case "子に頼む": return try askAgent(argument)
-        case "確かめる": return .verify(requirement: argument)
-        default: return .write(path: argument)
+        case .collect: return .collect(pattern: argument)
+        case .askEachFile: return .askEachFile(request: argument)
+        case .combine: return .combine(request: argument)
+        case .askAgent: return try askAgent(argument)
+        case .write: return .write(path: argument)
+        case .check: return .check(contains: [])
+        case .verify: return .verify(requirement: argument)
         }
     }
 
@@ -136,26 +149,4 @@ public struct ProcedureDefinition: Sendable, Equatable {
         }
     }
 
-    /// The texts between 「 and 」, in order; the words outside are ignored (見出し「売上」がある).
-    private static func quoted(in text: String) -> [String] {
-        var items: [String] = []
-        var rest = Substring(text)
-        while let open = rest.firstIndex(of: "「"), let close = rest[open...].firstIndex(of: "」") {
-            let item = String(rest[rest.index(after: open)..<close])
-            if !item.isEmpty { items.append(item) }
-            rest = rest[rest.index(after: close)...]
-        }
-        return items
-    }
-
-    /// The names between { and }, in order.
-    private static func placeholders(in text: String) -> [String] {
-        var names: [String] = []
-        var rest = Substring(text)
-        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
-            names.append(String(rest[rest.index(after: open)..<close]))
-            rest = rest[rest.index(after: close)...]
-        }
-        return names
-    }
 }

@@ -1,8 +1,7 @@
-/// What is selected in the ライブラリ window's list.
-enum LibraryItem: Hashable {
-    case agent(String)
-    case skill(String)
-    case procedure(String)
-    case tool(String)
-    case server(String)
+import AgentFiles
+
+/// What is selected in the ライブラリ window's list: a definition, by its kind and name.
+struct LibraryItem: Hashable {
+    let kind: DefinitionKind
+    let name: String
 }

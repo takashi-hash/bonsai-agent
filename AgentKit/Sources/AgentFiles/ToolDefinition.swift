@@ -15,7 +15,9 @@ import Foundation
 ///     timeout: 30
 ///     ---
 ///     （本文は任意。人向けのメモで、モデルには渡さない）
-public struct ToolDefinition: Sendable, Equatable {
+public struct ToolDefinition: DefinitionFile, Equatable {
+    public static let kind = DefinitionKind.tool
+
     public struct Parameter: Sendable, Equatable {
         public let name: String
         /// One line for the model: what to pass.
@@ -54,6 +56,20 @@ public struct ToolDefinition: Sendable, Equatable {
         self.file = file
     }
 
+    /// The definition as its file is written (what `init(reading:file:)` reads); the options only
+    /// when they differ from the defaults.
+    public var fileText: String {
+        var lines = ["---", "name: \(name)", "description: \(description)", "command: \(CommandSyntax.line(command))"]
+        if !parameters.isEmpty {
+            lines.append("parameters:")
+            lines += parameters.map { "  \($0.name): \($0.description)" }
+        }
+        if !confirms { lines.append("confirm: no") }
+        if timeout != Self.defaultTimeout { lines.append("timeout: \(timeout)") }
+        lines += ["---", ""]
+        return lines.joined(separator: "\n")
+    }
+
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.
     init(reading text: String, file: URL) throws {
         let matter = try FrontMatter(text)
@@ -70,7 +86,7 @@ public struct ToolDefinition: Sendable, Equatable {
             try DefinitionLimits.check(value, "引数 \(key) の説明", atMost: DefinitionLimits.descriptionCharacters)
             parameters.append(Parameter(name: key, description: value))
         }
-        let used = Set(command.flatMap(Self.placeholders))
+        let used = Set(command.flatMap(Delimited.placeholders))
         if let unknown = used.sorted().first(where: { name in !parameters.contains { $0.name == name } }) {
             throw DefinitionError("command の {\(unknown)} が parameters にありません")
         }
@@ -89,16 +105,5 @@ public struct ToolDefinition: Sendable, Equatable {
             throw DefinitionError("timeout は 1〜\(longestTimeout) の秒数です")
         }
         return seconds
-    }
-
-    /// The names between { and } in one word of the command.
-    static func placeholders(in word: String) -> [String] {
-        var names: [String] = []
-        var rest = Substring(word)
-        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
-            names.append(String(rest[rest.index(after: open)..<close]))
-            rest = rest[rest.index(after: close)...]
-        }
-        return names
     }
 }

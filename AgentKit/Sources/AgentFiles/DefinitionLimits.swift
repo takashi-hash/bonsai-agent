@@ -1,13 +1,13 @@
 /// How big the parts people write may be. Each one ends up in what the model reads (about 110
 /// tokens/s), so these keep agents light; a file over a limit is not loaded (see docs/agents-and-skills.md).
 public enum DefinitionLimits {
-    static let nameCharacters = 32
+    public static let nameCharacters = 32
     /// One line of the parent's list, read at the start of every conversation.
-    static let descriptionCharacters = 60
+    public static let descriptionCharacters = 60
     /// A child's instructions, read at the start of its conversation.
-    static let instructionsCharacters = 400
+    public static let instructionsCharacters = 400
     /// A skill's steps, read into the conversation each time the skill is used.
-    static let stepsCharacters = 1_500
+    public static let stepsCharacters = 1_500
     /// Lines in the parent's two lists (Listing); how many definitions there are is not limited.
     public static let listedAgents = 6
     public static let listedSkills = 10

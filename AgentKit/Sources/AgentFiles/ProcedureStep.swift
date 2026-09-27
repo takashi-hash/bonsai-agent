@@ -2,6 +2,18 @@
 /// only in `askEachFile`, `combine` and `verify`, in a short conversation of its own each time, and
 /// a child agent in `askAgent`.
 public enum ProcedureStep: Sendable, Equatable {
+    /// The kinds, named as the file names them and the screen shows them, in the order the file's
+    /// error message and the form list them.
+    public enum Kind: String, CaseIterable, Sendable {
+        case collect = "集める"
+        case askEachFile = "各ファイルに頼む"
+        case combine = "まとめる"
+        case askAgent = "子に頼む"
+        case write = "書き出す"
+        case check = "検査する"
+        case verify = "確かめる"
+    }
+
     /// 集める: the files matching `pattern` (a path with `*` in the last part, relative to the
     /// main working folder or from ~/), sorted by name, for the steps after.
     case collect(pattern: String)
@@ -23,18 +35,20 @@ public enum ProcedureStep: Sendable, Equatable {
     /// `requirement`; the run stops with the reason it gives when not.
     case verify(requirement: String)
 
-    /// The step's kind as the file names it and the screen shows it.
-    public var title: String {
+    public var kind: Kind {
         switch self {
-        case .collect: "集める"
-        case .askEachFile: "各ファイルに頼む"
-        case .combine: "まとめる"
-        case .askAgent: "子に頼む"
-        case .write: "書き出す"
-        case .check: "検査する"
-        case .verify: "確かめる"
+        case .collect: .collect
+        case .askEachFile: .askEachFile
+        case .combine: .combine
+        case .askAgent: .askAgent
+        case .write: .write
+        case .check: .check
+        case .verify: .verify
         }
     }
+
+    /// The step's kind as the file names it and the screen shows it.
+    public var title: String { kind.rawValue }
 
     /// The step's argument as written in the file.
     public var detail: String {

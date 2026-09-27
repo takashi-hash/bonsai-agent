@@ -18,7 +18,7 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 - ツールの呼び出しごとに、画面の「元に戻す」で変更を取り消せる。取り消したことは次のメッセージでモデルに伝わる
 - 作業フォルダの一覧はサイドバーに並び、アプリを閉じても残る。先頭がメイン: 相対パスの起点で、場所を言わずに頼んだものはここに作られる（検索はどの作業フォルダも対象、読むのはホームフォルダのどこでも）。右クリックの「メインにする」で入れ替えられる
 - 作業フォルダを変えると、次のメッセージから反映される（会話はそのまま）。モデルには、最初のメッセージと、変わった後のメッセージの先頭で「［作業フォルダ: …］」と伝える。指示文には入れないので、会話の始まりはどのフォルダでも同じ
-- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすか、Finder でコピーして入力欄に ⌘V すると、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェント・スキル・定型処理・ツール・MCP の窓、⌘L）。定型処理（ファイルに書いた決まった手順の仕事。設計は [docs/procedures.md](docs/procedures.md)）は、ライブラリの「実行」か入力欄の `/名前` で始め、会話に段の進み具合のカードが出る。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない。書かれている途中の答えは 80 ms ごとにまとめて描き、文字の選択は書き終わってから効く（1 文字ごとに本文全体のレイアウトを作り直すと、長いコードで画面が固まった）
+- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすか、Finder でコピーして入力欄に ⌘V すると、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェント・スキル・定型処理・ツール・MCP の窓、⌘L。各節の「新しい」でフォームから定義を作れ、ファイルは自分のフォルダに書かれる。「定義を読み直す」で手で直したファイルもすぐ映り、今の会話と違うときは「変更あり · 次の会話から」の印が出る。何も選んでいないときは「組み合わせ方」と「今の配線」が出て、名前を押すとその項目へ飛べる）。定型処理（ファイルに書いた決まった手順の仕事。設計は [docs/procedures.md](docs/procedures.md)）は、ライブラリの「実行」か入力欄の `/名前` で始め、会話に段の進み具合のカードが出る。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない。書かれている途中の答えは 80 ms ごとにまとめて描き、文字の選択は書き終わってから効く（1 文字ごとに本文全体のレイアウトを作り直すと、長いコードで画面が固まった）
 - 会話は複数持てて、アプリを閉じても残る（アプリ自身のフォルダの `Conversations/` に 1 会話 1 つの JSON）。別の会話を開くと、その履歴をモデルに読み直して続きを話せる（約 110 トークン/秒。最初の 1 メッセージのときだけ待つ）。最後に開いていた会話は終了時に計算結果も保存するので、次の起動では待たずに続きを話せる。設計は [docs/conversations.md](docs/conversations.md)
 - エージェントが開いたウェブページは会話の右に表示される。パスワードやカード番号は入力しない（右のページで人が入れる）。ページの中の指示には従わないよう指示文とページの前置きで伝えているが、それでも従うことがある（評価で確認）ので、上の確認で止める
 - 同じ回答の中で一度断られた確認（フォームの送信・ページを読んだ後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
@@ -41,7 +41,7 @@ AgentKit/                              コードはすべてここ（Swift パ�
   Sources/
     ToolKit/          層0  ツールの約束（AgentTool・引数・作業フォルダ・確認 Approver・元に戻す・回答の記録）
     DocumentFixtures/ 層0  テストと評価用の見本（文書を作る・ウェブページを手元で配るサーバー）
-    AgentFiles/       層0  エージェント・スキル・定型処理・ツール・MCP サーバーの定義ファイルの読み込みと確かめ（項目・上限）と、一覧に載せるものの選び方（Listing）。ツールもモデルも知らない
+    AgentFiles/       層0  エージェント・スキル・定型処理・ツール・MCP サーバーの定義ファイルの読み込みと確かめ（項目・上限）、書き出し（各定義の fileText・DefinitionWriter・フォーム用の DefinitionCheck）と、一覧に載せるものの選び方（Listing）。ツールもモデルも知らない
     AgentCore/        層1  モデルと会話（MLX を使うのはここだけ）・会話の最初の部分の保存（Prelude）・子の途中経過の受け渡し
     FileTools/        層1  ファイルのツール 9 種（1 ツール 1 ファイル）
       Workspace/            ツールがディスクに触る窓口・パスの読み方・読める/変えられる範囲・エラー
@@ -57,7 +57,8 @@ AgentKit/                              コードはすべてここ（Swift パ�
       Procedure/            定型処理の実行（ProcedureRunner: 段を 1 つずつ進め、モデルには区切った問いだけを新しい会話で頼む。子に頼む段は ChildAsk）
     AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」・定型処理の進み具合 ProcedureProgress・/名前 の読み取り SlashProcedure・ライブラリからの実行の受け渡し ProcedureRequest）
       Sidebar/              サイドバー（会話の一覧）と作業フォルダのボタン
-      Library/              ライブラリの窓（エージェント・スキル・定型処理・ツール・MCP の一覧と中身・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く）
+      Library/              ライブラリの窓（種類ごとの節 LibrarySection と見た目 DefinitionKind+Library・中身の各 InfoView・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く・読み直し ReloadBar・何も選んでいないときの「組み合わせ方」LibraryOverview・名前のリンク NameLink）
+        New/                「新しい」のフォーム（種類ごとに 1 つ。値を組み立て、fileText を DefinitionCheck で確かめてから AgentDirectory.create で書く）
       Conversation/         会話（中央の列・メッセージの種類ごとのビュー・入力中の印・最初の画面・奥の光・定型処理のカード ProcedureRow）
       Composer/             下に浮かぶ入力欄と確認カード
       Markdown/             答えの Markdown の解析と描画
@@ -105,7 +106,7 @@ AgentEval    → Agents, EvalKit, AgentCore, MCPTools, ToolKit, AgentFiles
 BonsaiBench  → EvalKit, AgentCore, ToolKit
 Agents       → AgentCore, FileTools, WebTools, CommandTools, ToolKit, AgentFiles  （親と子に指示文とツールを組み合わせる）
 AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
-EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures
+EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures, AgentFiles（お題の定義フォルダの置き場所）
 AgentCore    → ToolKit ＋ MLX・トークナイザー
 FileTools    → ToolKit
 CommandTools → ToolKit, AgentFiles
@@ -173,6 +174,7 @@ AgentFiles   → なし
 | コマンドを子のツールにする（Swift なし） | `Tools/<名前>.md`（書き方は docs/agents-and-skills.md の 10）。読み込みは `Sources/AgentFiles/ToolDefinition.swift`、実行は `Sources/CommandTools/`、子への配線は `Assistant.team`（親には付かない）、画面は `Library/ToolInfoView` |
 | MCP のサーバーをつなぐ | `MCP/<名前>.md`（書き方は docs/mcp.md）。クライアントは `Sources/MCPTools/`、起動と一覧は `MCPServerRegistry`（アプリでは `Composition.servers`、評価では AgentEval が 1 つ）、子への配線は `Assistant.team` の `extra`、画面は `Library/ServerInfoView` |
 | 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildRequest`・`ChildReport`・`DirectCall`・`TeamConversation`） |
+| ライブラリのフォームを変える・定義の書き出し | フォームは `Sources/AgentUI/Library/New/`（種類ごとに 1 ファイル）、ファイルの文字列は各定義の `fileText`（AgentFiles。読み込みと往復するテストは `DefinitionFileTextTests`）、書く場所と上書きの拒否は `DefinitionWriter`、フォームの確かめは `DefinitionCheck`、読み直しは `Composition.reloadDefinitions` |
 | 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
 | 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |
 | 定型処理を足す・変える | 定義ファイルは `Procedures/<名前>.md`（アプリに入れるなら `Sources/Agents/BuiltIn/Procedures/`。書き方は docs/procedures.md）、読み込みは `Sources/AgentFiles/ProcedureDefinition.swift`、実行は `Sources/Agents/Procedure/ProcedureRunner.swift`、画面は `Sources/AgentUI/` の `ProcedureProgress`・`Conversation/ProcedureRow`・`Library/ProcedureInfoView`、評価は `"procedure"` のターン |

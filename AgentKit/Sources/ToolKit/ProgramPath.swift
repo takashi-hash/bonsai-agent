@@ -21,6 +21,13 @@ public enum ProgramPath {
         return nil
     }
 
+    /// A command line from a definition file, ready to run: its program found (nil when it is
+    /// not), and its arguments with "~/" expanded. Never through a shell.
+    public static func resolve(_ command: [String], home: URL = .homeDirectory) -> (program: URL, arguments: [String])? {
+        guard let first = command.first, let program = locate(first, home: home) else { return nil }
+        return (program, command.dropFirst().map { expandingHome($0, home: home) })
+    }
+
     /// "~/x" → "/Users/name/x"; anything else as it is.
     public static func expandingHome(_ word: String, home: URL = .homeDirectory) -> String {
         guard word == "~" || word.hasPrefix("~/") else { return word }

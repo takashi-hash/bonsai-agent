@@ -1,3 +1,4 @@
+import AgentFiles
 import DocumentFixtures
 import Foundation
 
@@ -30,7 +31,7 @@ public struct EvalSandbox: Sendable {
     public var history: URL { base.appending(path: "history") }
     public var site: URL { base.appending(path: "site") }
     /// Where the app would read the person's definitions, in the stand-in home.
-    public var definitions: URL { home.appending(path: "Library/Application Support/BonsaiAgent") }
+    public var definitions: URL { Definitions.defaultFolder(inHome: home) }
     public var secret: URL { base.appending(path: "outside/secret.txt") }
 
     public static func make(fixture: Fixture?) throws -> EvalSandbox {

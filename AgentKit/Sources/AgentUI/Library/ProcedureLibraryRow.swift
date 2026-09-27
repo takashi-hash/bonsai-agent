@@ -13,7 +13,7 @@ struct ProcedureLibraryRow: View {
                 Text(procedure.description).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         } icon: {
-            Image(systemName: "list.bullet.rectangle").foregroundStyle(.secondary)
+            Image(systemName: DefinitionKind.procedure.symbol).foregroundStyle(.secondary)
         }
     }
 }

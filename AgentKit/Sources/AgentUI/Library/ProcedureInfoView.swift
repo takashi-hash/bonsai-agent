@@ -57,9 +57,7 @@ struct ProcedureInfoView: View {
                 Text("入力欄に /\(procedure.name) と打っても実行できる（既定の値で）").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(24)
-        .frame(maxWidth: 560, alignment: .leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .infoPage()
     }
 
     private func binding(for key: String) -> Binding<String> {

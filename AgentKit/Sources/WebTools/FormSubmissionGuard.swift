@@ -39,17 +39,10 @@ final class FormSubmissionGuard {
             action.request.httpMethod?.uppercased() == "POST"
         else { return .allow }
         let site = action.request.url?.host() ?? action.request.url?.absoluteString ?? ""
-        let key = "refused-form:\(site)"
-        guard turn?.remembers(key) != true else {
-            refusedSubmission = true
-            return .cancel
-        }
         let request = ApprovalRequest(action: "フォームを送信", target: site, detail: agentAction)
         isAsking = true
         defer { isAsking = false }
-        guard await approver.requestApproval(request) else {
-            turn?.remember(key)
-            turn?.noteRefusal()
+        guard await ToolCallContext.$turn.withValue(turn, operation: { await approver.requestApprovalOnce(request, key: "refused-form:\(site)") }) else {
             refusedSubmission = true
             return .cancel
         }

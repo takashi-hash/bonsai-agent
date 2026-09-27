@@ -4,8 +4,9 @@ import ToolKit
 
 /// A tool from a definition file (`Tools/<name>.md`): its command, run with the values the model
 /// fills in, in the main working folder. Only a child that names it in its `tools` has it; the
-/// parent never does. Unless the file says `confirm: no`, the person is asked before every run:
-/// what a command does cannot be taken back, unlike the file tools' changes.
+/// parent never does. Unless the file says `confirm: no`, the person is asked before a run (once
+/// per answer when they refuse): what a command does cannot be taken back, unlike the file tools'
+/// changes.
 public struct CommandTool: AgentTool {
     /// Characters of output the model gets; more would take it a minute to read.
     static let outputLimit = 4_000
@@ -39,22 +40,20 @@ public struct CommandTool: AgentTool {
             let value = try arguments.string(parameter.name)
             values[parameter.name] = ProgramPath.expandingHome(value, home: home)
         }
-        let command = CommandTemplate.fill(definition.command, with: values)
-        let program = definition.command.first ?? ""
-        guard let executable = ProgramPath.locate(program, home: home) else {
-            throw CommandToolError.programNotFound(program)
+        // The program is the file's first word as written, never a value the model filled in.
+        guard let (program, arguments) = ProgramPath.resolve(CommandTemplate.fill(definition.command, with: values), home: home),
+            definition.command.first?.contains("{") == false
+        else {
+            throw CommandToolError.programNotFound(definition.command.first ?? "")
         }
         if definition.confirms {
             let request = ApprovalRequest(
-                action: "コマンドを実行", target: Self.line(command), detail: "ツール \(name)（\(description)）。元に戻せません")
-            guard await approver.requestApproval(request) else {
-                ToolCallContext.turn?.noteRefusal()
-                throw CommandToolError.refused
-            }
+                action: "コマンドを実行", target: CommandSyntax.line([program.path] + arguments),
+                detail: "ツール \(name)（\(description)）。元に戻せません")
+            guard await approver.requestApprovalOnce(request, key: "refused-command:\(name)") else { throw CommandToolError.refused }
         }
         let folder = await folders.current().first ?? home
-        let result = try await CommandRunner.run(
-            program: executable, arguments: Array(command.dropFirst()), currentDirectory: folder, timeout: definition.timeout)
+        let result = try await CommandRunner.run(program: program, arguments: arguments, currentDirectory: folder, timeout: definition.timeout)
         guard result.status == 0 else {
             let errors = Self.trimmed(result.stderr)
             let output = errors.isEmpty ? Self.trimmed(result.stdout) : errors
@@ -64,11 +63,6 @@ public struct CommandTool: AgentTool {
         if output.isEmpty { return "（出力なし）" }
         if output.count > Self.outputLimit { return String(output.prefix(Self.outputLimit)) + "…（長いので先頭だけ）" }
         return output
-    }
-
-    /// The command as one line for the card; a value with spaces in quotes, so the words stay apart.
-    static func line(_ command: [String]) -> String {
-        command.map { $0.contains(where: \.isWhitespace) ? "\"\($0)\"" : $0 }.joined(separator: " ")
     }
 
     private static func trimmed(_ text: String) -> String {

@@ -76,11 +76,10 @@ public enum Assistant {
     ) -> (tools: [any AgentTool], problems: [DefinitionProblem]) {
         var tools: [any AgentTool] = []
         var problems: [DefinitionProblem] = []
-        let access = workspace.access
         for definition in definitions {
             let program = definition.command.first ?? ""
-            if ProgramPath.locate(program, home: access.home) != nil {
-                tools.append(CommandTool(definition: definition, folders: access.folders, approver: access.approver, home: access.home))
+            if ProgramPath.resolve(definition.command, home: workspace.home) != nil {
+                tools.append(CommandTool(definition: definition, folders: workspace.folders, approver: workspace.approver, home: workspace.home))
             } else {
                 problems.append(
                     DefinitionProblem(
@@ -115,20 +114,24 @@ public enum Assistant {
         return [parent] + team.children.map(\.setup)
     }
 
-    /// The team behind `setupsForInspection`: which definitions fit, and why the others do not.
+    /// The team behind `setupsForInspection`: which definitions fit, and why the others do not
+    /// (the ライブラリ window shows this when it reads the files again).
+    /// - extra: the MCP servers' tools, as for `team`.
     @MainActor
-    public static func teamForInspection(_ definitions: Definitions, listing: Listing) -> Team {
+    public static func teamForInspection(_ definitions: Definitions, listing: Listing, extra: [any AgentTool] = []) -> Team {
         let (workspace, browser) = nowhere()
-        return team(definitions, listing: listing, workspace: workspace, browser: browser)
+        return team(definitions, listing: listing, workspace: workspace, browser: browser, extra: extra)
     }
 
-    /// A workspace that points at no folder and an empty browser, for tools that are read, not run.
+    /// A workspace with no working folder (so nothing can be changed) and an empty browser, for
+    /// tools that are read, not run. Its home is the real one, so a command's "~/…" program is
+    /// found as it would be in a conversation.
     @MainActor
     private static func nowhere() -> (workspace: FileWorkspace, browser: WebBrowser) {
         let nowhere = URL(fileURLWithPath: "/nonexistent")
         let approver = RecordingApprover(approves: false)
         let workspace = FileWorkspace(
-            home: nowhere, folders: InMemoryWorkingFolders([]), approver: approver,
+            home: .homeDirectory, folders: InMemoryWorkingFolders([]), approver: approver,
             changes: FileChanges(backups: nowhere, trash: .folder(nowhere)))
         return (workspace, WebBrowser(approver: approver))
     }

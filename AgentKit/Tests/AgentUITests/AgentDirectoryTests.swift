@@ -6,14 +6,16 @@ import Testing
 
 /// Typing "@" or "/" at the start of the input offers the agents, or the skills and procedures;
 /// the parent's lists show the marked ones, within their limits; the filter finds any by name or
-/// description; a definition outside the person's folder is one that came with the app; a
-/// procedure chosen in the ライブラリ window waits for the chat to take it.
+/// description; a name leads to its item only while one of that kind exists, a tool's name to its
+/// Tools/ file or its MCP server, and a tool knows which agents have it; a definition outside
+/// the person's folder is one that came with the app; a procedure chosen in the ライブラリ window
+/// waits for the chat to take it.
 @MainActor
 struct AgentDirectoryTests {
-    static func agent(_ name: String, file: String = "/definitions/Agents/agent.md") -> AgentDirectory.Agent {
+    static func agent(_ name: String, tools: [String] = [], file: String = "/definitions/Agents/agent.md") -> AgentDirectory.Agent {
         AgentDirectory.Agent(
             definition: AgentDefinition(
-                name: name, description: "テスト用", tools: [], skills: [], instructions: "", file: URL(fileURLWithPath: file)),
+                name: name, description: "テスト用", tools: tools, skills: [], instructions: "", file: URL(fileURLWithPath: file)),
             skills: [])
     }
 
@@ -21,7 +23,7 @@ struct AgentDirectoryTests {
         AgentDirectory.Skill(
             definition: SkillDefinition(
                 name: name, description: description, tools: [], steps: "手順", file: URL(fileURLWithPath: "/definitions/Skills/\(name)/SKILL.md")),
-            readers: [])
+            readers: [], readableByParent: false)
     }
 
     static func procedure(_ name: String) -> ProcedureDefinition {
@@ -30,29 +32,38 @@ struct AgentDirectoryTests {
             steps: [.collect(pattern: "{folder}/*.md")], file: URL(fileURLWithPath: "/definitions/Procedures/\(name).md"))
     }
 
-    static func tool(_ name: String, description: String) -> AgentDirectory.Tool {
-        AgentDirectory.Tool(
-            definition: ToolDefinition(
-                name: name, description: description, command: ["/usr/bin/\(name)", "{path}"],
-                parameters: [ToolDefinition.Parameter(name: "path", description: "パス")], confirms: true, timeout: 30,
-                file: URL(fileURLWithPath: "/definitions/Tools/\(name).md")),
-            users: [])
+    static func tool(_ name: String, description: String) -> ToolDefinition {
+        ToolDefinition(
+            name: name, description: description, command: ["/usr/bin/\(name)", "{path}"],
+            parameters: [ToolDefinition.Parameter(name: "path", description: "パス")], confirms: true, timeout: 30,
+            file: URL(fileURLWithPath: "/definitions/Tools/\(name).md"))
     }
 
-    static func server(_ name: String, description: String) -> AgentDirectory.Server {
+    static func server(_ name: String, description: String, tools: [String] = []) -> AgentDirectory.Server {
         AgentDirectory.Server(
             definition: ServerDefinition(
                 name: name, description: description, command: ["/usr/bin/\(name)"], confirms: true,
                 file: URL(fileURLWithPath: "/definitions/MCP/\(name).md")),
-            tools: [])
+            tools: tools)
+    }
+
+    /// A directory showing these, as the app fills it at a conversation start.
+    static func directory(
+        agents: [AgentDirectory.Agent] = [], skills: [AgentDirectory.Skill] = [], procedures: [ProcedureDefinition] = [],
+        tools: [ToolDefinition] = [], servers: [AgentDirectory.Server] = [], listing: Listing = Listing(),
+        onListingChange: @escaping @MainActor (Listing) -> Void = { _ in }
+    ) -> AgentDirectory {
+        let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions"), onListingChange: onListingChange, onReload: {})
+        directory.show(
+            Definitions(), agents: agents, skills: skills, procedures: procedures, tools: tools, servers: servers, availableTools: [],
+            problems: [], listing: listing, differsFromConversation: false)
+        return directory
     }
 
     @Test func typingAnAtOrASlashOffersTheNamesThatMatch() {
-        let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions"))
-        directory.show(
+        let directory = Self.directory(
             agents: [Self.agent("web", file: "/app/BuiltIn/Agents/web.md"), Self.agent("files", file: "/definitions/Agents/files.md")],
-            skills: [Self.skill("weather"), Self.skill("notes")], procedures: [Self.procedure("monthly-report")], problems: [],
-            listing: Listing())
+            skills: [Self.skill("weather"), Self.skill("notes")], procedures: [Self.procedure("monthly-report")])
 
         #expect(directory.suggestions(for: "@").map(\.text) == ["@web", "@files"])
         #expect(directory.suggestions(for: "@w").map(\.text) == ["@web"])
@@ -67,10 +78,8 @@ struct AgentDirectoryTests {
 
     @Test func marksForTheParentsListWithinItsLimitAndTellsTheApp() {
         var saved: [Listing] = []
-        let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions")) { saved.append($0) }
         let skills = (0...DefinitionLimits.listedSkills).map { Self.skill("s\($0)") }
-        directory.show(
-            agents: [], skills: skills, procedures: [], problems: [], listing: Listing(skills: Set(skills.dropLast().map(\.name))))
+        let directory = Self.directory(skills: skills, listing: Listing(skills: Set(skills.dropLast().map(\.name)))) { saved.append($0) }
 
         #expect(directory.listedSkills.count == DefinitionLimits.listedSkills)
         #expect(directory.otherSkills.map(\.name) == [skills.last!.name])
@@ -84,12 +93,11 @@ struct AgentDirectoryTests {
     }
 
     @Test func theFilterFindsByNameOrDescriptionInAnyCase() {
-        let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions"))
-        directory.show(
+        let directory = Self.directory(
             agents: [Self.agent("web")], skills: [Self.skill("weather", description: "天気を調べる"), Self.skill("notes", description: "議事録")],
             procedures: [Self.procedure("monthly-report")],
             tools: [Self.tool("word-count", description: "行数を数える"), Self.tool("convert", description: "画像を変換する")],
-            servers: [Self.server("glossary", description: "用語集を引く")], problems: [], listing: Listing())
+            servers: [Self.server("glossary", description: "用語集を引く", tools: ["glossary-lookup"])])
 
         #expect(directory.skills(matching: "").map(\.name) == ["weather", "notes"])
         #expect(directory.skills(matching: "WEA").map(\.name) == ["weather"])
@@ -103,9 +111,56 @@ struct AgentDirectoryTests {
         #expect(directory.servers(matching: "天気").isEmpty)
     }
 
+    /// A name written in a definition leads to the item of that kind only while one exists; a
+    /// tool's name to its Tools/ file or the MCP server that offers it, and nowhere for the
+    /// parent's own tools; a tool's users are the agents whose `tools` name it, a server's those
+    /// that name any of its tools.
+    @Test func aNameLeadsToItsItemAndAToolKnowsWhichAgentsHaveIt() {
+        let directory = Self.directory(
+            agents: [Self.agent("web", tools: ["open_page", "glossary-lookup", "glossary-add"]), Self.agent("files", tools: ["read_file", "word-count"])],
+            skills: [Self.skill("weather")], tools: [Self.tool("word-count", description: "行数を数える")],
+            servers: [Self.server("glossary", description: "用語集を引く", tools: ["glossary-lookup", "glossary-add"])])
+
+        #expect(directory.item(for: "weather", kind: .skill) == LibraryItem(kind: .skill, name: "weather"))
+        #expect(directory.item(for: "weather", kind: .agent) == nil, "no agent of that name")
+        #expect(directory.item(for: "notes", kind: .skill) == nil)
+        #expect(directory.item(forTool: "word-count") == LibraryItem(kind: .tool, name: "word-count"))
+        #expect(directory.item(forTool: "glossary-lookup") == LibraryItem(kind: .server, name: "glossary"))
+        #expect(directory.item(forTool: "read_file") == nil, "the parent's own tools have no page")
+        #expect(directory.users(ofTool: "word-count") == ["files"])
+        #expect(directory.users(ofTool: "search_web").isEmpty)
+        #expect(directory.users(ofTools: ["glossary-lookup", "glossary-add"]) == ["web"], "each agent once")
+    }
+
+    /// A definition made in the window is checked (the file's reason, then a taken name), written
+    /// into the person's folder at its place, and the definitions are read again (by the app) so
+    /// it shows at once.
+    @Test func creatingADefinitionChecksItWritesItsFileAndReloads() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "library-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var reloads = 0
+        let directory = AgentDirectory(folder: folder, onReload: { reloads += 1 })
+        let taken = Self.agent("web").definition
+        directory.show(
+            Definitions(agents: [taken]), agents: [Self.agent("web")], skills: [], procedures: [], tools: [], servers: [], availableTools: [],
+            problems: [], listing: Listing(), differsFromConversation: false)
+        func agent(_ name: String, tools: [String]) -> AgentDefinition {
+            AgentDefinition(name: name, description: "例", tools: tools, skills: [], instructions: "指示", file: folder)
+        }
+
+        try await directory.create(agent("notes", tools: ["read_file"]))
+
+        let file = folder.appending(path: "Agents/notes.md")
+        #expect(try String(contentsOf: file, encoding: .utf8) == agent("notes", tools: ["read_file"]).fileText)
+        #expect(reloads == 1)
+        await #expect(throws: CreationProblem.self) { try await directory.create(agent("web", tools: ["read_file"])) }
+        await #expect(throws: CreationProblem.self) { try await directory.create(agent("memo", tools: [])) }
+        #expect(reloads == 1)
+    }
+
     /// The ライブラリ window's 実行 leaves the procedure and its inputs here; the chat takes them once.
     @Test func aProcedureChosenInTheLibraryWaitsForTheChatToTakeIt() {
-        let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions"))
+        let directory = Self.directory()
         let procedure = Self.procedure("monthly-report")
 
         directory.requestProcedure(procedure, inputs: ["folder": "reports/2026-09"])

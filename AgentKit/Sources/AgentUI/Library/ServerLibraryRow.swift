@@ -1,3 +1,4 @@
+import AgentFiles
 import SwiftUI
 
 /// One MCP server in the ライブラリ list: its name and what it offers, with a warning mark when it
@@ -21,7 +22,7 @@ struct ServerLibraryRow: View {
                 }
             }
         } icon: {
-            Image(systemName: "server.rack").foregroundStyle(.secondary)
+            Image(systemName: DefinitionKind.server.symbol).foregroundStyle(.secondary)
         }
     }
 }

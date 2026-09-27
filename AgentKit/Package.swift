@@ -57,7 +57,7 @@ let package = Package(
             // The agents and skills that come with the app, in the same layout as the person's folder.
             resources: [.copy("BuiltIn")]),
         .target(name: "AgentUI", dependencies: ["AgentCore", "ToolKit", "AgentFiles"]),
-        .target(name: "EvalKit", dependencies: ["AgentCore", "FileTools", "WebTools", "ToolKit", "DocumentFixtures"]),
+        .target(name: "EvalKit", dependencies: ["AgentCore", "FileTools", "WebTools", "ToolKit", "DocumentFixtures", "AgentFiles"]),
         // 3
         .target(
             name: "AgentApp",

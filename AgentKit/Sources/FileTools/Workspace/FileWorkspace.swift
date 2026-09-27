@@ -7,12 +7,21 @@ import ToolKit
 public struct FileWorkspace: Sendable {
     public let access: FileAccess
     public let changes: FileChanges
+    /// What it was made on, for tools that are not file tools but follow the same folders and
+    /// cards (a command from a definition file runs in the first working folder, reads "~/" as
+    /// this home and asks through the same cards).
+    public let home: URL
+    public let folders: any WorkingFolders
+    public let approver: any Approver
 
     /// - home: the folder the agent may look anywhere in.
     /// - folders: the working folders; the first one is where relative paths start.
     public init(home: URL, folders: any WorkingFolders, approver: any Approver, changes: FileChanges) {
         access = FileAccess(home: home, folders: folders, approver: approver)
         self.changes = changes
+        self.home = home
+        self.folders = folders
+        self.approver = approver
     }
 
     // MARK: Looking

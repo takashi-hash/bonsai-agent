@@ -11,7 +11,8 @@ import Foundation
 ///     command: /usr/bin/python3 ~/mcp/glossary.py
 ///     confirm: no
 ///     ---
-public struct ServerDefinition: Sendable, Equatable {
+public struct ServerDefinition: DefinitionFile, Equatable {
+    public static let kind = DefinitionKind.server
     public let name: String
     /// One line for people: what the server offers.
     public let description: String
@@ -28,6 +29,14 @@ public struct ServerDefinition: Sendable, Equatable {
         self.command = command
         self.confirms = confirms
         self.file = file
+    }
+
+    /// The definition as its file is written (what `init(reading:file:)` reads).
+    public var fileText: String {
+        var lines = ["---", "name: \(name)", "description: \(description)", "command: \(CommandSyntax.line(command))"]
+        if !confirms { lines.append("confirm: no") }
+        lines += ["---", ""]
+        return lines.joined(separator: "\n")
     }
 
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.

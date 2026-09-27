@@ -19,8 +19,6 @@ public actor MCPClient {
     private var reading: Task<Void, Never>?
     /// Set once the connection ended, with why; requests fail with it from then on.
     private var ended: MCPError?
-    /// What the server called itself in the handshake.
-    public private(set) var serverName: String?
 
     public init(transport: any MCPTransport, timeout: Duration = MCPClient.defaultTimeout) {
         self.transport = transport
@@ -32,9 +30,7 @@ public actor MCPClient {
         if let ended { throw ended }
         guard reading == nil else { return }
         reading = Task { await readLines() }
-        let result: MCPMessages.InitializeResult = try await request(
-            "initialize", params: MCPMessages.InitializeParams.ours)
-        serverName = result.serverInfo?.name
+        let _: MCPMessages.InitializeResult = try await request("initialize", params: MCPMessages.InitializeParams.ours)
         try await notify("notifications/initialized")
     }
 

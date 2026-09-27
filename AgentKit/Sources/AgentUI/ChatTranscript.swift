@@ -124,7 +124,7 @@ struct ChatTranscript: Equatable, Sendable, Codable {
     private mutating func startTool(_ call: ToolInvocation, isNested: Bool) {
         messages.append(
             Message(
-                id: call.id, kind: .tool(running: true), text: call.displayName, detail: ToolCallSummary.argument(of: call),
+                id: call.id, kind: .tool(running: true), text: call.displayName, detail: call.shownArgument,
                 symbol: call.symbol, isNested: isNested))
     }
 

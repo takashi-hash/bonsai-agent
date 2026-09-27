@@ -3,19 +3,26 @@ import SwiftUI
 
 /// What an MCP server is, the detail of the ライブラリ window: its kind, what it offers, the
 /// command that starts it, whether a card comes before its tools run, the tools it returned (by the
-/// name a child's `tools` gives them), why it could not be used when it could not, and where its
-/// file is. Nothing to switch or send: a child has its tools by naming them, and the person never
-/// calls them directly.
+/// name a child's `tools` gives them) with the agents that have one of them (links to their
+/// pages), why it could not be used when it could not, and where its file is. Nothing to switch or
+/// send: a child has its tools by naming them, and the person never calls them directly.
 struct ServerInfoView: View {
     let server: AgentDirectory.Server
     let directory: AgentDirectory
+    /// Shows another item of the window (an agent that has one of these tools).
+    let select: (LibraryItem) -> Void
+
+    /// The agents whose `tools` name one of this server's tools, as "@name" with their pages.
+    private var users: [(name: String, item: LibraryItem?)] {
+        directory.users(ofTools: server.tools).map { ("@\($0)", LibraryItem(kind: .agent, name: $0)) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             InfoHeader(kind: .server, name: server.name, description: server.definition.description)
             Divider()
             InfoRow(label: "起動コマンド") {
-                Text(server.definition.command.joined(separator: " ")).font(.callout.monospaced()).textSelection(.enabled)
+                Text(CommandSyntax.line(server.definition.command)).font(.callout.monospaced()).textSelection(.enabled)
             }
             InfoRow(label: "確認") {
                 Text(
@@ -31,6 +38,11 @@ struct ServerInfoView: View {
                     } else {
                         Text(server.tools.joined(separator: "\n")).font(.callout.monospaced()).textSelection(.enabled)
                         Text("子の tools にはこの名前を書く").font(.caption).foregroundStyle(.secondary)
+                        HStack(alignment: .top, spacing: 6) {
+                            Text("使っている子:").font(.callout).foregroundStyle(.secondary)
+                            NameList(names: users, empty: "まだどのエージェントの tools にもありません", select: select).font(.callout)
+                        }
+                        .padding(.top, 4)
                     }
                 }
             }
@@ -45,8 +57,6 @@ struct ServerInfoView: View {
             }
             DefinitionFileRow(file: server.definition.file, directory: directory)
         }
-        .padding(24)
-        .frame(maxWidth: 560, alignment: .leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .infoPage()
     }
 }

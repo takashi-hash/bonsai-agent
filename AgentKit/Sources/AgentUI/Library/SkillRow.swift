@@ -1,3 +1,4 @@
+import AgentFiles
 import SwiftUI
 
 /// One skill in the ライブラリ list: its name and when it is read, with 常時 when it is listed and
@@ -19,7 +20,7 @@ struct SkillRow: View {
                 }
             }
         } icon: {
-            Image(systemName: "book").foregroundStyle(.secondary)
+            Image(systemName: DefinitionKind.skill.symbol).foregroundStyle(.secondary)
         }
     }
 }

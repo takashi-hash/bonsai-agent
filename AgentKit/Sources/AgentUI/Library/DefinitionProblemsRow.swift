@@ -17,7 +17,7 @@ struct DefinitionProblemsRow: View {
         .buttonStyle(.plain)
         .popover(isPresented: $showsDetails, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("直すと、新しい会話から使われます").font(.caption).foregroundStyle(.secondary)
+                Text("直して「定義を読み直す」を押すとここで確かめられます。新しい会話から使われます").font(.caption).foregroundStyle(.secondary)
                 ForEach(problems, id: \.file) { problem in
                     Text(problem.description).font(.callout).textSelection(.enabled)
                 }

@@ -5,13 +5,15 @@ import SwiftUI
 /// with what each one is. The list on the left shows the listed agents and skills (常時) first and
 /// folds the rest under "ほか n", lists every procedure, tool and server (the model never picks one
 /// of those from a list, so none is listed), finds any by name or description, and ends each kind
-/// with its unusable files and its folder button; the detail on the right shows the selected one
-/// (AgentInfoView, SkillInfoView, ProcedureInfoView, ToolInfoView, ServerInfoView), where 常時 is
-/// switched or a procedure is run.
+/// with its unusable files and its folder button (LibrarySection); the detail on the right shows
+/// the selected one (AgentInfoView, SkillInfoView, ProcedureInfoView, ToolInfoView,
+/// ServerInfoView), where 常時 is switched or a procedure is run.
 public struct LibraryView: View {
     let agents: AgentDirectory
     @State private var selection: LibraryItem?
     @State private var filter = ""
+    /// The kind a new definition is being made for (the sheet), when one is.
+    @State private var creating: DefinitionKind?
     @AppStorage("library.agents.others") private var showsOtherAgents = false
     @AppStorage("library.skills.others") private var showsOtherSkills = false
 
@@ -22,83 +24,61 @@ public struct LibraryView: View {
     public var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                Section {
+                LibrarySection(
+                    kind: .agent, title: Self.title("エージェント", total: agents.agents.count, listed: agents.listedAgents.count),
+                    problems: agents.problems, folder: agents.folder, onNew: { startNew(.agent) }
+                ) {
                     agentRows
-                    let problems = agents.problems.filter(\.isAboutAgent)
-                    if !problems.isEmpty {
-                        DefinitionProblemsRow(problems: problems)
-                    }
-                    DefinitionsButton(
-                        title: "エージェントのフォルダを開く…", folder: Definitions.agentsFolder(in: agents.folder),
-                        help: "自分のエージェントを置くフォルダ（Agents/<名前>.md）を Finder で開く。新しい会話から使われる")
-                } header: {
-                    Text(Self.title("エージェント", total: agents.agents.count, listed: agents.listedAgents.count))
                 }
-                Section {
+                LibrarySection(
+                    kind: .skill, title: Self.title("スキル", total: agents.skills.count, listed: agents.listedSkills.count),
+                    problems: agents.problems, folder: agents.folder, onNew: { startNew(.skill) }
+                ) {
                     skillRows
-                    let problems = agents.problems.filter(\.isAboutSkill)
-                    if !problems.isEmpty {
-                        DefinitionProblemsRow(problems: problems)
-                    }
-                    DefinitionsButton(
-                        title: "スキルのフォルダを開く…", folder: Definitions.skillsFolder(in: agents.folder),
-                        help: "自分のスキルを置くフォルダ（Skills/<名前>/SKILL.md）を Finder で開く。新しい会話から使われる")
-                } header: {
-                    Text(Self.title("スキル", total: agents.skills.count, listed: agents.listedSkills.count))
                 }
-                Section {
+                LibrarySection(
+                    kind: .procedure, title: "定型処理  \(agents.procedures.count)", problems: agents.problems, folder: agents.folder,
+                    onNew: { startNew(.procedure) }
+                ) {
                     ForEach(agents.procedures(matching: filter), id: \.name) { procedure in
-                        ProcedureLibraryRow(procedure: procedure).tag(LibraryItem.procedure(procedure.name))
+                        ProcedureLibraryRow(procedure: procedure).tag(LibraryItem(kind: .procedure, name: procedure.name))
                     }
-                    let problems = agents.problems.filter(\.isAboutProcedure)
-                    if !problems.isEmpty {
-                        DefinitionProblemsRow(problems: problems)
-                    }
-                    DefinitionsButton(
-                        title: "定型処理のフォルダを開く…", folder: Definitions.proceduresFolder(in: agents.folder),
-                        help: "自分の定型処理を置くフォルダ（Procedures/<名前>.md）を Finder で開く。新しい会話から使われる")
-                } header: {
-                    Text("定型処理  \(agents.procedures.count)")
                 }
-                Section {
-                    ForEach(agents.tools(matching: filter)) { tool in
-                        ToolLibraryRow(tool: tool).tag(LibraryItem.tool(tool.name))
+                LibrarySection(
+                    kind: .tool, title: "ツール  \(agents.tools.count)", problems: agents.problems, folder: agents.folder,
+                    onNew: { startNew(.tool) }
+                ) {
+                    ForEach(agents.tools(matching: filter), id: \.name) { tool in
+                        ToolLibraryRow(tool: tool).tag(LibraryItem(kind: .tool, name: tool.name))
                     }
-                    let problems = agents.problems.filter(\.isAboutTool)
-                    if !problems.isEmpty {
-                        DefinitionProblemsRow(problems: problems)
-                    }
-                    DefinitionsButton(
-                        title: "ツールのフォルダを開く…", folder: Definitions.toolsFolder(in: agents.folder),
-                        help: "自分のツールを置くフォルダ（Tools/<名前>.md）を Finder で開く。新しい会話から使われる")
-                } header: {
-                    Text("ツール  \(agents.tools.count)")
                 }
-                Section {
+                LibrarySection(
+                    kind: .server, title: "MCP  \(agents.servers.count)", problems: agents.problems, folder: agents.folder,
+                    onNew: { startNew(.server) }
+                ) {
                     ForEach(agents.servers(matching: filter)) { server in
-                        ServerLibraryRow(server: server).tag(LibraryItem.server(server.name))
+                        ServerLibraryRow(server: server).tag(LibraryItem(kind: .server, name: server.name))
                     }
-                    let problems = agents.problems.filter(\.isAboutServer)
-                    if !problems.isEmpty {
-                        DefinitionProblemsRow(problems: problems)
-                    }
-                    DefinitionsButton(
-                        title: "MCP のフォルダを開く…", folder: Definitions.serversFolder(in: agents.folder),
-                        help: "自分の MCP サーバーを置くフォルダ（MCP/<名前>.md）を Finder で開く。新しい会話から使われる")
-                } header: {
-                    Text("MCP  \(agents.servers.count)")
                 }
             }
             .listStyle(.sidebar)
             .listItemTint(.monochrome)
             .labelStyle(SidebarLabelStyle())
             .searchable(text: $filter, placement: .sidebar, prompt: "名前や説明で絞り込む")
+            .safeAreaInset(edge: .bottom, spacing: 0) { ReloadBar(directory: agents) }
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
             detail
         }
         .navigationTitle("ライブラリ")
         .frame(minWidth: 760, minHeight: 480)
+        .sheet(item: $creating) { kind in
+            NewDefinitionSheet(kind: kind, directory: agents) { selection = $0 }
+        }
+    }
+
+    private func startNew(_ kind: DefinitionKind) {
+        creating = kind
     }
 
     /// "スキル  145（常時 10）"; the listed count only when some are not listed.
@@ -113,19 +93,19 @@ public struct LibraryView: View {
         let tagged = !others.isEmpty
         if filter.isEmpty {
             ForEach(agents.listedAgents) { agent in
-                AgentRow(agent: agent, isTagged: tagged).tag(LibraryItem.agent(agent.name))
+                AgentRow(agent: agent, isTagged: tagged).tag(LibraryItem(kind: .agent, name: agent.name))
             }
             if tagged {
                 FoldRow(count: others.count, isExpanded: $showsOtherAgents)
                 if showsOtherAgents {
                     ForEach(others) { agent in
-                        AgentRow(agent: agent, isTagged: false).tag(LibraryItem.agent(agent.name))
+                        AgentRow(agent: agent, isTagged: false).tag(LibraryItem(kind: .agent, name: agent.name))
                     }
                 }
             }
         } else {
             ForEach(agents.agents(matching: filter)) { agent in
-                AgentRow(agent: agent, isTagged: tagged && agents.isListed(agent)).tag(LibraryItem.agent(agent.name))
+                AgentRow(agent: agent, isTagged: tagged && agents.isListed(agent)).tag(LibraryItem(kind: .agent, name: agent.name))
             }
         }
     }
@@ -135,49 +115,53 @@ public struct LibraryView: View {
         let tagged = !others.isEmpty
         if filter.isEmpty {
             ForEach(agents.listedSkills) { skill in
-                SkillRow(skill: skill, isTagged: tagged).tag(LibraryItem.skill(skill.name))
+                SkillRow(skill: skill, isTagged: tagged).tag(LibraryItem(kind: .skill, name: skill.name))
             }
             if tagged {
                 FoldRow(count: others.count, isExpanded: $showsOtherSkills)
                 if showsOtherSkills {
                     ForEach(others) { skill in
-                        SkillRow(skill: skill, isTagged: false).tag(LibraryItem.skill(skill.name))
+                        SkillRow(skill: skill, isTagged: false).tag(LibraryItem(kind: .skill, name: skill.name))
                     }
                 }
             }
         } else {
             ForEach(agents.skills(matching: filter)) { skill in
-                SkillRow(skill: skill, isTagged: tagged && agents.isListed(skill)).tag(LibraryItem.skill(skill.name))
+                SkillRow(skill: skill, isTagged: tagged && agents.isListed(skill)).tag(LibraryItem(kind: .skill, name: skill.name))
             }
         }
     }
 
     @ViewBuilder private var detail: some View {
-        switch selection {
-        case .agent(let name)?:
-            if let agent = agents.agents.first(where: { $0.name == name }) {
-                ScrollView { AgentInfoView(agent: agent, directory: agents) { agents.requestAddress("@\(agent.name)") } }
+        switch selection?.kind {
+        case .agent?:
+            if let agent = agents.agents.first(where: { $0.name == selection?.name }) {
+                ScrollView {
+                    AgentInfoView(agent: agent, directory: agents, select: { selection = $0 }) { agents.requestAddress("@\(agent.name)") }
+                }
             }
-        case .skill(let name)?:
-            if let skill = agents.skills.first(where: { $0.name == name }) {
-                ScrollView { SkillInfoView(skill: skill, directory: agents) { agents.requestAddress("/\(skill.name)") } }
+        case .skill?:
+            if let skill = agents.skills.first(where: { $0.name == selection?.name }) {
+                ScrollView {
+                    SkillInfoView(skill: skill, directory: agents, select: { selection = $0 }) { agents.requestAddress("/\(skill.name)") }
+                }
             }
-        case .procedure(let name)?:
-            if let procedure = agents.procedures.first(where: { $0.name == name }) {
+        case .procedure?:
+            if let procedure = agents.procedures.first(where: { $0.name == selection?.name }) {
                 // Its own identity per procedure, so the form's values start over for another one.
                 ScrollView { ProcedureInfoView(procedure: procedure, directory: agents) { agents.requestProcedure(procedure, inputs: $0) } }
                     .id(procedure.name)
             }
-        case .tool(let name)?:
-            if let tool = agents.tools.first(where: { $0.name == name }) {
-                ScrollView { ToolInfoView(tool: tool, directory: agents) }
+        case .tool?:
+            if let tool = agents.tools.first(where: { $0.name == selection?.name }) {
+                ScrollView { ToolInfoView(tool: tool, directory: agents, select: { selection = $0 }) }
             }
-        case .server(let name)?:
-            if let server = agents.servers.first(where: { $0.name == name }) {
-                ScrollView { ServerInfoView(server: server, directory: agents) }
+        case .server?:
+            if let server = agents.servers.first(where: { $0.name == selection?.name }) {
+                ScrollView { ServerInfoView(server: server, directory: agents, select: { selection = $0 }) }
             }
         case nil:
-            Text("左で選ぶと中身が見えます").foregroundStyle(.secondary)
+            ScrollView { LibraryOverview(directory: agents) { selection = $0 } }
         }
     }
 }

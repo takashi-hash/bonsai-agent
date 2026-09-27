@@ -3,7 +3,8 @@ import Foundation
 /// A child agent as its file (`Agents/<name>.md`) describes it: its name, when to ask it, the tools
 /// and skills it may use, and its instructions. Whether those tools and skills exist is checked
 /// where the tools are known (Agents' Team).
-public struct AgentDefinition: Sendable, Equatable {
+public struct AgentDefinition: DefinitionFile, Equatable {
+    public static let kind = DefinitionKind.agent
     public let name: String
     /// One line in the parent's list: when to ask this agent.
     public let description: String
@@ -19,6 +20,14 @@ public struct AgentDefinition: Sendable, Equatable {
         self.skills = skills
         self.instructions = instructions
         self.file = file
+    }
+
+    /// The definition as its file is written (what `init(reading:file:)` reads).
+    public var fileText: String {
+        var lines = ["---", "name: \(name)", "description: \(description)", "tools: \(tools.joined(separator: ", "))"]
+        if !skills.isEmpty { lines.append("skills: \(skills.joined(separator: ", "))") }
+        lines += ["---", instructions, ""]
+        return lines.joined(separator: "\n")
     }
 
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.

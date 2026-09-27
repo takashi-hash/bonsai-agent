@@ -84,7 +84,11 @@ struct DefinitionsTests {
                 "Procedures/research.md: 子に頼む: 「nobody」というエージェントはいません（Agents/nobody.md がありません）",
                 "Procedures/weather.md: スキル「weather」と同じ名前です（/名前 で区別できません）",
             ])
-        #expect(definitions.problems.map(\.isAboutProcedure) == [true, true])
+        #expect(definitions.problems.map(\.kind) == [.procedure, .procedure])
+        #expect(definitions.problem(naming: "monthly-report", as: .procedure) == "同じ名前があります")
+        #expect(definitions.problem(naming: "weather", as: .procedure) == "スキル「weather」と同じ名前です（/名前 で区別できません）")
+        #expect(definitions.problem(naming: "monthly-report", as: .skill) == "定型処理「monthly-report」と同じ名前です（/名前 で区別できません）")
+        #expect(definitions.problem(naming: "other", as: .agent) == nil)
     }
 
     /// A built-in definition is copied to the same place in the person's folder, never over a file there.

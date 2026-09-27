@@ -24,14 +24,10 @@ enum MCPMessages {
             clientInfo: ClientInfo(name: MCPMessages.clientName, version: MCPMessages.clientVersion))
     }
 
-    struct ServerInfo: Decodable, Sendable {
-        let name: String
-        let version: String?
-    }
-
+    /// The handshake's answer: nothing of it is used, but a server that answers with something else
+    /// is not an MCP server.
     struct InitializeResult: Decodable {
         let protocolVersion: String
-        let serverInfo: ServerInfo?
     }
 
     struct ListToolsParams: Encodable {

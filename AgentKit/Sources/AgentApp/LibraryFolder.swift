@@ -1,3 +1,4 @@
+import AgentFiles
 import Foundation
 
 /// Where the app keeps its own files: the history of changes and the person's definition files.
@@ -8,6 +9,6 @@ enum LibraryFolder {
         if let path = ProcessInfo.processInfo.environment["BONSAI_LIBRARY"], !path.isEmpty {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
-        return URL.applicationSupportDirectory.appending(path: "BonsaiAgent")
+        return Definitions.defaultFolder(inHome: .homeDirectory)
     }
 }

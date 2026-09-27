@@ -27,17 +27,13 @@ enum ChildAsk {
         }
     }
 
-    /// How far a value is shown in a progress line.
+    /// How far the argument is shown in a progress line.
     static let argumentCharacters = 40
 
-    /// "ページを開く http://…": the tool's name for people and its first text argument (by name), cut short.
+    /// "ページを開く http://…": the tool's name for people and the argument the chat would show, cut short.
     static func line(_ call: ToolInvocation) -> String {
-        let texts = call.arguments.compactMap { key, value -> (key: String, text: String)? in
-            if case .string(let text) = value { (key, text) } else { nil }
-        }
-        guard let first = texts.min(by: { $0.key < $1.key })?.text else { return call.displayName }
-        let value = first.replacingOccurrences(of: "\n", with: " ")
-        let shown = value.count > argumentCharacters ? String(value.prefix(argumentCharacters)) + "…" : value
-        return "\(call.displayName) \(shown)"
+        guard let argument = call.shownArgument else { return call.displayName }
+        let value = argument.replacingOccurrences(of: "\n", with: " ")
+        return "\(call.displayName) " + (value.count > argumentCharacters ? String(value.prefix(argumentCharacters)) + "…" : value)
     }
 }

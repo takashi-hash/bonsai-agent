@@ -29,12 +29,12 @@ public final class StdioTransport: MCPTransport, @unchecked Sendable {
     /// be run.
     public init(command: [String], home: URL = .homeDirectory) throws {
         _ = Self.ignoresBrokenPipes
-        guard let program = command.first, let executable = ProgramPath.locate(program, home: home) else {
+        guard let (program, arguments) = ProgramPath.resolve(command, home: home) else {
             throw MCPError.cannotStart("プログラムが見つかりません: \(command.first ?? "")")
         }
         let process = Process()
-        process.executableURL = executable
-        process.arguments = command.dropFirst().map { ProgramPath.expandingHome($0, home: home) }
+        process.executableURL = program
+        process.arguments = arguments
         let pipes = (input: Pipe(), output: Pipe(), errors: Pipe())
         process.standardInput = pipes.input
         process.standardOutput = pipes.output

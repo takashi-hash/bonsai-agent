@@ -3,7 +3,8 @@ import Foundation
 /// A skill as its file (`Skills/<name>/SKILL.md`) describes it: steps for one kind of task, read
 /// into the conversation when needed. It brings no tools; `tools` are the ones its steps use, and
 /// only an agent that has them all can use it.
-public struct SkillDefinition: Sendable, Equatable {
+public struct SkillDefinition: DefinitionFile, Equatable {
+    public static let kind = DefinitionKind.skill
     public let name: String
     /// One line in the list: when to use this skill.
     public let description: String
@@ -17,6 +18,20 @@ public struct SkillDefinition: Sendable, Equatable {
         self.tools = tools
         self.steps = steps
         self.file = file
+    }
+
+    /// The tools its steps use that an agent with `tools` lacks: only an agent that lacks none can
+    /// read it (Team leaves a child out that names such a skill; the form greys it out).
+    public func toolsMissing(from tools: [String]) -> [String] {
+        self.tools.filter { !tools.contains($0) }
+    }
+
+    /// The definition as its file is written (what `init(reading:file:)` reads).
+    public var fileText: String {
+        var lines = ["---", "name: \(name)", "description: \(description)"]
+        if !tools.isEmpty { lines.append("tools: \(tools.joined(separator: ", "))") }
+        lines += ["---", steps, ""]
+        return lines.joined(separator: "\n")
     }
 
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.

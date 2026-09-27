@@ -28,7 +28,7 @@ struct MCPServerRegistryTests {
                 "MCP/broken.md: 起動できません: プログラムが見つかりません: /no/such/server",
                 "MCP/fake.md: ツール bad の引数 items の型 array は使えません（文字列と整数だけ）",
             ])
-        #expect(result.servers.map(\.name) == ["broken", "fake"])
+        #expect(result.servers.map(\.definition.name) == ["broken", "fake"])
         #expect(result.servers[0].tools.isEmpty)
         #expect(result.servers[0].problem == "起動できません: プログラムが見つかりません: /no/such/server")
         #expect(result.servers[1].tools == ["fake-lookup", "fake-add_note", "fake-sleep"])

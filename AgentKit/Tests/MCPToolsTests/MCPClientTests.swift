@@ -8,7 +8,6 @@ import ToolKit
 struct MCPClientTests {
     @Test func startsListsCallsAndStops() async throws {
         let client = try await FakeServer.client()
-        #expect(await client.serverName == "fake")
 
         // The server pings before answering the first list, so the list arriving proves the answer.
         let tools = try await client.listTools()

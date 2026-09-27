@@ -58,18 +58,11 @@ public struct MCPTool: AgentTool {
     }
 
     private func ask(about values: [String: ToolArguments.Value]) async throws {
-        let turn = ToolCallContext.turn
-        let key = "refused-mcp:\(name)"
-        guard turn?.remembers(key) != true else { throw MCPError.refused }
         let shown = values.sorted { $0.key < $1.key }.map { "\($0.key): \(Self.text(of: $0.value))" }.joined(separator: ", ")
         let request = ApprovalRequest(
             action: "MCP のツールを実行", target: "\(name)(\(shown))",
             detail: "サーバー \(server.name)（\(server.description)）。元に戻せません")
-        guard await approver.requestApproval(request) else {
-            turn?.remember(key)
-            turn?.noteRefusal()
-            throw MCPError.refused
-        }
+        guard await approver.requestApprovalOnce(request, key: "refused-mcp:\(name)") else { throw MCPError.refused }
     }
 
     private static func text(of value: ToolArguments.Value) -> String {

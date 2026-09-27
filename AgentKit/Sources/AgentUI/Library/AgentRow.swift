@@ -1,3 +1,4 @@
+import AgentFiles
 import SwiftUI
 
 /// One child agent in the ライブラリ list: "@name" and when to ask it, with 常時 when it is listed
@@ -19,7 +20,7 @@ struct AgentRow: View {
                 }
             }
         } icon: {
-            Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
+            Image(systemName: DefinitionKind.agent.symbol).foregroundStyle(.secondary)
         }
     }
 }

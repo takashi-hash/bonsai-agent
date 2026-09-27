@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Opens one folder of the person's definitions (the agents', the skills' or the procedures') in Finder, making it
-/// first if needed.
+/// Opens the folder of one kind of the person's definitions in Finder, making it first if needed.
 struct DefinitionsButton: View {
     let title: String
     let folder: URL

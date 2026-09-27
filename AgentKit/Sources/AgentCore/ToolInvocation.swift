@@ -20,4 +20,15 @@ public struct ToolInvocation: Sendable, Equatable, Identifiable {
         self.symbol = symbol
         self.arguments = arguments
     }
+
+    /// The argument a person cares about, for a one-line account of the call: "from → to", the
+    /// path, the search words, the address, the agent asked, the skill read, or the element
+    /// operated; nil when the call has none of those.
+    public var shownArgument: String? {
+        func text(_ key: String) -> String? {
+            if case .string(let value)? = arguments[key] { value } else { nil }
+        }
+        if let from = text("from"), let to = text("to") { return "\(from) → \(to)" }
+        return text("path") ?? text("query") ?? text("address") ?? text("agent") ?? text("name") ?? text("ref")
+    }
 }

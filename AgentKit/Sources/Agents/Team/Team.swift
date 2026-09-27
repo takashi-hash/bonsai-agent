@@ -19,6 +19,8 @@ public struct Team: Sendable {
     /// The files that were not loaded, the definitions left out before this check, then the
     /// definitions that did not fit.
     public let problems: [DefinitionProblem]
+    /// The names a child may be given in its `tools`, in the order the tools were given.
+    public let toolNames: [String]
 
     /// - tools: every tool a child may be given.
     /// - parentTools: the names of the parent's own tools.
@@ -28,6 +30,8 @@ public struct Team: Sendable {
         _ definitions: Definitions, listing: Listing, tools: [any AgentTool], parentTools: [String],
         problems: [DefinitionProblem] = []
     ) {
+        var seen: Set<String> = []
+        toolNames = tools.map(\.name).filter { seen.insert($0).inserted }
         let tools = Dictionary(tools.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var problems = definitions.problems + problems
         var skills: [SkillDefinition] = []
@@ -70,7 +74,7 @@ public struct Team: Sendable {
             guard let skill = skills.first(where: { $0.name == name }) else {
                 throw problem("\(name) というスキルはありません")
             }
-            let missing = skill.tools.filter { !agent.tools.contains($0) }
+            let missing = skill.toolsMissing(from: agent.tools)
             guard missing.isEmpty else {
                 throw problem("スキル \(name) が使う \(missing.joined(separator: "、")) が tools にありません")
             }

@@ -54,6 +54,9 @@ struct CommandToolTests {
         #expect(request?.target == "/usr/bin/wc -l notes/a.md")
         #expect(request?.detail == "ツール line-count（ファイルの行数を数える）。元に戻せません")
         #expect(turn.refusals == 1)
+        // Not asked again in the same answer.
+        await ToolCallContext.$turn.withValue(turn) { _ = await #expect(throws: CommandToolError.self) { try await tool.call(path) } }
+        #expect(await approver.requests.count == 1)
     }
 
     /// A status other than 0 is a failure, with what the program wrote to its standard error.
