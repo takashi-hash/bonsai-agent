@@ -18,7 +18,7 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 - ツールの呼び出しごとに、画面の「元に戻す」で変更を取り消せる。取り消したことは次のメッセージでモデルに伝わる
 - 作業フォルダの一覧はサイドバーに並び、アプリを閉じても残る。先頭がメイン: 相対パスの起点で、場所を言わずに頼んだものはここに作られる（検索はどの作業フォルダも対象、読むのはホームフォルダのどこでも）。右クリックの「メインにする」で入れ替えられる
 - 作業フォルダを変えると、次のメッセージから反映される（会話はそのまま）。モデルには、最初のメッセージと、変わった後のメッセージの先頭で「［作業フォルダ: …］」と伝える。指示文には入れないので、会話の始まりはどのフォルダでも同じ
-- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすか、Finder でコピーして入力欄に ⌘V すると、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェント・スキル・定型処理の窓、⌘L）。定型処理（ファイルに書いた決まった手順の仕事。設計は [docs/procedures.md](docs/procedures.md)）は、ライブラリの「実行」か入力欄の `/名前` で始め、会話に段の進み具合のカードが出る。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない。書かれている途中の答えは 80 ms ごとにまとめて描き、文字の選択は書き終わってから効く（1 文字ごとに本文全体のレイアウトを作り直すと、長いコードで画面が固まった）
+- 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすか、Finder でコピーして入力欄に ⌘V すると、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェント・スキル・定型処理・ツール・MCP の窓、⌘L）。定型処理（ファイルに書いた決まった手順の仕事。設計は [docs/procedures.md](docs/procedures.md)）は、ライブラリの「実行」か入力欄の `/名前` で始め、会話に段の進み具合のカードが出る。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない。書かれている途中の答えは 80 ms ごとにまとめて描き、文字の選択は書き終わってから効く（1 文字ごとに本文全体のレイアウトを作り直すと、長いコードで画面が固まった）
 - 会話は複数持てて、アプリを閉じても残る（アプリ自身のフォルダの `Conversations/` に 1 会話 1 つの JSON）。別の会話を開くと、その履歴をモデルに読み直して続きを話せる（約 110 トークン/秒。最初の 1 メッセージのときだけ待つ）。最後に開いていた会話は終了時に計算結果も保存するので、次の起動では待たずに続きを話せる。設計は [docs/conversations.md](docs/conversations.md)
 - エージェントが開いたウェブページは会話の右に表示される。パスワードやカード番号は入力しない（右のページで人が入れる）。ページの中の指示には従わないよう指示文とページの前置きで伝えているが、それでも従うことがある（評価で確認）ので、上の確認で止める
 - 同じ回答の中で一度断られた確認（フォームの送信・ページを読んだ後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
@@ -41,7 +41,7 @@ AgentKit/                              コードはすべてここ（Swift パ�
   Sources/
     ToolKit/          層0  ツールの約束（AgentTool・引数・作業フォルダ・確認 Approver・元に戻す・回答の記録）
     DocumentFixtures/ 層0  テストと評価用の見本（文書を作る・ウェブページを手元で配るサーバー）
-    AgentFiles/       層0  エージェント・スキル・定型処理の定義ファイルの読み込みと確かめ（項目・上限）と、一覧に載せるものの選び方（Listing）。ツールもモデルも知らない
+    AgentFiles/       層0  エージェント・スキル・定型処理・ツール・MCP サーバーの定義ファイルの読み込みと確かめ（項目・上限）と、一覧に載せるものの選び方（Listing）。ツールもモデルも知らない
     AgentCore/        層1  モデルと会話（MLX を使うのはここだけ）・会話の最初の部分の保存（Prelude）・子の途中経過の受け渡し
     FileTools/        層1  ファイルのツール 9 種（1 ツール 1 ファイル）
       Workspace/            ツールがディスクに触る窓口・パスの読み方・読める/変えられる範囲・エラー
@@ -49,13 +49,15 @@ AgentKit/                              コードはすべてここ（Swift パ�
       Documents/            形式の判定・文字コード・読み取り・書き込み・画像の文字認識
       Search/               検索の下回り（フォルダの走査・結果の書き方）
     WebTools/         層1  ウェブのツール 3 種（検索・ページを開く・操作する）・ブラウザ・待ち方・ページの読み取り・フォーム送信の確認
+    CommandTools/     層1  定義ファイルのコマンド（Tools/<名前>.md）を子のツールにする（CommandTool・引数の埋め込み・実行と時間切れ・確認カード）
+    MCPTools/         層1  MCP のサーバー（MCP/<名前>.md）を起動し、そのツールを子のツールにする（stdio の JSON-RPC・一覧と呼び出し・引数の型の対応・サーバーの管理）
     Agents/           層2  アシスタント（親の指示文とツール・作業フォルダの伝え方）
       BuiltIn/              アプリに入っている子・スキル・定型処理の定義ファイル（Agents/web.md・Skills/weather/SKILL.md・Procedures/report.md）
       Team/                 定義とツールの突き合わせ（Team）・ask_agent・use_skill・@ と / の振り分け・報告の渡し方・始まりの重さの上限
       Procedure/            定型処理の実行（ProcedureRunner: 段を 1 つずつ進め、モデルには区切った問いだけを新しい会話で頼む。子に頼む段は ChildAsk）
     AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」・定型処理の進み具合 ProcedureProgress・/名前 の読み取り SlashProcedure・ライブラリからの実行の受け渡し ProcedureRequest）
       Sidebar/              サイドバー（会話の一覧）と作業フォルダのボタン
-      Library/              ライブラリの窓（エージェント・スキル・定型処理の一覧（定型処理の行 ProcedureLibraryRow）と中身・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く）
+      Library/              ライブラリの窓（エージェント・スキル・定型処理・ツール・MCP の一覧と中身・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く）
       Conversation/         会話（中央の列・メッセージの種類ごとのビュー・入力中の印・最初の画面・奥の光・定型処理のカード ProcedureRow）
       Composer/             下に浮かぶ入力欄と確認カード
       Markdown/             答えの Markdown の解析と描画
@@ -71,8 +73,10 @@ AgentKit/                              コードはすべてここ（Swift パ�
 docs/agents-and-skills.md              エージェントとスキルの設計メモ
 docs/conversations.md                  会話の保存と再開の設計メモ
 docs/procedures.md                     定型処理の設計メモ
+docs/mcp.md                            MCP のサーバーの設計メモ（ツールの定義ファイルは agents-and-skills.md の 10）
 Evals/
   scenarios/*.json                     評価のお題（データ）
+  fixtures/                            お題が砂場に持ち込むファイル（MCP のサーバーのスクリプトなど。fixture の copy で参照）
   baseline.json                        合格と認めた評価結果（これと比べて悪化を検出）
 eval-results/<日時>/                   評価の結果（report.md・summary.json・results.json・traces.jsonl）
 Vendor/mlx-swift-lm/                   Bonsai 2 対応版（PR #630）を固定。手を加えた 1 か所と理由は Vendor/README.md
@@ -84,7 +88,7 @@ models/                                モデル（8.6GB）
 ```
 層3  AgentApp, AgentEval, BonsaiBench
 層2  Agents, AgentUI, EvalKit
-層1  AgentCore, FileTools, WebTools
+層1  AgentCore, FileTools, WebTools, CommandTools, MCPTools
 層0  ToolKit, DocumentFixtures, AgentFiles
 ```
 
@@ -96,14 +100,16 @@ models/                                モデル（8.6GB）
 各モジュールが直接使うもの:
 
 ```
-AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, ToolKit, AgentFiles   （全部をつなぐ）
-AgentEval    → Agents, EvalKit, AgentCore, AgentFiles
+AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, MCPTools, ToolKit, AgentFiles   （全部をつなぐ）
+AgentEval    → Agents, EvalKit, AgentCore, MCPTools, ToolKit, AgentFiles
 BonsaiBench  → EvalKit, AgentCore, ToolKit
-Agents       → AgentCore, FileTools, WebTools, ToolKit, AgentFiles        （親と子に指示文とツールを組み合わせる）
+Agents       → AgentCore, FileTools, WebTools, CommandTools, ToolKit, AgentFiles  （親と子に指示文とツールを組み合わせる）
 AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
 EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures
 AgentCore    → ToolKit ＋ MLX・トークナイザー
 FileTools    → ToolKit
+CommandTools → ToolKit, AgentFiles
+MCPTools     → ToolKit, AgentFiles
 WebTools     → ToolKit
 AgentFiles   → なし
 ```
@@ -135,7 +141,7 @@ AgentFiles   → なし
   - `"approval": "deny"` のお題では、確認（作業フォルダへの追加・フォームの送信・ページを読んだ後の変更）を断る（既定は許可）
   - ターンに `"workingFolders": ["~/Documents/…"]` を書くと、そのメッセージの前に作業フォルダを切り替える（画面で変えたのと同じ）
   - ターンに `"procedure": {"name": "report", "inputs": {"folder": "notes", "output": "報告.md"}}` を書くと、メッセージを送る代わりにその定型処理を実行する（`user` は記録の見出し。まとめの文が答えとして採点され、書き出したファイルは `final` で確かめる）
-  - お題だけの定義ファイル（エージェント・スキル・定型処理）は fixture に `{definitions}/Agents/<名前>.md` のようなパスで置く。アプリに入っているものと一緒に、会話の始まりごとに読まれる
+  - お題だけの定義ファイル（エージェント・スキル・定型処理・ツール・MCP）は fixture に `{definitions}/Agents/<名前>.md` のようなパスで置く。アプリに入っているものと一緒に、会話の始まりごとに読まれる。長いファイル（MCP のサーバーのスクリプトなど）は `"copy": "fixtures/<名前>"` で `Evals/fixtures/` から写す。ファイルの文中の `{definitions}` は砂場の定義フォルダのパスになる（サーバーの `command` に使う）
 - 採点は 2 種類
   - **必須チェック**（`expect`・`final`）：落ちたらそのお題は不合格。ツールの選択、引数、答えの中身、確認の回数、終わった後のファイルの状態
   - **助言チェック**（`advisory`・`finalAdvisory`）：品質の目安。時間、余計な読み直しなど
@@ -164,6 +170,8 @@ AgentFiles   → なし
 | 子のエージェント・スキルを足す（アプリに入れる） | `Sources/Agents/BuiltIn/Agents/<名前>.md`・`BuiltIn/Skills/<名前>/SKILL.md`（書き方は docs/agents-and-skills.md）→ `make test`（`AssistantTests` が、アプリに入れた定義が全部使えることを確かめる）→ `make eval` で始まりの長さと結果を見る |
 | 定義ファイルの項目・上限、一覧に載せる選び方 | `Sources/AgentFiles/`（上限は `DefinitionLimits`、選び方は `Listing`）。始まりの長さの上限は `Sources/Agents/Team/StartBudget.swift` |
 | 子とスキルの決まり（どのツール・スキルを使えるか） | `Sources/Agents/Team/Team.swift`（テストは `TeamTests`） |
+| コマンドを子のツールにする（Swift なし） | `Tools/<名前>.md`（書き方は docs/agents-and-skills.md の 10）。読み込みは `Sources/AgentFiles/ToolDefinition.swift`、実行は `Sources/CommandTools/`、子への配線は `Assistant.team`（親には付かない）、画面は `Library/ToolInfoView` |
+| MCP のサーバーをつなぐ | `MCP/<名前>.md`（書き方は docs/mcp.md）。クライアントは `Sources/MCPTools/`、起動と一覧は `MCPServerRegistry`（アプリでは `Composition.servers`、評価では AgentEval が 1 つ）、子への配線は `Assistant.team` の `extra`、画面は `Library/ServerInfoView` |
 | 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildRequest`・`ChildReport`・`DirectCall`・`TeamConversation`） |
 | 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
 | 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |

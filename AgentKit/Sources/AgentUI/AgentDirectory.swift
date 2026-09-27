@@ -2,12 +2,12 @@ import AgentFiles
 import Foundation
 import Observation
 
-/// The child agents, skills and procedures the conversation has (with their definitions, so the
-/// ライブラリ window can show what they do), which agents and skills the parent's lists show (the
-/// person marks them here; a mark counts from the next conversation), and the definition files
-/// that could not be used. Filled at every conversation start by whoever loads the definitions
-/// (the app). Hands what the person chose in the ライブラリ window on to the chat: an address to
-/// type, or a procedure to run.
+/// The child agents, skills, procedures, command-line tools and MCP servers the conversation has
+/// (with their definitions, so the ライブラリ window can show what they do), which agents and
+/// skills the parent's lists show (the person marks them here; a mark counts from the next
+/// conversation), and the definition files that could not be used. Filled at every conversation
+/// start by whoever loads the definitions (the app). Hands what the person chose in the ライブラリ
+/// window on to the chat: an address to type, or a procedure to run.
 @MainActor
 @Observable
 public final class AgentDirectory {
@@ -37,6 +37,37 @@ public final class AgentDirectory {
         }
     }
 
+    /// A command-line tool from a `Tools/<name>.md` file, and which child agents have it.
+    public struct Tool: Identifiable, Equatable, Sendable {
+        public let definition: ToolDefinition
+        /// The agents whose `tools` name it, as "@name"; empty while none does.
+        public let users: [String]
+        public var id: String { definition.name }
+        public var name: String { definition.name }
+
+        public init(definition: ToolDefinition, users: [String]) {
+            self.definition = definition
+            self.users = users
+        }
+    }
+
+    /// An MCP server from an `MCP/<name>.md` file, and the tools it offered when it was started.
+    public struct Server: Identifiable, Equatable, Sendable {
+        public let definition: ServerDefinition
+        /// The tools the server returned, by the name a child's `tools` gives them (`<server>-<tool>`).
+        public let tools: [String]
+        /// Why it could not be started or asked for its tools, when it could not.
+        public let problem: String?
+        public var id: String { definition.name }
+        public var name: String { definition.name }
+
+        public init(definition: ServerDefinition, tools: [String], problem: String? = nil) {
+            self.definition = definition
+            self.tools = tools
+            self.problem = problem
+        }
+    }
+
     /// A completion the composer offers after "@" (an agent) or "/" (a skill or a procedure).
     struct Suggestion: Identifiable, Equatable, Sendable {
         /// "@web", "/weather"
@@ -49,6 +80,10 @@ public final class AgentDirectory {
     public private(set) var skills: [Skill] = []
     /// The procedures the person can start; the model never does, so no listing applies to them.
     public private(set) var procedures: [ProcedureDefinition] = []
+    /// The command-line tools child agents can have; the model never picks one from a list.
+    public private(set) var tools: [Tool] = []
+    /// The MCP servers whose tools child agents can have.
+    public private(set) var servers: [Server] = []
     /// The definition files that could not be used, with the reason.
     public private(set) var problems: [DefinitionProblem] = []
     /// Which agents and skills the parent's lists show (the 常時 ones).
@@ -59,7 +94,7 @@ public final class AgentDirectory {
     /// A procedure the person chose to run in the ライブラリ window, with its inputs, for the chat
     /// to take and run (ChatView watches it).
     private(set) var pendingProcedure: ProcedureRequest?
-    /// Where the person's definition files go (Agents/, Skills/, Procedures/).
+    /// Where the person's definition files go (Agents/, Skills/, Procedures/, Tools/, MCP/).
     public let folder: URL
     private let onListingChange: @MainActor (Listing) -> Void
 
@@ -70,11 +105,14 @@ public final class AgentDirectory {
     }
 
     public func show(
-        agents: [Agent], skills: [Skill], procedures: [ProcedureDefinition], problems: [DefinitionProblem], listing: Listing
+        agents: [Agent], skills: [Skill], procedures: [ProcedureDefinition], tools: [Tool] = [], servers: [Server] = [],
+        problems: [DefinitionProblem], listing: Listing
     ) {
         self.agents = agents
         self.skills = skills
         self.procedures = procedures
+        self.tools = tools
+        self.servers = servers
         self.problems = problems
         self.listing = listing
     }
@@ -111,6 +149,14 @@ public final class AgentDirectory {
 
     func procedures(matching text: String) -> [ProcedureDefinition] {
         procedures.filter { Self.matches(text, $0.name, $0.description) }
+    }
+
+    func tools(matching text: String) -> [Tool] {
+        tools.filter { Self.matches(text, $0.name, $0.definition.description) }
+    }
+
+    func servers(matching text: String) -> [Server] {
+        servers.filter { Self.matches(text, $0.name, $0.definition.description) }
     }
 
     func requestAddress(_ address: String) {

@@ -30,6 +30,23 @@ struct AgentDirectoryTests {
             steps: [.collect(pattern: "{folder}/*.md")], file: URL(fileURLWithPath: "/definitions/Procedures/\(name).md"))
     }
 
+    static func tool(_ name: String, description: String) -> AgentDirectory.Tool {
+        AgentDirectory.Tool(
+            definition: ToolDefinition(
+                name: name, description: description, command: ["/usr/bin/\(name)", "{path}"],
+                parameters: [ToolDefinition.Parameter(name: "path", description: "パス")], confirms: true, timeout: 30,
+                file: URL(fileURLWithPath: "/definitions/Tools/\(name).md")),
+            users: [])
+    }
+
+    static func server(_ name: String, description: String) -> AgentDirectory.Server {
+        AgentDirectory.Server(
+            definition: ServerDefinition(
+                name: name, description: description, command: ["/usr/bin/\(name)"], confirms: true,
+                file: URL(fileURLWithPath: "/definitions/MCP/\(name).md")),
+            tools: [])
+    }
+
     @Test func typingAnAtOrASlashOffersTheNamesThatMatch() {
         let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions"))
         directory.show(
@@ -70,7 +87,9 @@ struct AgentDirectoryTests {
         let directory = AgentDirectory(folder: URL(fileURLWithPath: "/definitions"))
         directory.show(
             agents: [Self.agent("web")], skills: [Self.skill("weather", description: "天気を調べる"), Self.skill("notes", description: "議事録")],
-            procedures: [Self.procedure("monthly-report")], problems: [], listing: Listing())
+            procedures: [Self.procedure("monthly-report")],
+            tools: [Self.tool("word-count", description: "行数を数える"), Self.tool("convert", description: "画像を変換する")],
+            servers: [Self.server("glossary", description: "用語集を引く")], problems: [], listing: Listing())
 
         #expect(directory.skills(matching: "").map(\.name) == ["weather", "notes"])
         #expect(directory.skills(matching: "WEA").map(\.name) == ["weather"])
@@ -78,6 +97,10 @@ struct AgentDirectoryTests {
         #expect(directory.agents(matching: "eb").map(\.name) == ["web"])
         #expect(directory.procedures(matching: "報告").map(\.name) == ["monthly-report"])
         #expect(directory.procedures(matching: "天気").isEmpty)
+        #expect(directory.tools(matching: "COUNT").map(\.name) == ["word-count"])
+        #expect(directory.tools(matching: "変換").map(\.name) == ["convert"])
+        #expect(directory.servers(matching: "用語").map(\.name) == ["glossary"])
+        #expect(directory.servers(matching: "天気").isEmpty)
     }
 
     /// The ライブラリ window's 実行 leaves the procedure and its inputs here; the chat takes them once.

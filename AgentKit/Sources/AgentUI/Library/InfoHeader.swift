@@ -7,12 +7,16 @@ struct InfoHeader: View {
         case agent
         case skill
         case procedure
+        case tool
+        case server
 
         var symbol: String {
             switch self {
             case .agent: "person.crop.circle"
             case .skill: "book"
             case .procedure: "list.bullet.rectangle"
+            case .tool: "terminal"
+            case .server: "server.rack"
             }
         }
 
@@ -21,6 +25,8 @@ struct InfoHeader: View {
             case .agent: "エージェント"
             case .skill: "スキル"
             case .procedure: "定型処理"
+            case .tool: "ツール"
+            case .server: "MCP サーバー"
             }
         }
 
@@ -29,6 +35,8 @@ struct InfoHeader: View {
             case .agent: "頼むと、別の会話で自分のツールを使って仕事をし、報告を返す"
             case .skill: "当てはまる仕事のとき、手順として会話に読み込まれる"
             case .procedure: "決まった手順をアプリが順に進める。モデルに頼むのは短い部分だけ"
+            case .tool: "決まったコマンドを実行する。子のエージェントの tools に名前を書くと使える"
+            case .server: "起動するとツールの一覧を返す。子の tools にそのツールの名前を書くと使える"
             }
         }
     }

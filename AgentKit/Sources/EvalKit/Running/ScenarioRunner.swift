@@ -50,7 +50,7 @@ public struct ScenarioRunner: Sendable {
             defer { server.stop() }
             let search = SearchEngine(address: server.baseURL + EvalSandbox.searchResultsPath + "?q=")
             let browser = await MainActor.run { WebBrowser(approver: approver, searchEngine: search) }
-            let environment = CaseEnvironment(workspace: workspace, browser: browser, definitions: sandbox.definitions)
+            let environment = CaseEnvironment(workspace: workspace, browser: browser, definitions: sandbox.definitions, approver: approver)
             var conversation = try await makeConversation(environment)
 
             for (index, turn) in scenario.turns.enumerated() {

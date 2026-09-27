@@ -13,6 +13,8 @@ import Agents
 import Darwin
 import EvalKit
 import Foundation
+import MCPTools
+import ToolKit
 
 // Print each line as it happens, also when the output goes to a file or a pipe (make eval | tee).
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -28,12 +30,19 @@ do {
     // The agents, skills and procedures that come with the app (every case has them), checked once.
     let builtIn = Definitions.load(from: [BuiltInDefinitions.folder])
     guard builtIn.problems.isEmpty else { Console.fail("定義ファイルの問題: \(builtIn.problems)") }
+    // The MCP servers a scenario brings (MCP/<name>.md in its definitions): started at the
+    // conversation start like the app does, stopped when a later case's definitions no longer name
+    // them, and all of them at the end of the run.
+    let servers = MCPServerRegistry()
     /// The app's definitions and the ones a scenario brought in its fixture ({definitions}/…),
-    /// read at every conversation start as the app reads the person's folder.
-    @Sendable func definitions(for environment: CaseEnvironment) throws -> (Definitions, Listing) {
+    /// read at every conversation start as the app reads the person's folder, with the tools of the
+    /// scenario's MCP servers for the children that name them.
+    @Sendable func definitions(for environment: CaseEnvironment) async throws -> (Definitions, Listing, [any AgentTool]) {
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, environment.definitions])
         guard definitions.problems.isEmpty else { throw AgentError.invalidRequest("定義ファイルの問題: \(definitions.problems)") }
-        return (definitions, Listing.byName(of: definitions))
+        let mcp = await servers.tools(for: definitions.servers, approver: environment.approver)
+        guard mcp.problems.isEmpty else { throw AgentError.invalidRequest("MCP の問題: \(mcp.problems)") }
+        return (definitions, Listing.byName(of: definitions), mcp.tools)
     }
 
     let config = options.agentConfig()
@@ -48,8 +57,9 @@ do {
     let runner = ScenarioRunner(
         handover: { environment, conversation in
             // A turn with "compact": the old conversation sums itself up, a new one starts from that.
-            let (definitions, listing) = try definitions(for: environment)
-            let team = Assistant.team(definitions, listing: listing, workspace: environment.workspace, browser: environment.browser)
+            let (definitions, listing, serverTools) = try await definitions(for: environment)
+            let team = Assistant.team(
+                definitions, listing: listing, workspace: environment.workspace, browser: environment.browser, extra: serverTools)
             let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
             return try await Assistant.startConversation(
                 host: host, team: team, workspace: environment.workspace, browser: environment.browser, history: history)
@@ -57,18 +67,19 @@ do {
         runProcedure: { environment, name, inputs in
             // A turn with "procedure": the app's runner carries the steps out in this scenario's sandbox
             // (the same workspace for the whole run); the run ends with its summary.
-            let (definitions, listing) = try definitions(for: environment)
+            let (definitions, listing, serverTools) = try await definitions(for: environment)
             let procedures = ProcedureRunner(
                 host: host, workspace: { environment.workspace }, procedures: { definitions.procedures },
-                team: { Assistant.team(definitions, listing: listing, workspace: $0, browser: environment.browser) })
+                team: { Assistant.team(definitions, listing: listing, workspace: $0, browser: environment.browser, extra: serverTools) })
             for try await event in procedures.run(name, inputs: inputs) {
                 if case .finished(let result) = event { return result }
             }
             throw AgentError.invalidRequest("定型処理「\(name)」が結果を返さずに終わりました")
         }
     ) { environment in
-        let (definitions, listing) = try definitions(for: environment)
-        let team = Assistant.team(definitions, listing: listing, workspace: environment.workspace, browser: environment.browser)
+        let (definitions, listing, serverTools) = try await definitions(for: environment)
+        let team = Assistant.team(
+            definitions, listing: listing, workspace: environment.workspace, browser: environment.browser, extra: serverTools)
         return try await Assistant.startConversation(host: host, team: team, workspace: environment.workspace, browser: environment.browser)
     }
     var results: [CaseResult] = []
@@ -96,6 +107,7 @@ do {
         try BaselineFile.save(summaryAt: folder.appending(path: "summary.json"), to: options.baselineFile)
         Console.baselineSaved(options.baselineFile)
     }
+    await servers.stopAll()
     exit(regressions.isEmpty ? 0 : 1)
 } catch {
     Console.fail("\(error)")

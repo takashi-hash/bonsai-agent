@@ -4,7 +4,9 @@ import AgentUI
 import Agents
 import FileTools
 import Foundation
+import MCPTools
 import Synchronization
+import ToolKit
 import WebTools
 
 /// The one place that decides what the app is made of: which agents, which folders, who approves,
@@ -52,11 +54,17 @@ enum Composition {
     /// between launches.
     static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save)
 
+    /// The MCP servers of the definition files (MCP/<name>.md): started at a conversation start,
+    /// kept running between conversations, and asked again at every start for the tools the
+    /// children that name them get. Stopped when the app quits (saveForQuit).
+    static let servers = MCPServerRegistry()
+
     /// The definitions read at the last conversation start (with which agents and skills the
-    /// parent's lists show), the ones the ライブラリ window shows; the runner takes the procedure to
-    /// run and the children it may ask from here, so 実行 runs what the person is looking at. A
-    /// file saved since counts from the next conversation.
-    nonisolated private static let loaded = Mutex<(definitions: Definitions, listing: Listing)>((Definitions(), Listing()))
+    /// parent's lists show, and the MCP servers' tools), the ones the ライブラリ window shows; the
+    /// runner takes the procedure to run and the children it may ask from here, so 実行 runs what
+    /// the person is looking at. A file saved since counts from the next conversation.
+    nonisolated private static let loaded = Mutex<(definitions: Definitions, listing: Listing, serverTools: [any AgentTool])>(
+        (Definitions(), Listing(), []))
 
     /// Carries out the fixed procedures (Procedures/<name>.md, the app's own and the person's) step
     /// by step, asking the model only for the short pieces and a child agent where a step says so;
@@ -70,8 +78,8 @@ enum Composition {
             host: host, workspace: { FileWorkspace(home: .homeDirectory, folders: folders, approver: approver, changes: history) },
             procedures: { loaded.withLock { $0.definitions.procedures } },
             team: { workspace in
-                let (definitions, listing) = loaded.withLock { $0 }
-                return Assistant.team(definitions, listing: listing, workspace: workspace, browser: pages)
+                let (definitions, listing, serverTools) = loaded.withLock { $0 }
+                return Assistant.team(definitions, listing: listing, workspace: workspace, browser: pages, extra: serverTools)
             })
     }()
 
@@ -90,8 +98,9 @@ enum Composition {
         let workspace = FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
         let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
-        loaded.withLock { $0 = (definitions, listing) }
-        let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser)
+        let mcp = await servers.tools(for: definitions.servers, approver: approvals)
+        loaded.withLock { $0 = (definitions, listing, mcp.tools) }
+        let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser, extra: mcp.tools)
         agents.show(
             agents: team.children.map { AgentDirectory.Agent(definition: $0.definition, skills: $0.skills) },
             skills: team.skills.map { skill in
@@ -100,15 +109,28 @@ enum Composition {
                     readers: (team.parentSkills.contains(skill) ? ["アシスタント"] : [])
                         + team.children.filter { $0.skills.contains(skill) }.map { "@\($0.name)" })
             },
-            procedures: definitions.procedures, problems: team.problems, listing: listing)
+            procedures: definitions.procedures,
+            // Only the tools that fit (one whose program is missing is among the problems instead).
+            tools: definitions.tools.filter { tool in !team.problems.contains { $0.file == tool.file } }.map { tool in
+                AgentDirectory.Tool(
+                    definition: tool, users: team.children.filter { $0.definition.tools.contains(tool.name) }.map { "@\($0.name)" })
+            },
+            servers: mcp.servers.compactMap { status in
+                definitions.servers.first { $0.name == status.name }.map {
+                    AgentDirectory.Server(definition: $0, tools: status.tools, problem: status.problem)
+                }
+            },
+            problems: team.problems + mcp.problems, listing: listing)
         return try await Assistant.startConversation(
             host: host, team: team, workspace: workspace, browser: browser, history: record.history,
             saved: ConversationStorage.saved(for: record))
     }
 
-    /// Before the app quits: writes the current conversation's computation for the next launch.
-    /// Not for an empty conversation: it holds only the prelude, which every launch has anyway.
+    /// Before the app quits: stops the MCP servers, and writes the current conversation's
+    /// computation for the next launch. Not for an empty conversation: it holds only the prelude,
+    /// which every launch has anyway.
     static func saveForQuit() async {
+        await servers.stopAll()
         guard let session = conversations.session, !conversations.current.isEmpty else { return }
         await ConversationStorage.saveComputation(of: session, id: conversations.current.id)
     }

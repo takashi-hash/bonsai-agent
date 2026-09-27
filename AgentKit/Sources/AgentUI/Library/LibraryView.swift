@@ -1,12 +1,13 @@
 import AgentFiles
 import SwiftUI
 
-/// The ライブラリ window: the child agents, skills and procedures, with what each one is. The list
-/// on the left shows the listed agents and skills (常時) first and folds the rest under "ほか n",
-/// lists every procedure (the model never starts one, so none is listed), finds any by name or
-/// description, and ends each kind with its folder button; the detail on the right shows the
-/// selected one (AgentInfoView, SkillInfoView, ProcedureInfoView), where 常時 is switched or a
-/// procedure is run.
+/// The ライブラリ window: the child agents, skills, procedures, command-line tools and MCP servers,
+/// with what each one is. The list on the left shows the listed agents and skills (常時) first and
+/// folds the rest under "ほか n", lists every procedure, tool and server (the model never picks one
+/// of those from a list, so none is listed), finds any by name or description, and ends each kind
+/// with its unusable files and its folder button; the detail on the right shows the selected one
+/// (AgentInfoView, SkillInfoView, ProcedureInfoView, ToolInfoView, ServerInfoView), where 常時 is
+/// switched or a procedure is run.
 public struct LibraryView: View {
     let agents: AgentDirectory
     @State private var selection: LibraryItem?
@@ -23,7 +24,7 @@ public struct LibraryView: View {
             List(selection: $selection) {
                 Section {
                     agentRows
-                    let problems = agents.problems.filter { !$0.isAboutSkill && !$0.isAboutProcedure }
+                    let problems = agents.problems.filter(\.isAboutAgent)
                     if !problems.isEmpty {
                         DefinitionProblemsRow(problems: problems)
                     }
@@ -58,6 +59,34 @@ public struct LibraryView: View {
                         help: "自分の定型処理を置くフォルダ（Procedures/<名前>.md）を Finder で開く。新しい会話から使われる")
                 } header: {
                     Text("定型処理  \(agents.procedures.count)")
+                }
+                Section {
+                    ForEach(agents.tools(matching: filter)) { tool in
+                        ToolLibraryRow(tool: tool).tag(LibraryItem.tool(tool.name))
+                    }
+                    let problems = agents.problems.filter(\.isAboutTool)
+                    if !problems.isEmpty {
+                        DefinitionProblemsRow(problems: problems)
+                    }
+                    DefinitionsButton(
+                        title: "ツールのフォルダを開く…", folder: Definitions.toolsFolder(in: agents.folder),
+                        help: "自分のツールを置くフォルダ（Tools/<名前>.md）を Finder で開く。新しい会話から使われる")
+                } header: {
+                    Text("ツール  \(agents.tools.count)")
+                }
+                Section {
+                    ForEach(agents.servers(matching: filter)) { server in
+                        ServerLibraryRow(server: server).tag(LibraryItem.server(server.name))
+                    }
+                    let problems = agents.problems.filter(\.isAboutServer)
+                    if !problems.isEmpty {
+                        DefinitionProblemsRow(problems: problems)
+                    }
+                    DefinitionsButton(
+                        title: "MCP のフォルダを開く…", folder: Definitions.serversFolder(in: agents.folder),
+                        help: "自分の MCP サーバーを置くフォルダ（MCP/<名前>.md）を Finder で開く。新しい会話から使われる")
+                } header: {
+                    Text("MCP  \(agents.servers.count)")
                 }
             }
             .listStyle(.sidebar)
@@ -138,6 +167,14 @@ public struct LibraryView: View {
                 // Its own identity per procedure, so the form's values start over for another one.
                 ScrollView { ProcedureInfoView(procedure: procedure, directory: agents) { agents.requestProcedure(procedure, inputs: $0) } }
                     .id(procedure.name)
+            }
+        case .tool(let name)?:
+            if let tool = agents.tools.first(where: { $0.name == name }) {
+                ScrollView { ToolInfoView(tool: tool, directory: agents) }
+            }
+        case .server(let name)?:
+            if let server = agents.servers.first(where: { $0.name == name }) {
+                ScrollView { ServerInfoView(server: server, directory: agents) }
             }
         case nil:
             Text("左で選ぶと中身が見えます").foregroundStyle(.secondary)
