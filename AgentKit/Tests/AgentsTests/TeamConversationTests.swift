@@ -45,6 +45,20 @@ struct TeamConversationTests {
         #expect(await parent.turns.first??.remembers(UseSkillTool.givenKey("weather")) == true)
     }
 
+    /// The chat puts notes for the parent in front of a message (a procedure ran, an undo); a
+    /// message to a child still reaches the child, and the parent hears the notes next time.
+    @Test func notesInFrontOfAnAtMessageAreKeptForTheParent() async throws {
+        let parent = RecordingConversation()
+        let team = TeamConversation(parent: parent, children: [web], skills: []) { _ in ScriptedChild(events: [.text("雨")]) }
+
+        for try await _ in team.send("［定型処理「report」を実行しました: 1 件を読みました］\n@web 明日の天気") {}
+        for try await _ in team.send("ありがとう") {}
+
+        let messages = await parent.messages
+        #expect(messages.count == 1)
+        #expect(messages.first?.hasPrefix("［定型処理「report」を実行しました: 1 件を読みました］\n［ユーザーが web に直接頼んだこと: 明日の天気］") == true)
+    }
+
     @Test(arguments: ["@nobody こんにちは", "/nobody こんにちは"])
     func aNameNobodyHasGoesToTheParentAsItIs(message: String) async throws {
         let parent = RecordingConversation()

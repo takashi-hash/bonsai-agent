@@ -8,7 +8,9 @@ import ToolKit
 /// the parent with that skill's steps in front of it (the chat sees the read, as if the parent had
 /// asked for it). The parent is told what a child was asked and answered in front of its next
 /// message; as that answer may repeat a web page, the parent's next answer counts as having read
-/// untrusted text (see TurnRecord).
+/// untrusted text (see TurnRecord). Notes the chat puts in front of a message (「［定型処理 … を
+/// 実行しました］」, an undo) are for the parent: they are kept for its next message when the
+/// message itself goes to a child.
 actor TeamConversation: AgentConversation {
     private let parent: any AgentConversation
     private let children: [ChildAgent]
@@ -38,22 +40,36 @@ actor TeamConversation: AgentConversation {
     }
 
     private func answer(_ text: String, into continuation: AnswerStream.Continuation) async throws {
-        let call = DirectCall(text)
+        let (given, request) = Self.notesAndRequest(in: text)
+        let call = DirectCall(request)
         if case .agent(let name, let task)? = call, let child = children.first(where: { $0.name == name }) {
             var answer = ""
             for try await event in try await start(child).send(task) {
                 if case .text(let piece) = event { answer += piece }
                 continuation.yield(event)
             }
+            notes += given
             notes.append(ChildReport.directNote(agent: child.name, task: task, answer: answer))
         } else if case .skill(let name, let task)? = call, let skill = skills.first(where: { $0.name == name }) {
             let read = UseSkillTool.invocation(skill)
             continuation.yield(.toolStarted(read))
             continuation.yield(.toolFinished(read, result: UseSkillTool.steps(of: skill), seconds: 0))
-            try await tellParent(Self.message(with: skill, task: task), given: skill, into: continuation)
+            try await tellParent((given + [Self.message(with: skill, task: task)]).joined(separator: "\n"), given: skill, into: continuation)
         } else {
             try await tellParent(text, into: continuation)
         }
+    }
+
+    /// The lines in front of the message that are notes for the parent (each one 「［…］」 on a line
+    /// of its own, as the chat writes them), and the message itself.
+    static func notesAndRequest(in text: String) -> (notes: [String], request: String) {
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
+        var notes: [String] = []
+        while let line = lines.first, line.hasPrefix("［"), line.hasSuffix("］") {
+            notes.append(String(line))
+            lines = lines.dropFirst()
+        }
+        return (notes, lines.joined(separator: "\n"))
     }
 
     /// The message for the parent when the person named a skill: the steps, the request (a skill
