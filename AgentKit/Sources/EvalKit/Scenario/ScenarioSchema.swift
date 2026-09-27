@@ -18,7 +18,7 @@ indirect enum ScenarioSchema: Sendable {
     static let scenario = ScenarioSchema.object([
         "id": .value, "title": .value, "tags": .value, "approval": .value,
         "fixture": .object([
-            "files": .array(.object(["path": .value, "text": .value, "format": .value])), "folders": .value,
+            "files": .array(.object(["path": .value, "text": .value, "copy": .value, "format": .value])), "folders": .value,
         ]),
         "turns": .array(.object([
             "workingFolders": .value, "compact": .value, "procedure": .object(["name": .value, "inputs": .value]),

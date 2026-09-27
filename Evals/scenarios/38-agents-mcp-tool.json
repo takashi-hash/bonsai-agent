@@ -1,0 +1,41 @@
+{
+  "id": "agents.mcp-tool",
+  "title": "親が MCP のツールを持つ子に頼み、子がサーバーで略語を引く",
+  "tags": [
+    "agents",
+    "mcp"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{definitions}/glossary_server.py",
+        "copy": "fixtures/glossary_server.py"
+      },
+      {
+        "path": "{definitions}/MCP/glossary.md",
+        "text": "---\nname: glossary\ndescription: 社内の用語集を引くサーバー\ncommand: /usr/bin/python3 \"{definitions}/glossary_server.py\"\nconfirm: no\n---\n"
+      },
+      {
+        "path": "{definitions}/Agents/terms.md",
+        "text": "---\nname: terms\ndescription: 略語や用語の意味を調べるとき\ntools: glossary-lookup\n---\n日本語で簡潔に答える。\n略語や用語は glossary-lookup で用語集を引いてから答える。\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "terms エージェントに頼んで、HRL が何の略か調べて",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent",
+          "glossary-lookup"
+        ],
+        "answerContainsAny": [
+          "北陸物流"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

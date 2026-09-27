@@ -62,7 +62,7 @@ let package = Package(
         .target(
             name: "AgentApp",
             dependencies: ["Agents", "AgentUI", "AgentCore", "FileTools", "WebTools", "MCPTools", "ToolKit", "AgentFiles"]),
-        .executableTarget(name: "AgentEval", dependencies: ["Agents", "EvalKit", "AgentCore", "MCPTools", "AgentFiles"]),
+        .executableTarget(name: "AgentEval", dependencies: ["Agents", "EvalKit", "AgentCore", "MCPTools", "ToolKit", "AgentFiles"]),
         .executableTarget(name: "BonsaiBench", dependencies: ["EvalKit", "AgentCore", "ToolKit"]),
 
         // Unit tests: no model, a few seconds.
@@ -72,7 +72,10 @@ let package = Package(
         .testTarget(name: "FileToolsTests", dependencies: ["FileTools", "ToolKit", "DocumentFixtures"]),
         .testTarget(name: "WebToolsTests", dependencies: ["WebTools", "ToolKit", "DocumentFixtures"]),
         .testTarget(name: "CommandToolsTests", dependencies: ["CommandTools", "ToolKit", "AgentFiles"]),
-        .testTarget(name: "MCPToolsTests", dependencies: ["MCPTools", "ToolKit", "AgentFiles"]),
+        .testTarget(
+            name: "MCPToolsTests", dependencies: ["MCPTools", "ToolKit", "AgentFiles"],
+            // The stand-in server the tests start (found from #filePath, not a resource).
+            exclude: ["Support/fake_mcp_server.py"]),
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "AgentCore", "FileTools", "ToolKit", "AgentFiles"]),
         .testTarget(name: "AgentUITests", dependencies: ["AgentUI", "AgentCore", "ToolKit", "AgentFiles"]),
         .testTarget(name: "EvalKitTests", dependencies: ["EvalKit", "Agents", "AgentCore", "FileTools", "ToolKit", "AgentFiles"]),

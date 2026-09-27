@@ -32,8 +32,26 @@ public enum ScenarioLoader {
         if let problem = ScenarioSchema.unknownKey(in: try JSONSerialization.jsonObject(with: data)) {
             throw Problem(file: name, message: problem)
         }
-        let scenario = try JSONDecoder().decode(Scenario.self, from: data)
+        var scenario = try JSONDecoder().decode(Scenario.self, from: data)
         guard !scenario.turns.isEmpty else { throw Problem(file: name, message: "turns が空です") }
+        // A fixture file copied from next to the scenarios is read now, so the rest sees only text.
+        let base = file.deletingLastPathComponent().deletingLastPathComponent()
+        for index in scenario.fixture?.files?.indices ?? 0..<0 {
+            let fixtureFile = scenario.fixture!.files![index]
+            switch (fixtureFile.text, fixtureFile.copy) {
+            case (nil, nil):
+                throw Problem(file: name, message: "fixture の \(fixtureFile.path) に text か copy がありません")
+            case (.some, .some):
+                throw Problem(file: name, message: "fixture の \(fixtureFile.path) に text と copy の両方があります")
+            case (nil, .some(let copy)):
+                guard let text = try? String(contentsOf: base.appending(path: copy), encoding: .utf8) else {
+                    throw Problem(file: name, message: "fixture の copy「\(copy)」が読めません（scenarios の親フォルダからのパス）")
+                }
+                scenario.fixture!.files![index].text = text
+            case (.some, nil):
+                break
+            }
+        }
         return scenario
     }
 }

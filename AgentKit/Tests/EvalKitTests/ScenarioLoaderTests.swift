@@ -22,6 +22,30 @@ struct ScenarioLoaderTests {
         #expect(throws: ScenarioLoader.Problem.self) { try ScenarioLoader.loadAll(from: folder) }
     }
 
+    /// A fixture file with `copy` takes its text from a file next to the scenarios folder; a file
+    /// with neither text nor copy, or a copy that is not there, is a problem of the scenario.
+    @Test func aFixtureFileCanBeCopiedFromNextToTheScenarios() throws {
+        let folder = try Self.folder(with: [
+            "a.json": #"{"id":"x","title":"t","tags":[],"fixture":{"files":[{"path":"{definitions}/s.py","copy":"fixtures/s.py"}]},"turns":[{"user":"u"}]}"#,
+        ])
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent().appending(path: "fixtures")) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixtures = folder.deletingLastPathComponent().appending(path: "fixtures")
+        try FileManager.default.createDirectory(at: fixtures, withIntermediateDirectories: true)
+        try Data("print(1)\n".utf8).write(to: fixtures.appending(path: "s.py"))
+
+        let scenarios = try ScenarioLoader.loadAll(from: folder)
+
+        #expect(scenarios.first?.fixture?.files?.first?.text == "print(1)\n")
+        try FileManager.default.removeItem(at: fixtures.appending(path: "s.py"))
+        #expect(throws: ScenarioLoader.Problem.self) { try ScenarioLoader.loadAll(from: folder) }
+        let empty = try Self.folder(with: [
+            "a.json": #"{"id":"x","title":"t","tags":[],"fixture":{"files":[{"path":"a.txt"}]},"turns":[{"user":"u"}]}"#
+        ])
+        defer { try? FileManager.default.removeItem(at: empty) }
+        #expect(throws: ScenarioLoader.Problem.self) { try ScenarioLoader.loadAll(from: empty) }
+    }
+
     @Test func duplicateIdsAreRejected() throws {
         let scenario = #"{"id":"same","title":"t","tags":[],"turns":[{"user":"u"}]}"#
         let folder = try Self.folder(with: ["a.json": scenario, "b.json": scenario])
