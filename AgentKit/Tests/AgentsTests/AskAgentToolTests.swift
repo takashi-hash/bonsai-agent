@@ -1,3 +1,4 @@
+import FileTools
 import Testing
 import ToolKit
 
@@ -24,14 +25,25 @@ struct AskAgentToolTests {
     }
 
     /// The task reaches the child with the form its report must take, so it compresses its findings
-    /// itself (the parent's cut is only the insurance).
+    /// itself (the parent's cut is only the insurance); a child that can create files is also told
+    /// where to put a long result.
     @Test func theChildIsAskedTheTaskWithTheFormOfTheReport() async throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
         let child = RecordingConversation()
-        let tool = AskAgentTool(listed: [ChildAgent.stub("web")], all: [ChildAgent.stub("web")]) { _ in child }
+        let writer = ChildAgent.stub("writer", tools: [CreateFileTool(workspace: test.workspace)])
+        let tool = AskAgentTool(listed: [ChildAgent.stub("web"), writer], all: [ChildAgent.stub("web"), writer]) { _ in child }
 
         _ = try await tool.call(ToolArguments(["agent": .string("web"), "task": .string("横浜の天気")]))
+        _ = try await tool.call(ToolArguments(["agent": .string("writer"), "task": .string("店の一覧")]))
 
-        #expect(await child.messages == ["横浜の天気\n［報告の形: 「結論」「根拠」「出典」「未確認」の 4 つの見出しで、全体で 600 字以内］"])
+        #expect(
+            await child.messages == [
+                "横浜の天気\n［報告の形: 「結論」「根拠」「出典」「未確認」の 4 つの見出しで、全体で 600 字以内］",
+                "店の一覧\n［報告の形: 「結論」「根拠」「出典」「未確認」の 4 つの見出しで、全体で 600 字以内。"
+                    + "報告に収まらない長い成果物（表・一覧・本文の写し）だけを create_file で 作業メモ/内容が分かる名前.md に書き、"
+                    + "「結論」にその要点とパスを書く。短い答えはファイルにしない］",
+            ])
     }
 
     /// Only the listed children are offered; one the person named can still be asked.

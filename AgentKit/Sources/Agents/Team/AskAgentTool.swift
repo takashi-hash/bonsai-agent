@@ -1,4 +1,5 @@
 import AgentCore
+import FileTools
 import ToolKit
 
 /// Asks a child agent to do one task in a new conversation of its own (the task with the form the
@@ -24,7 +25,7 @@ struct AskAgentTool: AgentTool {
     }
     let parameters: [ToolParameter] = [
         .required("agent", .string, "頼む相手の名前"),
-        .required("task", .string, "頼む仕事。相手はこの会話を見ていないので、目的・範囲・知りたいことをすべて書く"),
+        .required("task", .string, "頼む仕事。相手はこの会話を見ていないので、目的・範囲・知りたいこと・書き出す先があればそのパスをすべて書く"),
     ]
 
     func call(_ arguments: ToolArguments) async throws -> String {
@@ -38,7 +39,8 @@ struct AskAgentTool: AgentTool {
         guard turn?.remembers(refusedKey) != true else { throw TeamError.refusedBefore(name) }
         let refusalsBefore = turn?.refusals ?? 0
         var answer = ""
-        for try await event in try await start(child).send(ChildRequest.forChild(task)) {
+        let request = ChildRequest.forChild(task, writesFiles: child.setup.tools.contains { $0 is CreateFileTool })
+        for try await event in try await start(child).send(request) {
             if case .text(let piece) = event {
                 answer += piece
             } else {

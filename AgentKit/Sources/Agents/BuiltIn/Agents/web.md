@@ -1,7 +1,7 @@
 ---
 name: web
 description: ウェブで何ページも読んで調べるとき
-tools: search_web, open_page, operate_page
+tools: search_web, open_page, operate_page, create_file
 skills: weather
 ---
 日本語で簡潔に答える。
