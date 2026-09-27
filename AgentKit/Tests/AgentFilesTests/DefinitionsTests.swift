@@ -4,12 +4,14 @@ import Testing
 
 /// Loading the definition folders: what is loaded, what replaces what, and what is left out.
 struct DefinitionsTests {
-    @Test func readsAgentsAndSkillsSortedByName() throws {
+    @Test func readsEveryKindSortedByName() throws {
         let folder = TestFolder()
         try folder.write("Agents/web.md", TestFolder.agent("web", tools: "search_web, open_page"))
         try folder.write("Agents/files.md", TestFolder.agent("files"))
         try folder.write(
             "Skills/weather/SKILL.md", "---\nname: weather\ndescription: 天気を調べるとき\ntools: search_web\n---\n1. 検索する\n")
+        try folder.write("Tools/word-count.md", "---\nname: word-count\ndescription: 行数を数える\ncommand: /usr/bin/wc -l {path}\nparameters:\n  path: パス\n---\n")
+        try folder.write("MCP/glossary.md", "---\nname: glossary\ndescription: 用語集\ncommand: /usr/bin/python3 glossary.py\n---\n")
 
         let definitions = Definitions.load(from: [folder.root])
 
@@ -18,6 +20,8 @@ struct DefinitionsTests {
         #expect(definitions.agents[1].tools == ["search_web", "open_page"])
         #expect(definitions.skills.map(\.name) == ["weather"])
         #expect(definitions.skills[0].steps == "1. 検索する")
+        #expect(definitions.tools.map(\.command) == [["/usr/bin/wc", "-l", "{path}"]])
+        #expect(definitions.servers.map(\.command) == [["/usr/bin/python3", "glossary.py"]])
     }
 
     /// The app's folder is read first and the person's last, so the person's file wins.
@@ -38,6 +42,8 @@ struct DefinitionsTests {
         ("Agents/broken.md", "---\nname: web\ndescription: 例\n---\n指示", "tools がありません"),
         ("Agents/broken.md", TestFolder.agent("Web"), "英小文字"),
         ("Agents/broken.md", TestFolder.agent("web", description: String(repeating: "長", count: 61)), "説明（description）が長すぎます"),
+        ("Tools/broken.md", "---\nname: wc\ndescription: 数える\n---\n", "command がありません"),
+        ("MCP/broken.md", "---\nname: g\ndescription: 用語集\ncommand: a\nconfirm: x\n---\n", "confirm は yes か no"),
         ("Agents/broken.md", TestFolder.agent("web", body: String(repeating: "長", count: 401)), "指示文が長すぎます"),
         ("Skills/weather/SKILL.md", "---\nname: weather\ndescription: 例\n---\n" + String(repeating: "長", count: 1_501), "手順が長すぎます"),
         ("Skills/weather/README.md", "天気の手順", "ファイルがありません"),

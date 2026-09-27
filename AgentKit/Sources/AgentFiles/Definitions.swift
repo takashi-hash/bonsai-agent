@@ -1,6 +1,7 @@
 import Foundation
 
-/// The agents, skills and procedures that were loaded, and the files that were not (with the reason).
+/// The agents, skills, procedures, tools and MCP servers that were loaded, and the files that were
+/// not (with the reason).
 public struct Definitions: Sendable, Equatable {
     /// Sorted by name, so the parent's lists (and with them the saved start of its conversation)
     /// do not depend on the order the files were found in. Any number: which of them the parent's
@@ -10,15 +11,21 @@ public struct Definitions: Sendable, Equatable {
     /// Sorted by name too. The person starts one by "/name", so a procedure never shares a
     /// skill's name (see `load`).
     public var procedures: [ProcedureDefinition]
+    /// Sorted by name. Command-line tools for child agents (`Tools/<name>.md`).
+    public var tools: [ToolDefinition]
+    /// Sorted by name. MCP servers whose tools child agents can have (`MCP/<name>.md`).
+    public var servers: [ServerDefinition]
     public var problems: [DefinitionProblem]
 
     public init(
         agents: [AgentDefinition] = [], skills: [SkillDefinition] = [], procedures: [ProcedureDefinition] = [],
-        problems: [DefinitionProblem] = []
+        tools: [ToolDefinition] = [], servers: [ServerDefinition] = [], problems: [DefinitionProblem] = []
     ) {
         self.agents = agents
         self.skills = skills
         self.procedures = procedures
+        self.tools = tools
+        self.servers = servers
         self.problems = problems
     }
 
@@ -28,9 +35,13 @@ public struct Definitions: Sendable, Equatable {
     public static func skillsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.skillsFolder) }
     /// The folder of procedure files inside a definitions folder (`Procedures/<name>.md`).
     public static func proceduresFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.proceduresFolder) }
+    /// The folder of tool files inside a definitions folder (`Tools/<name>.md`).
+    public static func toolsFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.toolsFolder) }
+    /// The folder of MCP server files inside a definitions folder (`MCP/<name>.md`).
+    public static func serversFolder(in folder: URL) -> URL { folder.appending(path: DefinitionFolder.serversFolder) }
 
     /// Copies a definition file into `folder` at its place in the layout (`Agents/<name>.md`,
-    /// `Skills/<name>/SKILL.md`, `Procedures/<name>.md`), so a built-in one can be changed there;
+    /// `Skills/<name>/SKILL.md`, `Procedures/<name>.md`, …), so a built-in one can be changed there;
     /// an existing file is kept.
     /// Returns the file in `folder`.
     public static func copy(_ file: URL, into folder: URL) throws -> URL {
@@ -50,6 +61,8 @@ public struct Definitions: Sendable, Equatable {
         var agents: [String: AgentDefinition] = [:]
         var skills: [String: SkillDefinition] = [:]
         var procedures: [String: ProcedureDefinition] = [:]
+        var tools: [String: ToolDefinition] = [:]
+        var servers: [String: ServerDefinition] = [:]
         var problems: [DefinitionProblem] = []
         for folder in folders {
             let found = DefinitionFolder.read(folder)
@@ -57,6 +70,8 @@ public struct Definitions: Sendable, Equatable {
             merge(found.agents, into: &agents, name: \.name, file: \.file, problems: &problems)
             merge(found.skills, into: &skills, name: \.name, file: \.file, problems: &problems)
             merge(found.procedures, into: &procedures, name: \.name, file: \.file, problems: &problems)
+            merge(found.tools, into: &tools, name: \.name, file: \.file, problems: &problems)
+            merge(found.servers, into: &servers, name: \.name, file: \.file, problems: &problems)
         }
         for procedure in procedures.values.sorted(by: { $0.name < $1.name }) {
             if skills[procedure.name] != nil {
@@ -69,7 +84,8 @@ public struct Definitions: Sendable, Equatable {
         }
         return Definitions(
             agents: agents.values.sorted { $0.name < $1.name }, skills: skills.values.sorted { $0.name < $1.name },
-            procedures: procedures.values.sorted { $0.name < $1.name }, problems: problems)
+            procedures: procedures.values.sorted { $0.name < $1.name }, tools: tools.values.sorted { $0.name < $1.name },
+            servers: servers.values.sorted { $0.name < $1.name }, problems: problems)
     }
 
     /// The child a 子に頼む step names.
