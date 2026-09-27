@@ -36,7 +36,12 @@ public struct SignedBlockHadamard: Sendable, Equatable {
 
     /// `R·x` along the last axis: flip signs, then transform each block.
     public func forward(_ x: MLXArray, signs: MLXArray) -> MLXArray {
-        transform(x.asType(.float32) * signs).asType(x.dtype)
+        // BEGIN local addition 6
+        if let fused = FusedSignedHadamard.forward(x, signs: signs, blockSize: blockSize, scale: scale) {
+            return fused
+        }
+        // END local addition 6
+        return transform(x.asType(.float32) * signs).asType(x.dtype)
     }
 
     /// `Rᵀ·x` along the last axis: transform each block, then flip signs.
