@@ -34,11 +34,14 @@ struct ToolDefinitionTests {
                     confirms: false, timeout: 30, file: file))
     }
 
-    /// Without the options: the card is shown and a run may take a minute.
+    /// Without the options: the card is shown and a run may take a minute. A word with spaces
+    /// goes between double quotes.
     @Test func asksAndAllowsAMinuteByDefault() throws {
         let definition = try ToolDefinition(reading: tool(fields: "command: /bin/date"), file: file)
+        let quoted = try ToolDefinition(reading: tool(fields: "command: /usr/bin/python3 \"~/Application Support/a.py\" -n"), file: file)
 
         #expect(definition.command == ["/bin/date"])
+        #expect(quoted.command == ["/usr/bin/python3", "~/Application Support/a.py", "-n"])
         #expect(definition.parameters.isEmpty)
         #expect(definition.confirms)
         #expect(definition.timeout == 60)
@@ -53,6 +56,7 @@ struct ToolDefinitionTests {
         ("command: /bin/date\nconfirm: maybe", "confirm は yes か no です"),
         ("command: /bin/date\ntimeout: 0", "timeout は 1〜600 の秒数です"),
         ("command: /bin/date\nshell: true", "shell という項目はありません"),
+        ("command: /usr/bin/python3 \"a b.py", "引用符「\"」が閉じていません"),
     ])
     func saysWhatToFix(fields: String, reason: String) {
         let error = #expect(throws: DefinitionError.self) {

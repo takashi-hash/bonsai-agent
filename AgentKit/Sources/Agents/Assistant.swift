@@ -1,5 +1,6 @@
 import AgentCore
 import AgentFiles
+import CommandTools
 import FileTools
 import Foundation
 import ToolKit
@@ -31,8 +32,9 @@ public enum Assistant {
         return "［作業フォルダ\(changed ? "が変わりました" : ""): \(list.joined(separator: "、"))］"
     }
 
-    /// Every tool: the parent has them all, a child the ones its file lists. The web tools are the
-    /// parent's too: handing every web question to the web agent took twice as long in the evals
+    /// The parent's own tools, all of them; a child gets the ones its file names, from these and the
+    /// commands of the definition files (see `team`). The web tools are the parent's too: handing
+    /// every web question to the web agent took twice as long in the evals
     /// (the child writes a report, then the parent writes the answer), so the parent reads one or
     /// two pages itself and asks the web agent for longer research.
     public static func tools(workspace: FileWorkspace, browser: WebBrowser) -> [any AgentTool] {
@@ -52,11 +54,41 @@ public enum Assistant {
         ]
     }
 
-    /// The definitions checked against the tools of this workspace and browser.
+    /// The definitions checked against the tools of this workspace and browser: the parent's own,
+    /// the commands of the definition files (Tools/<name>.md) and `extra` (the MCP servers' tools,
+    /// which the app brings the same way). A child gets any of them by name; the parent only its own.
     /// - listing: which of them the parent's lists show.
-    public static func team(_ definitions: Definitions, listing: Listing, workspace: FileWorkspace, browser: WebBrowser) -> Team {
-        let tools = tools(workspace: workspace, browser: browser)
-        return Team(definitions, listing: listing, tools: tools, parentTools: tools.map(\.name))
+    public static func team(
+        _ definitions: Definitions, listing: Listing, workspace: FileWorkspace, browser: WebBrowser, extra: [any AgentTool] = []
+    ) -> Team {
+        let own = tools(workspace: workspace, browser: browser)
+        let commands = commandTools(definitions.tools, workspace: workspace)
+        return Team(
+            definitions, listing: listing, tools: own + commands.tools + extra, parentTools: own.map(\.name),
+            problems: commands.problems)
+    }
+
+    /// The commands of the definition files as tools on this workspace's folders and cards. One
+    /// whose program is not on this Mac is left out and its file reported, like a definition that
+    /// does not fit.
+    static func commandTools(
+        _ definitions: [ToolDefinition], workspace: FileWorkspace
+    ) -> (tools: [any AgentTool], problems: [DefinitionProblem]) {
+        var tools: [any AgentTool] = []
+        var problems: [DefinitionProblem] = []
+        let access = workspace.access
+        for definition in definitions {
+            let program = definition.command.first ?? ""
+            if ProgramPath.locate(program, home: access.home) != nil {
+                tools.append(CommandTool(definition: definition, folders: access.folders, approver: access.approver, home: access.home))
+            } else {
+                problems.append(
+                    DefinitionProblem(
+                        file: definition.file,
+                        message: "command のプログラム「\(program)」が見つかりません（フルパスで書くか、PATH にある名前にしてください）"))
+            }
+        }
+        return (tools, problems)
     }
 
     /// The parent's instructions and tools: all the tools, and the two that list the team when
@@ -75,17 +107,30 @@ public enum Assistant {
     /// for running.
     @MainActor
     public static func setupsForInspection(_ definitions: Definitions, listing: Listing) -> [AgentSetup] {
-        let nowhere = URL(fileURLWithPath: "/nonexistent")
-        let approver = RecordingApprover(approves: false)
-        let workspace = FileWorkspace(
-            home: nowhere, folders: InMemoryWorkingFolders([]), approver: approver,
-            changes: FileChanges(backups: nowhere, trash: .folder(nowhere)))
-        let browser = WebBrowser(approver: approver)
+        let (workspace, browser) = nowhere()
         let team = team(definitions, listing: listing, workspace: workspace, browser: browser)
         let parent = parentSetup(team: team, workspace: workspace, browser: browser) { _ in
             throw AgentError.invalidRequest("確かめる用のエージェントは動かせません")
         }
         return [parent] + team.children.map(\.setup)
+    }
+
+    /// The team behind `setupsForInspection`: which definitions fit, and why the others do not.
+    @MainActor
+    public static func teamForInspection(_ definitions: Definitions, listing: Listing) -> Team {
+        let (workspace, browser) = nowhere()
+        return team(definitions, listing: listing, workspace: workspace, browser: browser)
+    }
+
+    /// A workspace that points at no folder and an empty browser, for tools that are read, not run.
+    @MainActor
+    private static func nowhere() -> (workspace: FileWorkspace, browser: WebBrowser) {
+        let nowhere = URL(fileURLWithPath: "/nonexistent")
+        let approver = RecordingApprover(approves: false)
+        let workspace = FileWorkspace(
+            home: nowhere, folders: InMemoryWorkingFolders([]), approver: approver,
+            changes: FileChanges(backups: nowhere, trash: .folder(nowhere)))
+        return (workspace, WebBrowser(approver: approver))
     }
 
     /// The conversation the person talks to: the parent, which follows the working folders, with

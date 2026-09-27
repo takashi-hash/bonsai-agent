@@ -38,6 +38,25 @@ struct TeamTests {
         #expect(team.listedSkills.map(\.name) == ["notes"])
     }
 
+    /// A tool from a definition file (a command) is one more name a child can write in `tools`;
+    /// Team does not know what kind of tool it is. What Assistant left out before (a tool whose
+    /// program is missing) is reported with the rest.
+    @Test func aChildCanHaveAToolFromADefinitionFileByItsName() {
+        let counter = AgentDefinition(
+            name: "counter", description: "行数", tools: ["line-count"], skills: [], instructions: "指示",
+            file: URL(fileURLWithPath: "/definitions/Agents/counter.md"))
+        let missing = DefinitionProblem(file: URL(fileURLWithPath: "/definitions/Tools/ghost.md"), message: "command のプログラム「ghost」が見つかりません")
+        let definitions = Definitions(agents: [counter])
+
+        let team = Team(
+            definitions, listing: .byName(of: definitions), tools: tools + [NamedTool(name: "line-count")], parentTools: [],
+            problems: [missing])
+
+        #expect(team.children.map(\.name) == ["counter"])
+        #expect(team.children[0].setup.tools.map(\.name) == ["line-count"])
+        #expect(team.problems == [missing])
+    }
+
     /// The parent's lists show the marked ones; the others stay there to be called by name.
     @Test func theParentListsTheMarkedSkillsAndKeepsTheOthers() {
         let definitions = Definitions(skills: [skill("notes", tools: ["read_file"]), skill("weather", tools: ["search_web"])])

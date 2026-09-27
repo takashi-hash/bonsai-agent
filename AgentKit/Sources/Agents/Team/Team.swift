@@ -16,14 +16,20 @@ public struct Team: Sendable {
     public let parentSkills: [SkillDefinition]
     /// The skills `use_skill` lists for the parent.
     public let listedSkills: [SkillDefinition]
-    /// The files that were not loaded, then the definitions that did not fit.
+    /// The files that were not loaded, the definitions left out before this check, then the
+    /// definitions that did not fit.
     public let problems: [DefinitionProblem]
 
     /// - tools: every tool a child may be given.
     /// - parentTools: the names of the parent's own tools.
-    public init(_ definitions: Definitions, listing: Listing, tools: [any AgentTool], parentTools: [String]) {
+    /// - problems: definitions left out before this check (a tool whose program is not on this
+    ///   Mac), reported with the others.
+    public init(
+        _ definitions: Definitions, listing: Listing, tools: [any AgentTool], parentTools: [String],
+        problems: [DefinitionProblem] = []
+    ) {
         let tools = Dictionary(tools.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        var problems = definitions.problems
+        var problems = definitions.problems + problems
         var skills: [SkillDefinition] = []
         for skill in definitions.skills {
             let unknown = skill.tools.filter { tools[$0] == nil }

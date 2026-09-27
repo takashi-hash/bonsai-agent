@@ -1,0 +1,42 @@
+{
+  "id": "agents.command-tool",
+  "title": "親が counter エージェントに頼み、子はファイルで定義したコマンドのツールで行数を数える",
+  "tags": [
+    "agents",
+    "command"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/a.md",
+        "text": "1 行目\n2 行目\n3 行目\n"
+      },
+      {
+        "path": "{definitions}/Tools/line-count.md",
+        "text": "---\nname: line-count\ndescription: ファイルの行数を数える\ncommand: /usr/bin/wc -l {path}\nparameters:\n  path: 数えるファイルのパス（作業フォルダからの相対）\nconfirm: no\n---\n"
+      },
+      {
+        "path": "{definitions}/Agents/counter.md",
+        "text": "---\nname: counter\ndescription: ファイルの行数を数えるとき\ntools: line-count\n---\n日本語で簡潔に答える。行数は line-count で数える。\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "counter エージェントに頼んで notes/a.md の行数を教えて",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent",
+          "line-count"
+        ],
+        "answerContainsAny": [
+          "3行",
+          "3 行"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

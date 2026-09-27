@@ -1,11 +1,29 @@
 /// The fields a tool's and an MCP server's definition files share: `command`, the program and its
 /// arguments, and `confirm`, whether the person is asked before a run.
 enum CommandSyntax {
-    /// "command: /usr/bin/wc -lw {path}" → ["/usr/bin/wc", "-lw", "{path}"]: split at spaces, no
-    /// quoting (an argument with spaces comes through a parameter), never through a shell.
+    /// "command: /usr/bin/wc -lw {path}" → ["/usr/bin/wc", "-lw", "{path}"]: split at spaces; a
+    /// word with spaces in it goes between double quotes ("~/Library/Application Support/x.py");
+    /// never through a shell, so nothing else is special.
     static func command(_ matter: FrontMatter) throws -> [String] {
-        let words = try matter.text("command").split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let program = words.first, !program.isEmpty else { throw DefinitionError("command がありません") }
+        var words: [String] = []
+        var word = ""
+        var inWord = false
+        var quoted = false
+        for character in try matter.text("command") {
+            if character == "\"" {
+                quoted.toggle()
+                inWord = true
+            } else if character.isWhitespace && !quoted {
+                if inWord { words.append(word) }
+                (word, inWord) = ("", false)
+            } else {
+                word.append(character)
+                inWord = true
+            }
+        }
+        guard !quoted else { throw DefinitionError("command の引用符「\"」が閉じていません") }
+        if inWord { words.append(word) }
+        guard !words.isEmpty else { throw DefinitionError("command がありません") }
         return words
     }
 

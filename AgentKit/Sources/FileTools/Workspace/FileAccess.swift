@@ -13,9 +13,12 @@ import ToolKit
 /// And after a web page came into the same answer, changing an existing file is asked about: the
 /// page may have told the model to do it (see TurnRecord).
 public actor FileAccess {
-    let home: URL
-    let folders: any WorkingFolders
-    let approver: any Approver
+    /// The home folder, the working folders and the cards, shared with tools that are not file
+    /// tools (a command from a definition file runs in the first folder, reads "~/" as this home
+    /// and asks through the same cards).
+    nonisolated public let home: URL
+    nonisolated public let folders: any WorkingFolders
+    nonisolated public let approver: any Approver
     private var refused: Set<String> = []
 
     public init(home: URL, folders: any WorkingFolders, approver: any Approver) {

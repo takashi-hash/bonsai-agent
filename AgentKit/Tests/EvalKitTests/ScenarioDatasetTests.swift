@@ -21,12 +21,16 @@ struct ScenarioDatasetTests {
         }
     }
 
-    /// Tools of the parent and of the children (a child's calls are recorded and graded too).
+    /// Tools of the parent and of the children (a child's calls are recorded and graded too), and
+    /// the tools a scenario's own definition files bring (named somewhere in their text).
     @Test func scenariosOnlyNameToolsTheAgentsHave() throws {
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder])
         let setups = Assistant.setupsForInspection(definitions, listing: .byName(of: definitions))
-        let known = Set(setups.flatMap(\.tools).map(\.name))
+        let builtIn = Set(setups.flatMap(\.tools).map(\.name))
         for scenario in try ScenarioLoader.loadAll(from: Self.folder) {
+            let brought = (scenario.fixture?.files ?? []).filter { $0.path.hasPrefix("{definitions}/") }
+                .flatMap { ($0.text ?? "").split(whereSeparator: { $0.isWhitespace || $0 == "," }) }.map(String.init)
+            let known = builtIn.union(brought)
             for turn in scenario.turns {
                 for expectation in [turn.expect, turn.advisory].compactMap({ $0 }) {
                     let named =

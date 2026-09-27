@@ -39,4 +39,28 @@ struct AssistantTests {
     @Test func instructionsStayShort() {
         #expect(Assistant.instructions.count < 300)
     }
+
+    /// A command from a definition file (Tools/<name>.md) reaches the child that names it; one
+    /// whose program is not on this Mac is left out, and its file is reported.
+    @Test func aCommandToolReachesItsChildUnlessItsProgramIsMissing() {
+        func tool(_ name: String, program: String) -> ToolDefinition {
+            ToolDefinition(
+                name: name, description: "行数を数える", command: [program, "-l", "{path}"],
+                parameters: [ToolDefinition.Parameter(name: "path", description: "パス")], confirms: false, timeout: 10,
+                file: URL(fileURLWithPath: "/definitions/Tools/\(name).md"))
+        }
+        let counter = AgentDefinition(
+            name: "counter", description: "行数を数えるとき", tools: ["line-count"], skills: [], instructions: "指示",
+            file: URL(fileURLWithPath: "/definitions/Agents/counter.md"))
+        let definitions = Definitions(agents: [counter], tools: [tool("ghost", program: "/no/such/program"), tool("line-count", program: "/usr/bin/wc")])
+
+        let listing = Listing.byName(of: definitions)
+        let team = Assistant.teamForInspection(definitions, listing: listing)
+
+        #expect(team.children.map(\.name) == ["counter"])
+        #expect(Assistant.setupsForInspection(definitions, listing: listing).last?.tools.map(\.name) == ["line-count"])
+        #expect(
+            team.problems.map(\.description)
+                == ["Tools/ghost.md: command のプログラム「/no/such/program」が見つかりません（フルパスで書くか、PATH にある名前にしてください）"])
+    }
 }
