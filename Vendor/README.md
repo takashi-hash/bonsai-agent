@@ -9,7 +9,7 @@ mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を�
 
 ## 手を加えた箇所
 
-`Libraries/MLXLMCommon/ChatSession.swift` に初期化・保存・履歴の関数を 1 つずつ、`Chat.swift` に読み出し用のプロパティを 2 つ足した（`BEGIN local addition` 〜 `END local addition` と `… 2`〜`… 4`、差分は `Vendor/mlx-swift-lm-local.patch`）。
+`Libraries/MLXLMCommon/ChatSession.swift` に初期化・保存・履歴の関数を 1 つずつ、`Chat.swift` に読み出し用のプロパティを 2 つ、`Tool/` にキャッシュ再利用の規則を 1 つ足した（`BEGIN local addition` 〜 `END local addition` と `… 2`〜`… 5`、差分は `Vendor/mlx-swift-lm-local.patch`）。
 
 - 何のため: 会話の最初の部分（指示文とツールの説明。親で約 1,600 トークン、web エージェントで約 650 トークン）の計算結果を保存しておき、新しい会話をそこから始めるため（AgentCore の `Prelude`）。新しい会話ごとの読み込み（親で約 14 秒）がなくなる
 - なぜ足したか: もとからある「キャッシュから始める」初期化は会話の記録を持たないため、ツールの説明を毎回付け直してしまい、ツールを使う会話には使えない。足した初期化は「キャッシュが持っているトークン」を記録として一緒に受け取るので、ターンの間と同じ仕組みで、続きの部分だけを計算する
@@ -17,6 +17,7 @@ mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を�
 - もう 1 つ、`saveConversationCache(to:metadata:)` を足した（`BEGIN local addition 2`）。今の KV とモデルの状態を、キャッシュが持つトークン列（メタデータ `tokens`）と一緒に保存する。もとからある `saveCache(to:)` はトークン列を保存しないので、開き直すと指示文から読み直しになる。保存したものは上の初期化に `promptCache:`・`cachedTokens:`・`history:` として渡し、新しいメッセージだけを計算する（AgentCore の `SessionStart.saved`）
 - `history()` を足した（`BEGIN local addition 3`）。セッションが持つメッセージ列（初期化で渡した `history:` と、その後のターン）を返す。会話を保存するときはこれを写す。会話側で自分で書き留めると、実行係が付いているときにセッションがツール呼び出しを外に出さないので呼び出しが抜け、開き直したときの描き直しが保存した計算と合わなくなる
 - `Chat.swift` の `Message.Tool` に `toolCalls`・`toolResult` を足した（`BEGIN local addition 4`）。もとの `calls` はパッケージの中からしか読めないので、上のメッセージ列から呼び出しと結果を読み出せるようにした
+- `Tool/Parsers/ChatMLMessageAlignmentRule.swift` を足し、`ToolCallFormat.promptCacheReuseRules` で `xmlFunction`・`qwen35` がそれを返すようにした（`BEGIN local addition 5`、テストは `Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift`）。テンプレートがアシスタントのツール呼び出しを書き戻すと、モデルが生成したトークン列と一致しないことがある（引数の順序や書式）。Bonsai の Mamba 層は巻き戻せないので、それまでは会話全体の読み直し（約 17 秒、回答の 8.6%）になっていた。この規則は `<|im_start|>` ごとにメッセージを区切り、ユーザー・システム・ツールのメッセージが同じでアシスタントのメッセージだけが違うときに、キャッシュが持つ生成済みの形をそのまま残して、その後ろの描画分（ツールの結果・次のメッセージ・生成の頭）だけを足す。読み直しの原因になる差はアシスタントのメッセージの中にしかないので、その後のターンでも同じ規則で続く
 - 新しい版に替えるとき: 同じ働きの API が本家に入っていればそれに替える。なければ `patch -p1 -d Vendor/mlx-swift-lm < Vendor/mlx-swift-lm-local.patch` で当て直す
 
 ## #630 が取り込まれた版が出たら

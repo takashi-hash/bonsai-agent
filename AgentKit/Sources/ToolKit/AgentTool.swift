@@ -22,7 +22,8 @@ public protocol AgentTool: Sendable {
     /// Name them so that alphabetical order is the order the model naturally writes them in, with
     /// the main required argument first (for example `path`, `start`, `stop`; not `path`, `offset`).
     /// The chat template re-renders tool calls with arguments sorted by name; when the model wrote
-    /// them in another order, the whole conversation is read again (15 s or more).
+    /// them in another order, the two differ inside the assistant's message (the vendored library's
+    /// message-alignment rule then keeps the generated form; matching keeps the plain path).
     /// AgentsTests checks the first-name rule for every tool the agents use.
     var parameters: [ToolParameter] { get }
 

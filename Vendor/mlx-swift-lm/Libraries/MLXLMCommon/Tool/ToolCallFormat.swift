@@ -232,7 +232,11 @@ public enum ToolCallFormat: String, Hashable, Sendable, Codable, CaseIterable {
             return HarmonyToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
         case .atem:
             return OnyxToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
-        case .json, .lfm2, .xmlFunction, .qwen35, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
+        // BEGIN local addition 5 (Bonsai Agent, see Vendor/README.md)
+        case .xmlFunction, .qwen35:
+            return ChatMLMessageAlignmentRule(tokenizer: tokenizer).map { [$0] } ?? []
+        // END local addition 5
+        case .json, .lfm2, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
             .mistral,
             .llama3:
             return []
