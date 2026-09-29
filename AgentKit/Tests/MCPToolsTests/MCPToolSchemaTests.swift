@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import ToolKit
 
@@ -5,7 +6,7 @@ import ToolKit
 
 /// How a listed tool's input schema becomes the model's parameters.
 struct MCPToolSchemaTests {
-    @Test func keepsStringsAndIntegersInNameOrderAndDropsOptionalOthers() throws {
+    @Test func keepsTypedParametersInNameOrderAndDropsAnOptionalOneWithoutAType() throws {
         let info = MCPToolInfo(
             name: "add_note",
             inputSchema: .init(
@@ -18,7 +19,29 @@ struct MCPToolSchemaTests {
                 required: ["text", "count"]))
 
         #expect(
-            try MCPToolSchema.parameters(of: info) == [.required("count", .integer, ""), .required("text", .string, "本文。 2 行目 3 行目")])
+            try MCPToolSchema.parameters(of: info) == [
+                .required("count", .integer, ""), .optional("tags", .array, "任意"), .required("text", .string, "本文。 2 行目 3 行目"),
+            ])
+    }
+
+    @Test func readsATypeFromAListOrAnyOfBranchesWithNullAndTheValuesTheyAllow() throws {
+        let json = """
+            {"name": "t", "inputSchema": {"type": "object", "properties": {
+                "a": {"type": ["string", "null"], "description": "名前"},
+                "b": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "default": null},
+                "c": {"anyOf": [{"type": "string", "enum": ["x", "y"]}, {"type": "null"}], "description": "種類"},
+                "d": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+                "e": {"type": "number", "enum": [1, 2.5]},
+                "f": {"type": "object"}
+            }, "required": ["f"]}}
+            """
+        let info = try JSONDecoder().decode(MCPToolInfo.self, from: Data(json.utf8))
+
+        #expect(
+            try MCPToolSchema.parameters(of: info) == [
+                .optional("a", .string, "名前"), .optional("b", .boolean, ""), .optional("c", .string, "種類（x、y のいずれか）"),
+                .optional("e", .number, "（1、2.5 のいずれか）"), .required("f", .object, ""),
+            ])
     }
 
     @Test func cutsALongDescription() throws {
@@ -29,7 +52,7 @@ struct MCPToolSchemaTests {
     }
 
     @Test(arguments: [
-        (MCPToolInfo.Property(type: "array"), "items", MCPError.unsupportedParameter(tool: "bad", parameter: "items", type: "array")),
+        (MCPToolInfo.Property(type: "date"), "items", MCPError.unsupportedParameter(tool: "bad", parameter: "items", type: "date")),
         (MCPToolInfo.Property(type: nil), "items", MCPError.unsupportedParameter(tool: "bad", parameter: "items", type: "型なし")),
         (MCPToolInfo.Property(type: "string"), "user.name", MCPError.invalidParameterName(tool: "bad", parameter: "user.name")),
     ])

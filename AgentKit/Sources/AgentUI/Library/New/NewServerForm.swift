@@ -2,8 +2,8 @@ import AgentFiles
 import SwiftUI
 
 /// The form for a new MCP server (`MCP/<name>.md`): its name, what it offers, the command that
-/// starts it (split into words the way the file is read, CommandSyntax), and whether a card comes
-/// before its tools run. Once the file is written the definitions are read again, which starts
+/// starts it (split into words the way the file is read, CommandSyntax), the variables it is
+/// started with, and whether a card comes before its tools run. Once the file is written the definitions are read again, which starts
 /// the server; the tools it returns then show in its details.
 struct NewServerForm: View {
     let directory: AgentDirectory
@@ -12,6 +12,7 @@ struct NewServerForm: View {
     @State private var description = ""
     @State private var command = ""
     @State private var confirms = true
+    @State private var variables: [NameValueList.Pair] = []
 
     /// DefinitionLimits' number (not public); the check says it in words when it is passed.
 
@@ -42,6 +43,12 @@ struct NewServerForm: View {
                         Text("作成すると起動し、返ってきたツールが中身に出る").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                InfoRow(label: "環境変数") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        NameValueList(pairs: $variables, namePlaceholder: "API_KEY", valuePlaceholder: "値", addTitle: "環境変数を足す")
+                        Text("起動時に渡す鍵や設定。値はファイルにそのまま書かれる").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 InfoRow(label: "確認") {
                     VStack(alignment: .leading, spacing: 3) {
                         Toggle("ツールの実行の前に確認カードを出す", isOn: $confirms).toggleStyle(.checkbox)
@@ -54,9 +61,15 @@ struct NewServerForm: View {
 
     private func create() async throws -> LibraryItem {
         let name = name.trimmingCharacters(in: .whitespaces)
+        var environment: [String: String] = [:]
+        for pair in variables {
+            guard let (key, value) = try pair.trimmed("環境変数") else { continue }
+            guard environment[key] == nil else { throw CreationProblem("環境変数 \(key) が 2 回あります") }
+            environment[key] = value
+        }
         let definition = ServerDefinition(
             name: name, description: description.trimmingCharacters(in: .whitespaces), command: try CommandSyntax.words(in: command),
-            confirms: confirms, file: DefinitionKind.server.file(named: name, in: directory.folder))
+            confirms: confirms, environment: environment, file: DefinitionKind.server.file(named: name, in: directory.folder))
         try await directory.create(definition)
         return LibraryItem(kind: .server, name: definition.name)
     }

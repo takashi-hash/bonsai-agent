@@ -19,7 +19,7 @@ struct MCPToolTests {
         let addNote = try #require(tools["fake-add_note"])
         #expect(addNote.displayName == "メモを足す" && addNote.symbol == "server.rack")
         #expect(addNote.description == "メモを足す")
-        #expect(addNote.parameters == [.required("count", .integer, "回数"), .required("text", .string, "本文")])
+        #expect(addNote.parameters == [.required("count", .integer, "回数"), .optional("tags", .array, "任意の札"), .required("text", .string, "本文")])
         let lookup = try #require(tools["fake-lookup"])
         #expect(lookup.description == "略語の正式名称を用語集から引く")
 
@@ -30,6 +30,27 @@ struct MCPToolTests {
         #expect(requests.map(\.action) == ["MCP のツールを実行"])
         #expect(requests.first?.target == "fake-add_note(count: 2, text: hi)")
         #expect(requests.first?.detail == "サーバー fake（テスト用のサーバー）。元に戻せません")
+        await server.stop()
+    }
+
+    /// Every JSON type goes to the server as the schema declares it, also when the model wrote a
+    /// boolean or an object as text.
+    @Test func passesEachArgumentInItsDeclaredType() async throws {
+        let (server, tools) = try await tools(confirms: true, approver: RecordingApprover(approves: false))
+        let typed = try #require(tools["fake-typed"])
+        #expect(
+            typed.parameters == [
+                .required("flag", .boolean, "旗"), .optional("mode", .string, "種類（a、b のいずれか）"), .optional("note", .string, "注記"),
+                .optional("options", .object, "設定"), .optional("ratio", .number, "割合"),
+            ])
+
+        let asWritten = ToolArguments([
+            "flag": .boolean(true), "ratio": .number(1.5), "options": .object(["a": .integer(1)]), "note": .string("n"), "mode": .string("a"),
+        ])
+        #expect(try await typed.call(asWritten) == #"{"flag": true, "mode": "a", "note": "n", "options": {"a": 1}, "ratio": 1.5}"#)
+        let asText = ToolArguments(["flag": .string("true"), "options": .string(#"{"a": 1}"#), "ratio": .integer(2)])
+        #expect(try await typed.call(asText) == #"{"flag": true, "options": {"a": 1}, "ratio": 2}"#)
+        #expect(await RecordingApprover(approves: false).requests.isEmpty)
         await server.stop()
     }
 

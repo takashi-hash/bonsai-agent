@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""A tiny MCP server for the evals: one read-only tool, `lookup`, that expands a few abbreviations.
+"""A tiny MCP server for the evals: two read-only tools, `lookup` (expands an abbreviation) and
+`search` (finds entries by a part of a term or, with `exact`, by the whole term; its arguments use a
+boolean given as `anyOf` with null and an integer, as pydantic-based servers declare them).
 JSON-RPC 2.0, one message per line on stdin/stdout (the stdio transport), standard library only."""
 import json
 import sys
 
-GLOSSARY = {"HRL": "北陸物流株式会社", "WH2": "第二倉庫", "QC": "品質管理課"}
+GLOSSARY = {"HRL": "北陸物流株式会社", "WH2": "第二倉庫", "QC": "品質管理課", "QCD": "品質・原価・納期"}
 
 TOOLS = [
     {
@@ -16,7 +18,21 @@ TOOLS = [
             "required": ["term"],
         },
         "annotations": {"readOnlyHint": True},
-    }
+    },
+    {
+        "name": "search",
+        "description": "用語集を語で探す。exact が true なら略語と完全に一致するものだけ",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "探す語"},
+                "exact": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "default": None, "description": "true なら完全一致だけ"},
+                "limit": {"type": "integer", "description": "返す件数の上限", "default": 5},
+            },
+            "required": ["query"],
+        },
+        "annotations": {"readOnlyHint": True},
+    },
 ]
 
 
@@ -30,7 +46,23 @@ def reply(request_id, result=None, error=None):
     sys.stdout.flush()
 
 
+def search(arguments):
+    query = str(arguments.get("query", "")).strip()
+    exact = arguments.get("exact") is True
+    limit = int(arguments.get("limit") or 5)
+    if exact:
+        found = [(term, meaning) for term, meaning in GLOSSARY.items() if term == query.upper()]
+    else:
+        found = [(term, meaning) for term, meaning in GLOSSARY.items() if query.upper() in term or query in meaning]
+    if not found:
+        return {"content": [{"type": "text", "text": query + " に合う用語はありません"}], "isError": False}
+    lines = [term + ": " + meaning for term, meaning in found[:limit]]
+    return {"content": [{"type": "text", "text": "\n".join(lines)}], "isError": False}
+
+
 def call(name, arguments):
+    if name == "search":
+        return search(arguments)
     if name != "lookup":
         return {"content": [{"type": "text", "text": "no such tool: " + name}], "isError": True}
     term = str(arguments.get("term", "")).strip()

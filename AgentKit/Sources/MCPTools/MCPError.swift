@@ -37,7 +37,7 @@ public enum MCPError: Error, Equatable, CustomStringConvertible {
         case .toolFailed(let text):
             "ツールが失敗しました: \(text)"
         case .unsupportedParameter(let tool, let parameter, let type):
-            "ツール \(tool) の引数 \(parameter) の型 \(type) は使えません（文字列と整数だけ）"
+            "ツール \(tool) の引数 \(parameter) の型 \(type) は使えません（JSON の型が 1 つに決まる引数だけ）"
         case .invalidParameterName(let tool, let parameter):
             "ツール \(tool) の引数「\(parameter)」の名前は英数字・_・- だけにしてください"
         case .refused:

@@ -30,15 +30,31 @@ TOOLS = [
             "properties": {
                 "text": {"type": "string", "description": "本文"},
                 "count": {"type": "integer", "description": "回数"},
-                "tags": {"type": "array", "description": "任意で、使えない型"},
+                "tags": {"type": "array", "description": "任意の札"},
             },
             "required": ["text", "count"],
         },
     },
     {
         "name": "bad",
-        "description": "配列の引数が必須",
-        "inputSchema": {"type": "object", "properties": {"items": {"type": "array"}}, "required": ["items"]},
+        "description": "型が 2 つある引数が必須",
+        "inputSchema": {"type": "object", "properties": {"items": {"type": ["string", "integer"]}}, "required": ["items"]},
+    },
+    {
+        "name": "typed",
+        "description": "受け取った引数をそのまま JSON で返す",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "flag": {"type": "boolean", "description": "旗"},
+                "ratio": {"type": "number", "description": "割合"},
+                "options": {"type": "object", "description": "設定"},
+                "note": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "description": "注記"},
+                "mode": {"type": "string", "enum": ["a", "b"], "description": "種類"},
+            },
+            "required": ["flag"],
+        },
+        "annotations": {"readOnlyHint": True},
     },
     {
         "name": "sleep",
@@ -82,6 +98,8 @@ def call(name, arguments):
         return text(term + " は用語集にありません")
     if name == "add_note":
         return text("added: %s x%s" % (arguments.get("text", ""), arguments.get("count", 0)))
+    if name == "typed":
+        return text(json.dumps(arguments, sort_keys=True, ensure_ascii=False))
     if name == "sleep":
         time.sleep(int(arguments.get("seconds", 0)))
         return text("slept")

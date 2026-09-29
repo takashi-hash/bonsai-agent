@@ -49,6 +49,10 @@ public struct MCPTool: AgentTool {
                 switch parameter.kind {
                 case .string: .string(try arguments.string(parameter.name))
                 case .integer: .integer(try arguments.integer(parameter.name))
+                case .number: .number(try arguments.number(parameter.name))
+                case .boolean: .boolean(try arguments.boolean(parameter.name))
+                case .object: .object(try arguments.object(parameter.name))
+                case .array: .array(try arguments.array(parameter.name))
                 }
         }
         if server.confirms && !info.readOnly { try await ask(about: values) }
@@ -66,14 +70,7 @@ public struct MCPTool: AgentTool {
     }
 
     private static func text(of value: ToolArguments.Value) -> String {
-        let text =
-            switch value {
-            case .string(let string): string
-            case .integer(let number): "\(number)"
-            case .number(let number): "\(number)"
-            case .boolean(let flag): "\(flag)"
-            case .null: "null"
-            }
+        let text = value.text
         return text.count > shownArgumentCharacters ? String(text.prefix(shownArgumentCharacters)) + "…" : text
     }
 }

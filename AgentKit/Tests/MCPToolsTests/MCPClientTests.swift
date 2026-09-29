@@ -11,7 +11,7 @@ struct MCPClientTests {
 
         // The server pings before answering the first list, so the list arriving proves the answer.
         let tools = try await client.listTools()
-        #expect(tools.map(\.name) == ["lookup", "add_note", "bad", "sleep"])
+        #expect(tools.map(\.name) == ["lookup", "add_note", "bad", "typed", "sleep"])
         let lookup = try #require(tools.first)
         #expect(lookup.readOnly && lookup.title == "用語を引く")
         #expect(

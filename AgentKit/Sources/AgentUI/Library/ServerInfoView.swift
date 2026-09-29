@@ -24,6 +24,14 @@ struct ServerInfoView: View {
             InfoRow(label: "起動コマンド") {
                 Text(CommandSyntax.line(server.definition.command)).font(.callout.monospaced()).textSelection(.enabled)
             }
+            if !server.definition.environment.isEmpty {
+                InfoRow(label: "環境変数") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(server.definition.environment.keys.sorted().joined(separator: ", ")).font(.callout.monospaced()).textSelection(.enabled)
+                        Text("起動時に渡す。値はファイルにだけある").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
             InfoRow(label: "確認") {
                 Text(
                     server.definition.confirms

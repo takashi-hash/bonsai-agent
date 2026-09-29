@@ -1,4 +1,3 @@
-import Foundation
 import MLXLMCommon
 import ToolKit
 
@@ -15,9 +14,8 @@ enum ToolCallArguments {
         case .int(let value): .integer(value)
         case .double(let value): .number(value)
         case .string(let value): .string(value)
-        case .array, .object:
-            // ToolKit has no array/object arguments yet: pass them on as JSON text.
-            .string((try? JSONEncoder().encode(json)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+        case .array(let items): .array(items.map(value(from:)))
+        case .object(let members): .object(members.mapValues(value(from:)))
         }
     }
 }

@@ -1,12 +1,17 @@
 /// One argument of a tool.
 public struct ToolParameter: Sendable, Equatable {
-    /// Only strings and integers. The chat template writes a tool call back into the history from
-    /// the parsed values, and it rewrites booleans (`True`, `yes` → `true`) and numbers, so the history
-    /// would no longer match what the model wrote (the vendored library's message-alignment rule keeps
-    /// such a turn from being read again, but matching keeps the plain path).
+    /// The argument's JSON Schema type, the word the model is shown. Our own tools use strings and
+    /// integers, the simplest for the model to write; a server's tool (MCP) declares what its schema
+    /// says. The vendored library reads what the model wrote in the declared type (`"true"` → a
+    /// boolean, a JSON text → an object), and its message-alignment rule keeps the model's own
+    /// spelling in the history when the template would write the value back differently.
     public enum Kind: String, Sendable {
         case string
         case integer
+        case number
+        case boolean
+        case object
+        case array
     }
 
     public let name: String

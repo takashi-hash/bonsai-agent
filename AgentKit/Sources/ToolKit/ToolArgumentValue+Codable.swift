@@ -1,4 +1,4 @@
-/// Encodes as plain JSON values (`"a"`, `3`, `1.5`, `true`, `null`), for traces.
+/// Encodes as plain JSON values (`"a"`, `3`, `1.5`, `true`, `null`, `[…]`, `{…}`), for traces.
 extension ToolArguments.Value: Codable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -10,6 +10,10 @@ extension ToolArguments.Value: Codable {
             self = .integer(value)
         } else if let value = try? container.decode(Double.self) {
             self = .number(value)
+        } else if let value = try? container.decode([String: Self].self) {
+            self = .object(value)
+        } else if let value = try? container.decode([Self].self) {
+            self = .array(value)
         } else {
             self = .string(try container.decode(String.self))
         }
@@ -23,6 +27,8 @@ extension ToolArguments.Value: Codable {
         case .number(let value): try container.encode(value)
         case .boolean(let value): try container.encode(value)
         case .null: try container.encodeNil()
+        case .array(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
         }
     }
 }

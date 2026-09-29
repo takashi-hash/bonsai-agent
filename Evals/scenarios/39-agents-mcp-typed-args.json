@@ -1,0 +1,51 @@
+{
+  "id": "agents.mcp-typed-args",
+  "title": "子がサーバーのツールに真偽値と整数の引数を渡す（anyOf で任意の真偽値）",
+  "tags": [
+    "agents",
+    "mcp"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "{definitions}/glossary_server.py",
+        "copy": "fixtures/glossary_server.py"
+      },
+      {
+        "path": "{definitions}/MCP/glossary.md",
+        "text": "---\nname: glossary\ndescription: 社内の用語集を引くサーバー\ncommand: /usr/bin/python3 \"{definitions}/glossary_server.py\"\nconfirm: no\n---\n"
+      },
+      {
+        "path": "{definitions}/Agents/terms.md",
+        "text": "---\nname: terms\ndescription: 略語や用語の意味を調べるとき\ntools: glossary-lookup, glossary-search\n---\n日本語で簡潔に答える。\n略語そのものを引くなら glossary-lookup。語で探すなら glossary-search（完全一致だけでよいときは exact を true にする）。\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "terms エージェントに頼んで、用語集で QC と完全に一致する略語だけを探して（QCD のような前方一致は入れない）",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent",
+          "glossary-search"
+        ],
+        "toolArgs": [
+          {
+            "tool": "glossary-search",
+            "arg": "exact",
+            "equals": "true"
+          }
+        ],
+        "answerContainsAny": [
+          "品質管理課"
+        ],
+        "answerNotContains": [
+          "納期"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    }
+  ]
+}

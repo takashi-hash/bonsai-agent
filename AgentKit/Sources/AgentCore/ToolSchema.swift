@@ -14,7 +14,7 @@ enum ToolSchema {
         for parameter in tool.parameters {
             properties[parameter.name] =
                 [
-                    "type": jsonType(of: parameter.kind),
+                    "type": parameter.kind.rawValue,
                     "description": parameter.description,
                 ] as [String: any Sendable]
         }
@@ -32,11 +32,4 @@ enum ToolSchema {
         ]
     }
 
-    // MLXLMCommon has its own `ToolParameter`; this file sees both modules, so name ours in full.
-    static func jsonType(of kind: ToolKit.ToolParameter.Kind) -> String {
-        switch kind {
-        case .string: "string"
-        case .integer: "integer"
-        }
-    }
 }

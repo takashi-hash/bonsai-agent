@@ -72,10 +72,10 @@ public enum TurnGrader {
         return results
     }
 
+    /// The argument's value in each call of the tool, as text (a string as it is, a number or
+    /// boolean as JSON writes it, so `"equals": "true"` checks a boolean).
     static func stringValues(of argument: ArgumentExpectation, in trace: TurnTrace) -> [String] {
-        trace.toolCalls.filter { $0.name == argument.tool }.compactMap { call in
-            if case .string(let value)? = call.arguments[argument.arg] { value } else { nil }
-        }
+        trace.toolCalls.filter { $0.name == argument.tool }.compactMap { $0.arguments[argument.arg]?.text }
     }
 
     static func matches(_ value: String, _ argument: ArgumentExpectation) -> Bool {

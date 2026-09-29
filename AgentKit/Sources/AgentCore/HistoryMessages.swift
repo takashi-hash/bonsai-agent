@@ -52,6 +52,8 @@ enum HistoryMessages {
         case .number(let value): .double(value)
         case .boolean(let value): .bool(value)
         case .null: .null
+        case .array(let items): .array(items.map(json))
+        case .object(let members): .object(members.mapValues(json))
         }
     }
 }

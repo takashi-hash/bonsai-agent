@@ -25,9 +25,9 @@ public final class StdioTransport: MCPTransport, @unchecked Sendable {
     private let lines: AsyncStream<Data>
     private let errors = ErrorTail()
 
-    /// Starts the program. Throws MCPError.cannotStart when there is no such program or it cannot
-    /// be run.
-    public init(command: [String], home: URL = .homeDirectory) throws {
+    /// Starts the program with `environment` added to the app's own (a server's keys and settings,
+    /// from its file). Throws MCPError.cannotStart when there is no such program or it cannot be run.
+    public init(command: [String], environment: [String: String] = [:], home: URL = .homeDirectory) throws {
         _ = Self.ignoresBrokenPipes
         guard let (program, arguments) = ProgramPath.resolve(command, home: home) else {
             throw MCPError.cannotStart("プログラムが見つかりません: \(command.first ?? "")")
@@ -35,6 +35,9 @@ public final class StdioTransport: MCPTransport, @unchecked Sendable {
         let process = Process()
         process.executableURL = program
         process.arguments = arguments
+        if !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, given in given }
+        }
         let pipes = (input: Pipe(), output: Pipe(), errors: Pipe())
         process.standardInput = pipes.input
         process.standardOutput = pipes.output

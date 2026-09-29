@@ -8,6 +8,25 @@ struct ToolArgumentsTests {
         #expect(try arguments.integer("i") == 3)
     }
 
+    /// Numbers, booleans, objects and arrays, also as a model tends to write them: an integer for
+    /// a number, the word for a boolean, JSON text for an object or array.
+    @Test func readsNumbersBooleansObjectsAndArraysAsWritten() throws {
+        let arguments = ToolArguments([
+            "n": .number(1.5), "i": .integer(2), "b": .boolean(false), "word": .string("True"),
+            "o": .object(["a": .integer(1)]), "text": .string(#"{"a": [1, "x"]}"#), "list": .array([.string("x")]),
+        ])
+        #expect(try arguments.number("n") == 1.5)
+        #expect(try arguments.number("i") == 2)
+        #expect(try arguments.boolean("b") == false)
+        #expect(try arguments.boolean("word") == true)
+        #expect(try arguments.object("o") == ["a": .integer(1)])
+        #expect(try arguments.object("text") == ["a": .array([.integer(1), .string("x")])])
+        #expect(try arguments.array("list") == [.string("x")])
+        #expect(throws: ToolError.wrongType(argument: "n", expected: .boolean)) { try arguments.boolean("n") }
+        #expect(throws: ToolError.wrongType(argument: "word", expected: .object)) { try arguments.object("word") }
+        #expect(throws: ToolError.wrongType(argument: "o", expected: .array)) { try arguments.array("o") }
+    }
+
     @Test func defaultsApplyOnlyWhenMissing() throws {
         let arguments = ToolArguments(["given": .string("x"), "empty": .null])
         #expect(try arguments.string("given", default: "d") == "x")
