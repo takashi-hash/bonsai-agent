@@ -19,13 +19,13 @@ struct ServerDefinitionTests {
         #expect(try ServerDefinition(reading: "---\nname: glossary\ndescription: 用語集\ncommand: /usr/bin/python3 a.py\n---\n", file: file).confirms)
     }
 
-    @Test func readsTheVariablesTheServerStartsWithAndWritesThemBack() throws {
-        let text = "---\nname: glossary\ndescription: 用語集\ncommand: /usr/bin/python3 a.py\nenv:\n  API_KEY: s3cret\n  BASE_URL: https://x/\n---\n"
-        let definition = try ServerDefinition(reading: text, file: file)
+    @Test func readsTheVariablesTheServerStartsWithInOrder() throws {
+        let text = "---\nname: glossary\ndescription: 用語集\ncommand: /usr/bin/python3 a.py\nenv:\n  BASE_URL: https://x/\n  API_KEY: s3cret\n---\n"
 
-        #expect(definition.environment == ["API_KEY": "s3cret", "BASE_URL": "https://x/"])
-        #expect(definition.fileText == text)
-        #expect(try ServerDefinition(reading: definition.fileText, file: file) == definition)
+        #expect(
+            try ServerDefinition(reading: text, file: file).environment == [
+                .init(name: "BASE_URL", value: "https://x/"), .init(name: "API_KEY", value: "s3cret"),
+            ])
     }
 
     @Test(arguments: [

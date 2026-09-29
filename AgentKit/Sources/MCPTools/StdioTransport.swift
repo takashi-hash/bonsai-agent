@@ -35,9 +35,7 @@ public final class StdioTransport: MCPTransport, @unchecked Sendable {
         let process = Process()
         process.executableURL = program
         process.arguments = arguments
-        if !environment.isEmpty {
-            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, given in given }
-        }
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, given in given }
         let pipes = (input: Pipe(), output: Pipe(), errors: Pipe())
         process.standardInput = pipes.input
         process.standardOutput = pipes.output

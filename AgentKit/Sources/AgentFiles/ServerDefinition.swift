@@ -12,7 +12,7 @@ import Foundation
 ///     command: /usr/bin/python3 ~/mcp/glossary.py
 ///     confirm: no
 ///     env:
-///       GLOSSARY_FILE: ~/mcp/terms.csv
+///       GLOSSARY_FILE: /Users/me/mcp/terms.csv
 ///     ---
 public struct ServerDefinition: DefinitionFile, Equatable {
     public static let kind = DefinitionKind.server
@@ -24,11 +24,22 @@ public struct ServerDefinition: DefinitionFile, Equatable {
     /// Whether the person is asked (a card) before a tool of this server runs, unless the server
     /// marks the tool as read-only.
     public let confirms: Bool
-    /// Variables added to the app's environment for the server's process (`env:`), by name.
-    public let environment: [String: String]
+    /// One variable the server's process is started with (`env:`); the value goes as written.
+    public struct Variable: Equatable, Sendable {
+        public let name: String
+        public let value: String
+
+        public init(name: String, value: String) {
+            self.name = name
+            self.value = value
+        }
+    }
+
+    /// Variables added to the app's environment for the server's process, in the file's order.
+    public let environment: [Variable]
     public let file: URL
 
-    public init(name: String, description: String, command: [String], confirms: Bool, environment: [String: String] = [:], file: URL) {
+    public init(name: String, description: String, command: [String], confirms: Bool, environment: [Variable] = [], file: URL) {
         self.name = name
         self.description = description
         self.command = command
@@ -37,13 +48,13 @@ public struct ServerDefinition: DefinitionFile, Equatable {
         self.file = file
     }
 
-    /// The definition as its file is written (what `init(reading:file:)` reads); variables in name order.
+    /// The definition as its file is written (what `init(reading:file:)` reads).
     public var fileText: String {
         var lines = ["---", "name: \(name)", "description: \(description)", "command: \(CommandSyntax.line(command))"]
         if !confirms { lines.append("confirm: no") }
         if !environment.isEmpty {
             lines.append("env:")
-            lines += environment.keys.sorted().map { "  \($0): \(environment[$0] ?? "")" }
+            lines += environment.map { "  \($0.name): \($0.value)" }
         }
         lines += ["---", ""]
         return lines.joined(separator: "\n")
@@ -53,10 +64,10 @@ public struct ServerDefinition: DefinitionFile, Equatable {
     init(reading text: String, file: URL) throws {
         let matter = try FrontMatter(text)
         try matter.checkKeys(allowed: ["name", "description", "command", "confirm", "env"], maps: ["env"])
-        var environment: [String: String] = [:]
+        var environment: [Variable] = []
         for (key, value) in matter.map("env") {
             try Self.checkVariableName(key)
-            environment[key] = value
+            environment.append(Variable(name: key, value: value))
         }
         self.init(
             name: try matter.name(), description: try matter.description(), command: try CommandSyntax.command(matter),

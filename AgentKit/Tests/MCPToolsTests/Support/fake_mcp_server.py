@@ -49,8 +49,6 @@ TOOLS = [
                 "flag": {"type": "boolean", "description": "旗"},
                 "ratio": {"type": "number", "description": "割合"},
                 "options": {"type": "object", "description": "設定"},
-                "note": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "description": "注記"},
-                "mode": {"type": "string", "enum": ["a", "b"], "description": "種類"},
             },
             "required": ["flag"],
         },

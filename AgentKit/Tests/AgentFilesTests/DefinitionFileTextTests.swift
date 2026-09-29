@@ -30,7 +30,8 @@ struct DefinitionFileTextTests {
             file: DefinitionKind.tool.file(named: "line-count", in: root))
         let server = ServerDefinition(
             name: "glossary", description: "用語集のサーバー", command: ["/usr/bin/python3", "~/Application Support/g.py"],
-            confirms: true, file: DefinitionKind.server.file(named: "glossary", in: root))
+            confirms: true, environment: [.init(name: "API_KEY", value: "s3cret")],
+            file: DefinitionKind.server.file(named: "glossary", in: root))
 
         #expect(try AgentDefinition(reading: agent.fileText, file: agent.file) == agent)
         #expect(try SkillDefinition(reading: skill.fileText, file: skill.file) == skill)

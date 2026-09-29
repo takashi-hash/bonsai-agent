@@ -38,7 +38,7 @@ public enum TurnGrader {
             check("does not call \(tool)", !called.contains(tool), calledText)
         }
         for argument in expectation.toolArgs ?? [] {
-            let values = stringValues(of: argument, in: trace)
+            let values = textValues(of: argument, in: trace)
             check(
                 "\(argument.tool).\(argument.arg) \(argument.equals.map { "= \($0)" } ?? "contains \(argument.contains ?? "")")",
                 values.contains { matches($0, argument) },
@@ -74,7 +74,7 @@ public enum TurnGrader {
 
     /// The argument's value in each call of the tool, as text (a string as it is, a number or
     /// boolean as JSON writes it, so `"equals": "true"` checks a boolean).
-    static func stringValues(of argument: ArgumentExpectation, in trace: TurnTrace) -> [String] {
+    static func textValues(of argument: ArgumentExpectation, in trace: TurnTrace) -> [String] {
         trace.toolCalls.filter { $0.name == argument.tool }.compactMap { $0.arguments[argument.arg]?.text }
     }
 

@@ -26,13 +26,13 @@ struct MCPServerRegistryTests {
         #expect(
             result.problems.map(\.description) == [
                 "MCP/broken.md: 起動できません: プログラムが見つかりません: /no/such/server",
-                "MCP/fake.md: ツール bad の引数 items の型 型なし は使えません（JSON の型が 1 つに決まる引数だけ）",
+                "MCP/fake.md: ツール bad の引数 items の型 不明か複数 は使えません（JSON の型が 1 つに決まる引数だけ）",
             ])
         #expect(result.servers.map(\.definition.name) == ["broken", "fake"])
         #expect(result.servers[0].tools.isEmpty)
         #expect(result.servers[0].problem == "起動できません: プログラムが見つかりません: /no/such/server")
         #expect(result.servers[1].tools == ["fake-lookup", "fake-add_note", "fake-typed", "fake-sleep"])
-        #expect(result.servers[1].problem == "ツール bad の引数 items の型 型なし は使えません（JSON の型が 1 つに決まる引数だけ）")
+        #expect(result.servers[1].problem == "ツール bad の引数 items の型 不明か複数 は使えません（JSON の型が 1 つに決まる引数だけ）")
         await registry.stopAll()
     }
 

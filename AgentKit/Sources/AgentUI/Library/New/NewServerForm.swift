@@ -3,8 +3,9 @@ import SwiftUI
 
 /// The form for a new MCP server (`MCP/<name>.md`): its name, what it offers, the command that
 /// starts it (split into words the way the file is read, CommandSyntax), the variables it is
-/// started with, and whether a card comes before its tools run. Once the file is written the definitions are read again, which starts
-/// the server; the tools it returns then show in its details.
+/// started with, and whether a card comes before its tools run. Once the file is written the
+/// definitions are read again, which starts the server; the tools it returns then show in its
+/// details.
 struct NewServerForm: View {
     let directory: AgentDirectory
     let onCreated: (LibraryItem) -> Void
@@ -61,12 +62,8 @@ struct NewServerForm: View {
 
     private func create() async throws -> LibraryItem {
         let name = name.trimmingCharacters(in: .whitespaces)
-        var environment: [String: String] = [:]
-        for pair in variables {
-            guard let (key, value) = try pair.trimmed("環境変数") else { continue }
-            guard environment[key] == nil else { throw CreationProblem("環境変数 \(key) が 2 回あります") }
-            environment[key] = value
-        }
+        let environment = try variables.compactMap { try $0.trimmed("環境変数") }
+            .map { ServerDefinition.Variable(name: $0.name, value: $0.value) }
         let definition = ServerDefinition(
             name: name, description: description.trimmingCharacters(in: .whitespaces), command: try CommandSyntax.words(in: command),
             confirms: confirms, environment: environment, file: DefinitionKind.server.file(named: name, in: directory.folder))

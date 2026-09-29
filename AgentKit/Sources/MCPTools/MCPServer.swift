@@ -24,7 +24,8 @@ public actor MCPServer {
     /// Starts the process and does the handshake; nothing when already started.
     public func start() async throws {
         guard client == nil else { return }
-        let transport = try StdioTransport(command: definition.command, environment: definition.environment)
+        let environment = Dictionary(definition.environment.map { ($0.name, $0.value) }) { _, last in last }
+        let transport = try StdioTransport(command: definition.command, environment: environment)
         let client = MCPClient(transport: transport)
         do {
             try await client.start()

@@ -19,11 +19,11 @@ public enum MCPToolSchema {
             }
             guard let kind = kind(of: property.type) else {
                 if isRequired {
-                    throw MCPError.unsupportedParameter(tool: info.name, parameter: name, type: property.type ?? "型なし")
+                    throw MCPError.unsupportedParameter(tool: info.name, parameter: name, type: property.type ?? "不明か複数")
                 }
                 continue
             }
-            let description = oneLine(Self.description(of: property), atMost: parameterDescriptionCharacters)
+            let description = Self.description(of: property)
             parameters.append(isRequired ? .required(name, kind, description) : .optional(name, kind, description))
         }
         return parameters
@@ -39,10 +39,15 @@ public enum MCPToolSchema {
         String(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(limit))
     }
 
-    /// The words with the allowed values when the schema lists them: "状態（ACTIVE、INACTIVE のいずれか）".
+    /// The words, one line within the limit, with the allowed values when the schema lists them:
+    /// "状態（ACTIVE、INACTIVE のいずれか）". The values come first when both do not fit; the model
+    /// needs them more than the words.
     static func description(of property: MCPToolInfo.Property) -> String {
-        guard !property.allowedValues.isEmpty else { return property.description ?? "" }
-        return (property.description ?? "") + "（" + property.allowedValues.joined(separator: "、") + " のいずれか）"
+        let words = oneLine(property.description ?? "", atMost: parameterDescriptionCharacters)
+        guard !property.allowedValues.isEmpty else { return words }
+        let values = "（" + property.allowedValues.joined(separator: "、") + " のいずれか）"
+        guard values.count < parameterDescriptionCharacters else { return oneLine(values, atMost: parameterDescriptionCharacters) }
+        return String(words.prefix(parameterDescriptionCharacters - values.count)) + values
     }
 
     /// The kinds are named as JSON Schema names the types.

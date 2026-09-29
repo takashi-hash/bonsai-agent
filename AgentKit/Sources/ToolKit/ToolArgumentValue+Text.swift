@@ -1,8 +1,8 @@
 import Foundation
 
 extension ToolArguments.Value {
-    /// The value as one line: a string as it is, a number or boolean as JSON writes it, an array or
-    /// object as compact JSON with its keys in order, null as "null". For cards, traces and checks.
+    /// The value as one line: a string as it is, a number or boolean as text, an array or object as
+    /// compact JSON with its keys in order, null as "null". For the confirmation card and the eval checks.
     public var text: String {
         switch self {
         case .string(let value): value

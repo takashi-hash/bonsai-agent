@@ -23,7 +23,7 @@ description: 社内の用語集を引くサーバー
 command: /usr/bin/python3 ~/mcp/glossary.py
 confirm: no
 env:
-  GLOSSARY_FILE: ~/mcp/terms.csv
+  GLOSSARY_FILE: /Users/me/mcp/terms.csv
 ---
 （本文は任意。人向けのメモで、モデルには渡さない）
 ```
@@ -31,10 +31,10 @@ env:
 | 項目 | 中身 |
 |---|---|
 | `name` | 必須。ツール名の前に付く（`glossary-lookup`）。英小文字・数字・`-` |
-| `env` | 任意。起動時にアプリの環境変数へ足す変数（1 段字下げした `名前: 値`。名前は英字・数字・`_` で、数字から始めない）。鍵や接続先はここに書き、コマンド行には出さない。値はファイルにそのまま残るので、ファイルの置き場所で守る |
 | `description` | 必須。ライブラリの 1 行と、確認カードの説明に出る |
 | `command` | 必須。プログラムと引数を空白で区切って書く。プログラムはフルパス、`~/`、または名前（アプリの PATH と定番のフォルダから探す。`ProgramPath`）。引数の `~/` も展開する。空白を含む語は `"…"` で囲む。シェルは通さないので `$HOME` やパイプは使えない |
 | `confirm` | `no` で確認カードを出さない。ほかは出す（読むだけのツールを除く） |
+| `env` | 任意。起動時にアプリの環境変数へ足す変数（1 段字下げした `名前: 値`。名前は英字・数字・`_` で、数字から始めない）。値は書いたまま渡す（`~` は展開しない）。鍵や接続先はここに書き、コマンド行には出さない。値はファイルにそのまま残るので、ファイルの置き場所で守る |
 
 子のエージェントは、いつもどおり `tools:` に名前で書く（`Agents/terms.md` に `tools: glossary-lookup`）。ないツールを書いた子は読み込まず、使えるツールの一覧を理由に出す（ほかのツールと同じ）。
 
@@ -51,7 +51,7 @@ env:
 - **標準エラー出力**: 末尾 1,000 字を保持し、起動に失敗したときの理由に最後の行を付ける（「起動できません: 起動してすぐに終わりました: python3: can't open file …」）
 - **停止**: 標準入力を閉じてから SIGTERM（行儀のよいサーバーは入力の終わりで終わる）
 - **ライブラリ**: サーバーごとに、名前・載せたツール名・問題（起動できない理由、または載せなかったツールの理由）
-- **評価**: お題だけのサーバーは fixture に `{definitions}/MCP/<名前>.md` と本体のスクリプトで置く（`38-agents-mcp-tool`）。テストは `Tests/MCPToolsTests/Support/fake_mcp_server.py`（標準ライブラリだけの小さなサーバー。`/usr/bin/python3`）で、ping・タイムアウト・切断・確認・使えない型・保持と起動し直しを確かめる
+- **評価**: お題だけのサーバーは fixture に `{definitions}/MCP/<名前>.md` と本体のスクリプトで置く（`38-agents-mcp-tool`、真偽値と整数の引数は `39-agents-mcp-typed-args`）。テストは `Tests/MCPToolsTests/Support/fake_mcp_server.py`（標準ライブラリだけの小さなサーバー。`/usr/bin/python3`）で、ping・タイムアウト・切断・確認・使えない型・保持と起動し直しを確かめる
 
 型の分け方（1 型 1 役割）: `MCPServerRegistry`（アプリのサーバー全部）→ `MCPServer`（ファイル 1 つ: 起動・一覧の保持・停止）→ `MCPClient`（プロトコル: 手順・id の突き合わせ・上限）→ `StdioTransport`（プロセスと行の読み書き。`MCPTransport` の実装）。一覧の 1 つは `MCPToolInfo`、引数の対応は `MCPToolSchema`、エージェントに渡す形は `MCPTool`（`AgentTool`）、メッセージの形は `JSONRPC`・`MCPMessages`、失敗は `MCPError`（日本語。呼び出しの失敗はモデルへ、起動と一覧の失敗はライブラリへ）。
 

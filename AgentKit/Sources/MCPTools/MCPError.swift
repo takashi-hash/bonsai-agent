@@ -15,7 +15,7 @@ public enum MCPError: Error, Equatable, CustomStringConvertible {
     case invalidMessage(String)
     /// `tools/call` came back with `isError`; the text is the server's.
     case toolFailed(String)
-    /// A required argument has a type the model cannot pass (only strings and integers).
+    /// A required argument has no single JSON type (none, several, or a `$ref`), so the model cannot pass it.
     case unsupportedParameter(tool: String, parameter: String, type: String)
     /// An argument's name has characters a tool's argument may not have (ToolValidation).
     case invalidParameterName(tool: String, parameter: String)

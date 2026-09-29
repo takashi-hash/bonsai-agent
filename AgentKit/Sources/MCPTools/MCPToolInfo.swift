@@ -1,3 +1,5 @@
+import ToolKit
+
 /// One tool as its server lists it (`tools/list`): its name and words, the arguments its input
 /// schema declares (their JSON type, description and allowed values are read; MCPToolSchema turns
 /// them into the model's parameters), and whether the server marks it read-only
@@ -25,40 +27,6 @@ public struct MCPToolInfo: Sendable, Equatable, Decodable {
             case type, description, anyOf, oneOf, allowed = "enum"
         }
 
-        /// A branch of `anyOf`/`oneOf`: its one type and allowed values, read leniently.
-        private struct Branch: Decodable {
-            let type: String?
-            let allowed: [AllowedValue]?
-
-            private enum Keys: String, CodingKey {
-                case type, allowed = "enum"
-            }
-
-            init(from decoder: any Decoder) throws {
-                let container = try decoder.container(keyedBy: Keys.self)
-                type = try? container.decodeIfPresent(String.self, forKey: .type)
-                allowed = try? container.decodeIfPresent([AllowedValue].self, forKey: .allowed)
-            }
-        }
-
-        /// An `enum` entry, whatever its JSON type, as text.
-        private struct AllowedValue: Decodable {
-            let text: String
-
-            init(from decoder: any Decoder) throws {
-                let container = try decoder.singleValueContainer()
-                if let value = try? container.decode(String.self) {
-                    text = value
-                } else if let value = try? container.decode(Int.self) {
-                    text = "\(value)"
-                } else if let value = try? container.decode(Double.self) {
-                    text = "\(value)"
-                } else {
-                    text = "\(try container.decode(Bool.self))"
-                }
-            }
-        }
-
         /// Lenient: a property that is not an object, or a type that is not one name, reads as no type.
         public init(from decoder: any Decoder) throws {
             guard let container = try? decoder.container(keyedBy: Keys.self) else {
@@ -66,23 +34,28 @@ public struct MCPToolInfo: Sendable, Equatable, Decodable {
                 return
             }
             var type = try? container.decodeIfPresent(String.self, forKey: .type)
-            var allowed = (try? container.decodeIfPresent([AllowedValue].self, forKey: .allowed)) ?? []
             if type == nil, let names = try? container.decodeIfPresent([String].self, forKey: .type) {
                 type = Self.single(names)
             }
+            var allowed = Self.texts((try? container.decodeIfPresent([ToolArguments.Value].self, forKey: .allowed)) ?? nil)
             if type == nil {
                 for key in [Keys.anyOf, .oneOf] {
-                    guard let branches = try? container.decodeIfPresent([Branch].self, forKey: key) else { continue }
-                    type = Self.single(branches.compactMap(\.type))
-                    if type != nil, allowed.isEmpty {
-                        allowed = branches.first { $0.type == type }?.allowed ?? []
-                    }
-                    if type != nil { break }
+                    guard let branches = try? container.decodeIfPresent([Property].self, forKey: key) else { continue }
+                    // A branch without a type of its own (a `$ref`) is not "one type or null".
+                    let types = branches.map(\.type)
+                    if !types.contains(nil) { type = Self.single(types.compactMap { $0 }) }
+                    if type != nil, allowed.isEmpty { allowed = branches.first { $0.type == type }?.allowedValues ?? [] }
+                    break
                 }
             }
             self.init(
                 type: type, description: try? container.decodeIfPresent(String.self, forKey: .description),
-                allowedValues: allowed.map(\.text))
+                allowedValues: allowed)
+        }
+
+        /// `enum` entries as text, a null entry (a nullable enum) left out.
+        private static func texts(_ values: [ToolArguments.Value]?) -> [String] {
+            (values ?? []).filter { $0 != .null }.map(\.text)
         }
 
         /// The one name besides "null", or nil.

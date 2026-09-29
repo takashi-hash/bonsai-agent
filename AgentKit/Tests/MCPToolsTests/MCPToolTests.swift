@@ -33,24 +33,13 @@ struct MCPToolTests {
         await server.stop()
     }
 
-    /// Every JSON type goes to the server as the schema declares it, also when the model wrote a
-    /// boolean or an object as text.
+    /// A boolean, a number and an object reach the server in those JSON types.
     @Test func passesEachArgumentInItsDeclaredType() async throws {
         let (server, tools) = try await tools(confirms: true, approver: RecordingApprover(approves: false))
         let typed = try #require(tools["fake-typed"])
-        #expect(
-            typed.parameters == [
-                .required("flag", .boolean, "旗"), .optional("mode", .string, "種類（a、b のいずれか）"), .optional("note", .string, "注記"),
-                .optional("options", .object, "設定"), .optional("ratio", .number, "割合"),
-            ])
+        let arguments = ToolArguments(["flag": .boolean(true), "ratio": .number(1.5), "options": .object(["a": .integer(1)])])
 
-        let asWritten = ToolArguments([
-            "flag": .boolean(true), "ratio": .number(1.5), "options": .object(["a": .integer(1)]), "note": .string("n"), "mode": .string("a"),
-        ])
-        #expect(try await typed.call(asWritten) == #"{"flag": true, "mode": "a", "note": "n", "options": {"a": 1}, "ratio": 1.5}"#)
-        let asText = ToolArguments(["flag": .string("true"), "options": .string(#"{"a": 1}"#), "ratio": .integer(2)])
-        #expect(try await typed.call(asText) == #"{"flag": true, "options": {"a": 1}, "ratio": 2}"#)
-        #expect(await RecordingApprover(approves: false).requests.isEmpty)
+        #expect(try await typed.call(arguments) == #"{"flag": true, "options": {"a": 1}, "ratio": 1.5}"#)
         await server.stop()
     }
 

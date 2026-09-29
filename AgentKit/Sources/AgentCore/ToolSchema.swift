@@ -31,5 +31,4 @@ enum ToolSchema {
             ] as [String: any Sendable],
         ]
     }
-
 }
