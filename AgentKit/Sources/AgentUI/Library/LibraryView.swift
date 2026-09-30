@@ -143,7 +143,7 @@ public struct LibraryView: View {
         case .skill?:
             if let skill = agents.skills.first(where: { $0.name == selection?.name }) {
                 ScrollView {
-                    SkillInfoView(skill: skill, directory: agents, select: { selection = $0 }) { agents.requestAddress("/\(skill.name)") }
+                    SkillInfoView(skill: skill, directory: agents, select: { selection = $0 }) { agents.requestAddress($0) }
                 }
             }
         case .procedure?:

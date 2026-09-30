@@ -4,7 +4,8 @@ import Testing
 
 @testable import AgentUI
 
-/// Typing "@" or "/" at the start of the input offers the agents, or the skills and procedures;
+/// Typing "@" or "/" at the start of the input offers the agents, or the skills the parent can
+/// read and the procedures;
 /// the parent's lists show the marked ones, within their limits (a skill only children can read
 /// takes no place there); the filter finds any by name or
 /// description; a name leads to its item only while one of that kind exists, a tool's name to its
@@ -64,7 +65,8 @@ struct AgentDirectoryTests {
     @Test func typingAnAtOrASlashOffersTheNamesThatMatch() {
         let directory = Self.directory(
             agents: [Self.agent("web", file: "/app/BuiltIn/Agents/web.md"), Self.agent("files", file: "/definitions/Agents/files.md")],
-            skills: [Self.skill("weather"), Self.skill("notes")], procedures: [Self.procedure("monthly-report")])
+            skills: [Self.skill("weather"), Self.skill("notes"), Self.skill("drafts", readableByParent: false)],
+            procedures: [Self.procedure("monthly-report")])
 
         #expect(directory.suggestions(for: "@").map(\.text) == ["@web", "@files"])
         #expect(directory.suggestions(for: "@w").map(\.text) == ["@web"])

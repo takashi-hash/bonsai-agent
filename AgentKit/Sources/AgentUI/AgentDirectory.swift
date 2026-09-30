@@ -249,14 +249,16 @@ public final class AgentDirectory {
     }
 
     /// The completions to offer while the person is typing a name after "@" (an agent) or "/" (a
-    /// skill, then a procedure) at the start of the input.
+    /// skill the parent can read, then a procedure) at the start of the input. "/name" does
+    /// nothing for a skill only children can read (it is reached through "@child"), so none is offered.
     func suggestions(for input: String) -> [Suggestion] {
         guard let mark = input.first, mark == "@" || mark == "/", !input.contains(where: \.isWhitespace) else { return [] }
         let typed = input.dropFirst()
         if mark == "@" {
             return agents.filter { $0.name.hasPrefix(typed) }.map { Suggestion(text: "@\($0.name)", description: $0.definition.description) }
         }
-        return skills.filter { $0.name.hasPrefix(typed) }.map { Suggestion(text: "/\($0.name)", description: $0.definition.description) }
+        return skills.filter { $0.readableByParent && $0.name.hasPrefix(typed) }
+            .map { Suggestion(text: "/\($0.name)", description: $0.definition.description) }
             + procedures.filter { $0.name.hasPrefix(typed) }.map { Suggestion(text: "/\($0.name)", description: $0.description) }
     }
 
