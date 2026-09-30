@@ -8,8 +8,6 @@ import Observation
 /// conversation), and the definition files that could not be used. Filled at every conversation
 /// start by whoever loads the definitions (the app), and again when the person asks (`reload`) or
 /// makes a definition in the window (`create`), which writes its file into the person's folder.
-/// Hands what the person chose in the ライブラリ window on to the chat: an address to type, or a
-/// procedure to run.
 @MainActor
 @Observable
 public final class AgentDirectory {
@@ -59,14 +57,6 @@ public final class AgentDirectory {
         }
     }
 
-    /// A completion the composer offers after "@" (an agent) or "/" (a skill or a procedure).
-    struct Suggestion: Identifiable, Equatable, Sendable {
-        /// "@web", "/weather"
-        let text: String
-        let description: String
-        var id: String { text }
-    }
-
     /// The definitions as loaded (every file that read), for the names a new one may not take.
     public private(set) var definitions = Definitions()
     public private(set) var agents: [Agent] = []
@@ -88,12 +78,6 @@ public final class AgentDirectory {
     /// Whether what is shown differs from the definitions the conversation started with (a file
     /// was made or changed since, and read again): those count from the next conversation.
     public private(set) var differsFromConversation = false
-    /// An address ("@web", "/weather") the person chose in the ライブラリ window, for the chat's
-    /// composer to take (ChatView watches it).
-    private(set) var pendingAddress: String?
-    /// A procedure the person chose to run in the ライブラリ window, with its inputs, for the chat
-    /// to take and run (ChatView watches it).
-    private(set) var pendingProcedure: ProcedureRequest?
     /// Where the person's definition files go (Agents/, Skills/, Procedures/, Tools/, MCP/).
     public let folder: URL
     private let onListingChange: @MainActor (Listing) -> Void
@@ -237,42 +221,9 @@ public final class AgentDirectory {
         }
     }
 
-    func requestAddress(_ address: String) {
-        pendingAddress = address
-    }
-
-    func takeAddress() -> String? {
-        defer { pendingAddress = nil }
-        return pendingAddress
-    }
-
-    /// - inputs: the values the person gave; a missing one takes the definition's default.
-    func requestProcedure(_ definition: ProcedureDefinition, inputs: [String: String]) {
-        pendingProcedure = ProcedureRequest(definition: definition, inputs: inputs)
-    }
-
-    func takeProcedureRequest() -> ProcedureRequest? {
-        defer { pendingProcedure = nil }
-        return pendingProcedure
-    }
-
     /// Whether a definition came with the app rather than from the person's folder.
     func isBuiltIn(_ file: URL) -> Bool {
         !file.path.hasPrefix(folder.path)
-    }
-
-    /// The completions to offer while the person is typing a name after "@" (an agent) or "/" (a
-    /// skill the parent can read, then a procedure) at the start of the input. "/name" does
-    /// nothing for a skill only children can read (it is reached through "@child"), so none is offered.
-    func suggestions(for input: String) -> [Suggestion] {
-        guard let mark = input.first, mark == "@" || mark == "/", !input.contains(where: \.isWhitespace) else { return [] }
-        let typed = input.dropFirst()
-        if mark == "@" {
-            return agents.filter { $0.name.hasPrefix(typed) }.map { Suggestion(text: "@\($0.name)", description: $0.definition.description) }
-        }
-        return skills.filter { $0.readableByParent && $0.name.hasPrefix(typed) }
-            .map { Suggestion(text: "/\($0.name)", description: $0.definition.description) }
-            + procedures.filter { $0.name.hasPrefix(typed) }.map { Suggestion(text: "/\($0.name)", description: $0.description) }
     }
 
     private static func matches(_ text: String, _ name: String, _ description: String) -> Bool {

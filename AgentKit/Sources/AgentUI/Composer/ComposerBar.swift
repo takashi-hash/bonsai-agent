@@ -9,7 +9,7 @@ struct ComposerBar: View {
     @Bindable var model: ChatModel
     let approvals: ApprovalCenter
     let folders: WorkingFolderList
-    let suggestions: [AgentDirectory.Suggestion]
+    let suggestions: [Suggestion]
     /// A file is being dragged over the conversation: the composer shows it will take it, and its
     /// field is disabled meanwhile so the drop reaches the conversation's handler (see Composer).
     let isDropTarget: Bool

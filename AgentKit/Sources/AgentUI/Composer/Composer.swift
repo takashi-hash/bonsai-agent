@@ -10,7 +10,7 @@ import SwiftUI
 /// writes the path the way the model reads it. (Merely refusing hits left the drop with no taker.)
 struct Composer: View {
     @Binding var text: String
-    let suggestions: [AgentDirectory.Suggestion]
+    let suggestions: [Suggestion]
     let isEnabled: Bool
     let canSend: Bool
     let isAnswering: Bool

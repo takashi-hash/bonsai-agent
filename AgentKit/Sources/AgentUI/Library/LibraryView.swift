@@ -10,6 +10,8 @@ import SwiftUI
 /// ServerInfoView), where 常時 is switched or a procedure is run.
 public struct LibraryView: View {
     let agents: AgentDirectory
+    /// Where an address or a procedure the person chose here is left for the chat.
+    let requests: ChatRequests
     @State private var selection: LibraryItem?
     @State private var filter = ""
     /// The kind a new definition is being made for (the sheet), when one is.
@@ -17,8 +19,9 @@ public struct LibraryView: View {
     @AppStorage("library.agents.others") private var showsOtherAgents = false
     @AppStorage("library.skills.others") private var showsOtherSkills = false
 
-    public init(agents: AgentDirectory) {
+    public init(agents: AgentDirectory, requests: ChatRequests) {
         self.agents = agents
+        self.requests = requests
     }
 
     public var body: some View {
@@ -137,19 +140,19 @@ public struct LibraryView: View {
         case .agent?:
             if let agent = agents.agents.first(where: { $0.name == selection?.name }) {
                 ScrollView {
-                    AgentInfoView(agent: agent, directory: agents, select: { selection = $0 }) { agents.requestAddress("@\(agent.name)") }
+                    AgentInfoView(agent: agent, directory: agents, select: { selection = $0 }) { requests.requestAddress("@\(agent.name)") }
                 }
             }
         case .skill?:
             if let skill = agents.skills.first(where: { $0.name == selection?.name }) {
                 ScrollView {
-                    SkillInfoView(skill: skill, directory: agents, select: { selection = $0 }) { agents.requestAddress($0) }
+                    SkillInfoView(skill: skill, directory: agents, select: { selection = $0 }) { requests.requestAddress($0) }
                 }
             }
         case .procedure?:
             if let procedure = agents.procedures.first(where: { $0.name == selection?.name }) {
                 // Its own identity per procedure, so the form's values start over for another one.
-                ScrollView { ProcedureInfoView(procedure: procedure, directory: agents) { agents.requestProcedure(procedure, inputs: $0) } }
+                ScrollView { ProcedureInfoView(procedure: procedure, directory: agents) { requests.requestProcedure(procedure, inputs: $0) } }
                     .id(procedure.name)
             }
         case .tool?:

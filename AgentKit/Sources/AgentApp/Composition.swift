@@ -53,6 +53,10 @@ enum Composition {
     /// between launches.
     static let agents = AgentDirectory(folder: LibraryFolder.url, onListingChange: ListingStorage.save) { await reloadDefinitions() }
 
+    /// What the person chose in the ライブラリ window for the chat window to take: an address to
+    /// type, a procedure to run.
+    static let requests = ChatRequests()
+
     /// The MCP servers of the definition files (MCP/<name>.md): started at a conversation start,
     /// kept running between conversations, and asked again at every start for the tools the
     /// children that name them get. Stopped when the app quits (saveForQuit).

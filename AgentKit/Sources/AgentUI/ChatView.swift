@@ -15,8 +15,10 @@ import WebKit
 ///   request is shown as a card over the composer.
 /// - undo: takes back what a tool call changed (the 元に戻す buttons).
 /// - page: the agent's web page, shown beside the conversation once it has opened one.
-/// - agents: the child agents, skills and procedures (for the composer's completions, "/name"
-///   runs, and the ライブラリ window).
+/// - agents: the child agents, skills and procedures (for the composer's completions and "/name"
+///   runs).
+/// - requests: what the person chose in the ライブラリ window for this chat to take (an address
+///   to type, a procedure to run).
 /// - conversations: the conversations, shown in the sidebar.
 /// - attachments: how files dropped on the conversation or pasted into the composer are named.
 /// - compaction: when a conversation that grew long is summed up and started over; nil never does.
@@ -33,11 +35,13 @@ public struct ChatView: View {
     private let approvals: ApprovalCenter
     private let page: WebPage
     private let agents: AgentDirectory
+    private let requests: ChatRequests
     private let attachments: FileAttachments
 
     public init(
         folders: WorkingFolderList, approvals: ApprovalCenter, undo: any ChangeUndoing, page: WebPage,
-        agents: AgentDirectory, conversations: ConversationList, attachments: FileAttachments, compaction: Compaction? = nil,
+        agents: AgentDirectory, requests: ChatRequests, conversations: ConversationList, attachments: FileAttachments,
+        compaction: Compaction? = nil,
         procedures: (any ProcedureRunning)? = nil,
         start: @escaping @Sendable (ConversationRecord) async throws -> any AgentConversation
     ) {
@@ -48,6 +52,7 @@ public struct ChatView: View {
         self.approvals = approvals
         self.page = page
         self.agents = agents
+        self.requests = requests
         self.attachments = attachments
     }
 
@@ -76,14 +81,14 @@ public struct ChatView: View {
             showsPage = true
             WindowWidth.ensure(atLeast: Self.widthWithPage)
         }
-        .onChange(of: agents.pendingAddress) {
-            guard let address = agents.takeAddress() else { return }
+        .onChange(of: requests.address) {
+            guard let address = requests.takeAddress() else { return }
             model.insertAddress(address)
             composerFocused = true
             ChatWindow.activate()
         }
-        .onChange(of: agents.pendingProcedure) {
-            guard let request = agents.takeProcedureRequest() else { return }
+        .onChange(of: requests.procedure) {
+            guard let request = requests.takeProcedure() else { return }
             model.runProcedure(request.definition, inputs: request.inputs)
             ChatWindow.activate()
         }
@@ -110,7 +115,8 @@ public struct ChatView: View {
         TranscriptView(messages: model.messages, isAnswering: model.isAnswering, canUndo: model.canUndo) { model.undo($0) }
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(
-                    model: model, approvals: approvals, folders: folders, suggestions: agents.suggestions(for: model.input),
+                    model: model, approvals: approvals, folders: folders,
+                    suggestions: Suggestion.matching(model.input, agents: agents.agents, skills: agents.skills, procedures: agents.procedures),
                     isDropTarget: isDropTarget, focus: $composerFocused, onSend: { model.submit(procedures: agents.procedures) })
             }
             .modifier(

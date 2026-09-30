@@ -15,7 +15,8 @@ public struct AgentAppScene: Scene {
         WindowGroup("Bonsai Agent") {
             ChatView(
                 folders: Composition.workingFolders, approvals: Composition.approvals, undo: Composition.changes,
-                page: Composition.browser.page, agents: Composition.agents, conversations: Composition.conversations,
+                page: Composition.browser.page, agents: Composition.agents, requests: Composition.requests,
+                conversations: Composition.conversations,
                 attachments: Composition.attachments, compaction: Composition.compaction, procedures: Composition.procedures
             ) { record in
                 try await Composition.startConversation(for: record)
@@ -30,7 +31,7 @@ public struct AgentAppScene: Scene {
             }
         }
         Window("ライブラリ", id: LibraryWindow.id) {
-            LibraryView(agents: Composition.agents)
+            LibraryView(agents: Composition.agents, requests: Composition.requests)
         }
     }
 }

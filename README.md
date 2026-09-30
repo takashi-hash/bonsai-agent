@@ -55,12 +55,12 @@ AgentKit/                              コードはすべてここ（Swift パ�
       BuiltIn/              アプリに入っている子・スキル・定型処理の定義ファイル（Agents/web.md・Skills/weather/SKILL.md・Procedures/report.md）
       Team/                 定義とツールの突き合わせ（Team）・ask_agent・use_skill・@ と / の振り分け・報告の渡し方・始まりの重さの上限
       Procedure/            定型処理の実行（ProcedureRunner: 段を 1 つずつ進め、モデルには区切った問いだけを新しい会話で頼む。子に頼む段は ChildAsk）
-    AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」・定型処理の進み具合 ProcedureProgress・/名前 の読み取り SlashProcedure・ライブラリからの実行の受け渡し ProcedureRequest）
+    AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」・定型処理の進み具合 ProcedureProgress・/名前 の読み取り SlashProcedure・ライブラリの状態 AgentDirectory・ライブラリで選んだものを会話へ渡す ChatRequests と ProcedureRequest）
       Sidebar/              サイドバー（会話の一覧）と作業フォルダのボタン
       Library/              ライブラリの窓（種類ごとの節 LibrarySection と見た目 DefinitionKind+Library・中身の各 InfoView・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く・読み直し ReloadBar・何も選んでいないときの「組み合わせ方」LibraryOverview・名前のリンク NameLink）
         New/                「新しい」のフォーム（種類ごとに 1 つ。値を組み立て、fileText を DefinitionCheck で確かめてから AgentDirectory.create で書く）
       Conversation/         会話（中央の列・メッセージの種類ごとのビュー・入力中の印・最初の画面・奥の光・定型処理のカード ProcedureRow）
-      Composer/             下に浮かぶ入力欄と確認カード
+      Composer/             下に浮かぶ入力欄と確認カード・`@` と `/` の候補（Suggestion）
       Markdown/             答えの Markdown の解析と描画
     EvalKit/          層2  評価の仕組み
       Scenario/             お題の形・読み込み・キーの検査
