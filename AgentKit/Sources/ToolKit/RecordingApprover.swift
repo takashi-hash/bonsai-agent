@@ -1,4 +1,5 @@
-/// Answers every request the same way and remembers what was asked. For tests and evals.
+/// Answers every request the same way and remembers what was asked. For tests, evals and the
+/// tools the app only inspects (they are read, not run, so nothing is ever asked).
 public actor RecordingApprover: Approver {
     public let approves: Bool
     public private(set) var requests: [ApprovalRequest] = []

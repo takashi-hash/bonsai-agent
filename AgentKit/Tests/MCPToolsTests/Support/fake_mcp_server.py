@@ -2,7 +2,8 @@
 """A small MCP server for MCPToolsTests: JSON-RPC 2.0, one message per line on stdin/stdout, the
 standard library only (it runs on /usr/bin/python3, 3.9). Tools: lookup (read-only; "PID" gives
 the process id, so a test can tell whether the server was kept), add_note, bad (a required argument
-of a type the app cannot pass), sleep (for the timeout). Before answering the first tools/list it
+of a type the app cannot pass), typed (a boolean, a number and an object, echoed back as JSON),
+sleep (a call still waiting when the client is stopped). Before answering the first tools/list it
 pings the client and waits for the answer, so the client's ping handling is exercised too."""
 import json
 import os

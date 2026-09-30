@@ -8,15 +8,15 @@ import Foundation
 enum FakeServer {
     static let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "fake_mcp_server.py")
 
-    static func definition(name: String = "fake", confirms: Bool = true) -> ServerDefinition {
+    static func definition(confirms: Bool = true) -> ServerDefinition {
         ServerDefinition(
-            name: name, description: "テスト用のサーバー", command: ["/usr/bin/python3", script.path], confirms: confirms,
-            file: URL(fileURLWithPath: "/definitions/MCP/\(name).md"))
+            name: "fake", description: "テスト用のサーバー", command: ["/usr/bin/python3", script.path], confirms: confirms,
+            file: URL(fileURLWithPath: "/definitions/MCP/fake.md"))
     }
 
     /// A client that did the handshake with a fresh server process.
-    static func client(timeout: Duration = MCPClient.defaultTimeout) async throws -> MCPClient {
-        let client = MCPClient(transport: try StdioTransport(command: definition().command), timeout: timeout)
+    static func client() async throws -> MCPClient {
+        let client = MCPClient(transport: try StdioTransport(command: definition().command), timeout: MCPClient.defaultTimeout)
         try await client.start()
         return client
     }

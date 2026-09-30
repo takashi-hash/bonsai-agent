@@ -1,6 +1,7 @@
 import Foundation
 
-/// A working-folder list kept in memory. For tests and evals; the app keeps its list on screen.
+/// A working-folder list kept in memory. For tests, evals and the tools the app only inspects
+/// (Assistant's setups that are read, not run); the app's own list is the one on screen.
 public actor InMemoryWorkingFolders: WorkingFolders {
     private var folders: [URL]
 

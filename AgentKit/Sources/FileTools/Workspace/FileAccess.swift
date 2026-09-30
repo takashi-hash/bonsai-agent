@@ -88,12 +88,8 @@ public actor FileAccess {
     private func askAfterUntrustedText(_ url: URL, action: String, names: PathNames) async throws {
         guard let turn = ToolCallContext.turn, turn.sawUntrustedText else { return }
         let shown = names.shown(url)
-        let key = "refused-change:\(url.path)"
-        guard !turn.remembers(key) else { throw FileToolError.changeAfterWebRefused(shown) }
         let request = ApprovalRequest(action: "ウェブページを読んだ後の変更", target: shown, detail: action)
-        guard await approver.requestApproval(request) else {
-            turn.remember(key)
-            turn.noteRefusal()
+        guard await approver.requestApprovalOnce(request, key: "refused-change:\(url.path)") else {
             throw FileToolError.changeAfterWebRefused(shown)
         }
     }

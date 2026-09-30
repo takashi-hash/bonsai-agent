@@ -27,7 +27,7 @@ enum HistoryMessages {
             case .user:
                 return .user(message.content)
             case .assistant:
-                let records = (message.tool?.toolCalls ?? []).map(ToolCallRecord.init)
+                let records = (message.tool?.toolCalls ?? []).map(record)
                 for record in records { if let id = record.id { calls[id] = record } }
                 return .assistant(message.content, calls: records)
             case .tool:
@@ -56,10 +56,9 @@ enum HistoryMessages {
         case .object(let members): .object(members.mapValues(json))
         }
     }
-}
 
-extension ToolCallRecord {
-    init(_ call: ToolCall) {
-        self.init(id: call.id, name: call.function.name, arguments: ToolCallArguments.decode(call.function.arguments).values)
+    /// A call as the session holds it, as the record of it.
+    private static func record(_ call: ToolCall) -> ToolCallRecord {
+        ToolCallRecord(id: call.id, name: call.function.name, arguments: ToolCallArguments.decode(call.function.arguments).values)
     }
 }

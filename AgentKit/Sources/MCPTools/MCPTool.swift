@@ -36,9 +36,9 @@ public struct MCPTool: AgentTool {
         parameters = try MCPToolSchema.parameters(of: info)
     }
 
-    /// "<server>-<tool>", anything in the tool's name but ASCII letters, digits, `_` and `-` made `-`.
+    /// "<server>-<tool>", anything in the tool's name that a tool's name may not have (ToolValidation) made `-`.
     public static func name(server: String, tool: String) -> String {
-        let safe = tool.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") ? $0 : "-" }
+        let safe = tool.map { ToolValidation.isNameCharacter($0) ? $0 : "-" }
         return "\(server)-\(String(safe))"
     }
 

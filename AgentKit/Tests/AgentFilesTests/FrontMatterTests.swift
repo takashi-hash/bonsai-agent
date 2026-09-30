@@ -43,6 +43,7 @@ struct FrontMatterTests {
 
     /// The lines the parser refuses, and the maps the file kind refuses: here only `inputs` takes one.
     @Test(arguments: [
+        ("name: web\n", "1 行目"),
         ("---\nname: web\n- search_web\n---\n本文", "3 行目"),
         ("---\nname: web\n  folder: reports\n---\n本文", "3 行目: 字下げ"),
         ("---\nname: web\ntools:\n  search_web: yes\n---\n本文", "tools の下の字下げした行は使えません"),
@@ -53,5 +54,18 @@ struct FrontMatterTests {
             try FrontMatter(text).checkKeys(allowed: ["name", "tools", "inputs"], maps: ["inputs"])
         }
         #expect(error?.message.contains(reason) == true, "\(error?.message ?? "no error")")
+    }
+
+    /// Every kind of definition takes its name and its one line through here.
+    @Test func theNameAndTheDescriptionKeepToTheirLimits() throws {
+        func matter(name: String, description: String) throws -> FrontMatter {
+            try FrontMatter("---\nname: \(name)\ndescription: \(description)\n---\n本文")
+        }
+        let tooLong = String(repeating: "長", count: DefinitionLimits.descriptionCharacters + 1)
+
+        #expect(try matter(name: "web-2", description: "例").name() == "web-2")
+        #expect(throws: DefinitionError.self) { try matter(name: "Web", description: "例").name() }
+        #expect(throws: DefinitionError.self) { try matter(name: "web", description: tooLong).description() }
+        #expect(throws: DefinitionError.self) { try matter(name: "web", description: "").description() }
     }
 }

@@ -17,7 +17,7 @@ enum SessionStart {
         guard let cache, FileManager.default.fileExists(atPath: cache.file.path),
             let snapshot = try? loadPromptCacheSnapshot(url: cache.file),
             snapshot.metadata["conversation"] == cache.conversation,
-            let tokens = snapshot.metadata["tokens"]?.split(separator: ",").compactMap({ Int($0) }), !tokens.isEmpty
+            let tokens = SavedTokens.read(snapshot.metadata), !tokens.isEmpty
         else { return nil }
         // The instructions, the tools (their listing) or the history may have changed since the
         // cache was written. The session would then drop the cache and read everything again:

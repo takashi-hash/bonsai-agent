@@ -36,18 +36,11 @@ struct DefinitionsTests {
         #expect(definitions.agents.map(\.description) == ["自分の"])
     }
 
+    /// Only the file with the problem is left out, with the reason its reader gives (each kind's
+    /// own tests cover those); a skill's folder without its SKILL.md is the folder's own problem.
     @Test(arguments: [
-        ("Agents/broken.md", "name: web\n", "1 行目"),
-        ("Agents/broken.md", "---\nname: web\ndescription: 例\ntools: read_file\nskill: weather\n---\n指示", "skill という項目"),
         ("Agents/broken.md", "---\nname: web\ndescription: 例\n---\n指示", "tools がありません"),
-        ("Agents/broken.md", TestFolder.agent("Web"), "英小文字"),
-        ("Agents/broken.md", TestFolder.agent("web", description: String(repeating: "長", count: 61)), "説明（description）が長すぎます"),
-        ("Tools/broken.md", "---\nname: wc\ndescription: 数える\n---\n", "command がありません"),
-        ("MCP/broken.md", "---\nname: g\ndescription: 用語集\ncommand: a\nconfirm: x\n---\n", "confirm は yes か no"),
-        ("Agents/broken.md", TestFolder.agent("web", body: String(repeating: "長", count: 401)), "指示文が長すぎます"),
-        ("Skills/weather/SKILL.md", "---\nname: weather\ndescription: 例\n---\n" + String(repeating: "長", count: 1_501), "手順が長すぎます"),
         ("Skills/weather/README.md", "天気の手順", "ファイルがありません"),
-        ("Procedures/broken.md", TestFolder.procedure("broken", body: "1. 集める: {folder}/*.md"), "「{folder}」という入力はありません"),
     ])
     func aFileWithAProblemIsLeftOutWithTheReason(path: String, text: String, reason: String) throws {
         let folder = TestFolder()

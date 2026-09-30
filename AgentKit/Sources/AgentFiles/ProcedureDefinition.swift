@@ -82,8 +82,12 @@ public struct ProcedureDefinition: DefinitionFile, Equatable {
         self.init(name: name, description: description, inputs: inputs, steps: steps, file: file)
     }
 
-    /// Placeholders the runner fills in without an input: the current month and day.
-    private static let runtimePlaceholders = ["年月", "日付"]
+    /// Placeholders the runner fills in without an input: the current month ("2026-09") and day
+    /// ("2026-09-26").
+    public static let monthPlaceholder = "年月"
+    public static let dayPlaceholder = "日付"
+    private static let runtimePlaceholders = [monthPlaceholder, dayPlaceholder]
+
     /// One non-empty line of the body: `N. 種類: 引数`, the number and dot optional.
     private static func step(_ line: String) throws -> ProcedureStep {
         var rest = Substring(line)
@@ -98,21 +102,20 @@ public struct ProcedureDefinition: DefinitionFile, Equatable {
         guard let kind = ProcedureStep.Kind(rawValue: title) else {
             throw DefinitionError("知らない段の種類「\(title)」（使えるのは \(ProcedureStep.Kind.allCases.map(\.rawValue).joined(separator: "・"))）")
         }
-        if kind == .check {
-            let items = Delimited.items(in: argument, from: "「", to: "」").filter { !$0.isEmpty }
-            guard !items.isEmpty else {
-                throw DefinitionError("検査する: 「」で囲んだ文字がありません（例: 検査する: 見出し「売上」「課題」がある）")
-            }
-            return .check(contains: items)
-        }
-        guard !argument.isEmpty else { throw DefinitionError("「\(title):」の後に内容がありません") }
+        // 検査する says what is wrong with its own words, an empty line included.
+        guard kind == .check || !argument.isEmpty else { throw DefinitionError("「\(title):」の後に内容がありません") }
         switch kind {
         case .collect: return .collect(pattern: argument)
         case .askEachFile: return .askEachFile(request: argument)
         case .combine: return .combine(request: argument)
         case .askAgent: return try askAgent(argument)
         case .write: return .write(path: argument)
-        case .check: return .check(contains: [])
+        case .check:
+            let items = Delimited.items(in: argument, from: "「", to: "」").filter { !$0.isEmpty }
+            guard !items.isEmpty else {
+                throw DefinitionError("検査する: 「」で囲んだ文字がありません（例: 検査する: 見出し「売上」「課題」がある）")
+            }
+            return .check(contains: items)
         case .verify: return .verify(requirement: argument)
         }
     }
@@ -132,21 +135,20 @@ public struct ProcedureDefinition: DefinitionFile, Equatable {
     /// 各ファイルに頼む, まとめる or 子に頼む, the file of a 書き出す); throws naming the step to put
     /// before it.
     private static func checkOrder(_ steps: [ProcedureStep]) throws {
-        var before: Set<String> = []
+        var before: Set<ProcedureStep.Kind> = []
         for step in steps {
-            let needed: [String] =
-                switch step {
+            let needed: [ProcedureStep.Kind] =
+                switch step.kind {
                 case .collect, .askAgent: []
-                case .askEachFile: ["集める"]
-                case .combine: ["集める", "子に頼む"]
-                case .write, .verify: ["各ファイルに頼む", "まとめる", "子に頼む"]
-                case .check: ["書き出す"]
+                case .askEachFile: [.collect]
+                case .combine: [.collect, .askAgent]
+                case .write, .verify: [.askEachFile, .combine, .askAgent]
+                case .check: [.write]
                 }
-            guard needed.isEmpty || needed.contains(where: { before.contains($0) }) else {
-                throw DefinitionError("「\(step.title)」の前に「\(needed.joined(separator: "」か「"))」を置いてください")
+            guard needed.isEmpty || needed.contains(where: before.contains) else {
+                throw DefinitionError("「\(step.title)」の前に「\(needed.map(\.rawValue).joined(separator: "」か「"))」を置いてください")
             }
-            before.insert(step.title)
+            before.insert(step.kind)
         }
     }
-
 }

@@ -5,9 +5,10 @@ import ToolKit
 ///
 /// `required` is sorted by name. The template engine (swift-jinja) prints dictionary keys in
 /// alphabetical order, both in this schema and when it re-renders a tool call into the history.
-/// If the model writes the arguments in another order, the re-rendered history no longer matches
-/// what it generated, and this model's KV cache cannot rewind, so the whole conversation is read
-/// again (15 s or more). Showing one order everywhere makes the model write that order.
+/// If the model writes the arguments in another order, the re-rendered call differs from what it
+/// generated inside the assistant's message (the vendored library's message-alignment rule then
+/// keeps the generated form, Vendor's local addition 5; before it the whole conversation was read
+/// again). Showing one order everywhere makes the model write that order, which keeps the plain path.
 enum ToolSchema {
     static func spec(for tool: any AgentTool) -> ToolSpec {
         var properties: [String: any Sendable] = [:]

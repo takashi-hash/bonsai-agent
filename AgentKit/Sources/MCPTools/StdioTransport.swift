@@ -27,9 +27,9 @@ public final class StdioTransport: MCPTransport, @unchecked Sendable {
 
     /// Starts the program with `environment` added to the app's own (a server's keys and settings,
     /// from its file). Throws MCPError.cannotStart when there is no such program or it cannot be run.
-    public init(command: [String], environment: [String: String] = [:], home: URL = .homeDirectory) throws {
+    public init(command: [String], environment: [String: String] = [:]) throws {
         _ = Self.ignoresBrokenPipes
-        guard let (program, arguments) = ProgramPath.resolve(command, home: home) else {
+        guard let (program, arguments) = ProgramPath.resolve(command, home: .homeDirectory) else {
             throw MCPError.cannotStart("プログラムが見つかりません: \(command.first ?? "")")
         }
         let process = Process()

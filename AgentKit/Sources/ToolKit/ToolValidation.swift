@@ -27,8 +27,12 @@ public enum ToolValidation {
         }
     }
 
-    static func isValidName(_ name: String) -> Bool {
-        !name.isEmpty
-            && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+    /// A tool's or a parameter's name: ASCII letters, digits, `_` and `-`, not empty.
+    public static func isValidName(_ name: String) -> Bool {
+        !name.isEmpty && name.allSatisfy(isNameCharacter)
+    }
+
+    public static func isNameCharacter(_ character: Character) -> Bool {
+        character.isASCII && (character.isLetter || character.isNumber || character == "_" || character == "-")
     }
 }

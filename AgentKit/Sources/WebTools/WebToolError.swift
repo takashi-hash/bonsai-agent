@@ -11,16 +11,19 @@ public enum WebToolError: Error, Equatable, CustomStringConvertible {
     case noSuchOption(String, option: String)
     case submissionRefused
 
+    /// What to do after a page could not be opened (the same for every such failure).
+    private static let tryAnother = "同じアドレスは使わず、search_web で別のページを探すか、開けなかったことをユーザーに伝えてください"
+
     public var description: String {
         switch self {
         case .unsupportedAddress(let address):
-            "開けるのは http:// か https:// のページだけです: \(address)。手元のファイルは read_file で読んでください"
+            "開けるのは http:// か https:// のページだけです: \(address)。手元のファイルはウェブのツールでは開けません"
         case .loadFailed(let address, let reason):
-            "ページを開けませんでした: \(address)（\(reason)）。同じアドレスは使わず、search_web で別のページを探すか、開けなかったことをユーザーに伝えてください"
+            "ページを開けませんでした: \(address)（\(reason)）。\(Self.tryAnother)"
         case .timedOut(let address):
-            "ページが応答しませんでした: \(address)。同じアドレスは使わず、search_web で別のページを探すか、開けなかったことをユーザーに伝えてください"
+            "ページが応答しませんでした: \(address)。\(Self.tryAnother)"
         case .failedBefore(let address):
-            "\(address) はこの回答の中で一度開けませんでした。同じアドレスは使わず、search_web で別のページを探すか、開けなかったことをユーザーに伝えてください"
+            "\(address) はこの回答の中で一度開けませんでした。\(Self.tryAnother)"
         case .noPage:
             "開いているページがありません。先に open_page で開いてください"
         case .elementNotFound(let ref):

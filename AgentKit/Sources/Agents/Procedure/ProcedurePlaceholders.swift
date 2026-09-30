@@ -7,8 +7,11 @@ import Foundation
 /// names takes their place, so a definition can let the person choose the month.
 enum ProcedurePlaceholders {
     /// The values of one run, with every placeholder inside them already resolved.
-    static func values(for inputs: [ProcedureInput], given: [String: String], now: Date = Date()) -> [String: String] {
-        let dates = ["年月": format("yyyy-MM", now), "日付": format("yyyy-MM-dd", now)]
+    static func values(for inputs: [ProcedureInput], given: [String: String]) -> [String: String] {
+        let now = Date()
+        let dates = [
+            ProcedureDefinition.monthPlaceholder: format("yyyy-MM", now), ProcedureDefinition.dayPlaceholder: format("yyyy-MM-dd", now),
+        ]
         var values = dates
         for input in inputs {
             values[input.key] = fill(given[input.key] ?? input.defaultValue, with: dates)

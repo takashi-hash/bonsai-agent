@@ -58,7 +58,7 @@ actor PreludeStore {
     private func load(_ key: PreludeKey) -> Prelude? {
         guard let url = file(for: key), FileManager.default.fileExists(atPath: url.path) else { return nil }
         if let snapshot = try? loadPromptCacheSnapshot(url: url),
-            let tokens = snapshot.metadata["tokens"]?.split(separator: ",").compactMap({ Int($0) })
+            let tokens = SavedTokens.read(snapshot.metadata)
         {
             let prelude = Prelude(tokens: tokens, cache: snapshot.cache, state: snapshot.state)
             if prelude.isConsistent { return prelude }
@@ -72,8 +72,7 @@ actor PreludeStore {
         guard let folder, let url = file(for: key) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let snapshot = prelude.snapshot
-        let tokens = prelude.tokens.map(String.init).joined(separator: ",")
-        try? savePromptCache(url: url, cache: snapshot.cache, metadata: ["tokens": tokens], state: snapshot.state)
+        try? savePromptCache(url: url, cache: snapshot.cache, metadata: SavedTokens.metadata(prelude.tokens), state: snapshot.state)
         removeOldFiles(in: folder)
     }
 

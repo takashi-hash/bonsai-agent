@@ -34,10 +34,6 @@ public actor Conversation: AgentConversation {
                 container, instructions: setup.instructions, promptCache: prelude.copy(),
                 cachedTokens: prelude.tokens, history: messages, generateParameters: setup.parameters,
                 additionalContext: setup.additionalContext, tools: setup.tools)
-        case .fresh where messages.isEmpty:
-            self.session = ChatSession(
-                container, instructions: setup.instructions, generateParameters: setup.parameters,
-                additionalContext: setup.additionalContext, tools: setup.tools)
         case .fresh:
             self.session = ChatSession(
                 container, instructions: setup.instructions, history: messages, generateParameters: setup.parameters,

@@ -23,23 +23,24 @@ public actor MCPServerRegistry {
             await server.stop()
             servers[name] = nil
         }
-        var outcomes: [String: Outcome] = [:]
-        await withTaskGroup(of: (String, MCPServer, Outcome).self) { group in
-            for definition in definitions {
+        var outcomes: [(index: Int, outcome: Outcome)] = []
+        await withTaskGroup(of: (Int, MCPServer, Outcome).self) { group in
+            for (index, definition) in definitions.enumerated() {
                 let server = servers[definition.name] ?? MCPServer(definition: definition)
-                group.addTask { (definition.name, server, await Self.startAndList(server, approver: approver)) }
+                group.addTask { (index, server, await Self.startAndList(server, approver: approver)) }
             }
-            for await (name, server, outcome) in group {
-                outcomes[name] = outcome
-                servers[name] = if case .failed = outcome { nil } else { server }
+            for await (index, server, outcome) in group {
+                outcomes.append((index, outcome))
+                servers[definitions[index].name] = if case .failed = outcome { nil } else { server }
             }
         }
         var tools: [any AgentTool] = []
         var problems: [DefinitionProblem] = []
         var statuses: [MCPServerStatus] = []
         var names: Set<String> = []
-        for definition in definitions {
-            switch outcomes[definition.name] {
+        for (index, outcome) in outcomes.sorted(by: { $0.index < $1.index }) {
+            let definition = definitions[index]
+            switch outcome {
             case .listed(let usable, let unusable):
                 var listed: [String] = []
                 var wrong = unusable.map(\.description)
@@ -56,8 +57,6 @@ public actor MCPServerRegistry {
             case .failed(let message):
                 problems.append(DefinitionProblem(file: definition.file, message: message))
                 statuses.append(MCPServerStatus(definition: definition, tools: [], problem: message))
-            case nil:
-                break  // A second file with the same name: Definitions keeps one, but be safe.
             }
         }
         return (tools, problems, statuses)

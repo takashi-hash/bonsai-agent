@@ -35,7 +35,7 @@ enum DefinitionFolder {
             do {
                 definitions.append(try make(try text(of: file), file))
             } catch {
-                problems.append(DefinitionProblem(file: file, message: (error as? DefinitionError)?.message ?? "\(error)"))
+                problems.append(DefinitionProblem(file: file, message: "\(error)"))
             }
         }
     }

@@ -19,7 +19,7 @@ public struct CommandTool: AgentTool {
     let approver: any Approver
     let home: URL
 
-    public init(definition: ToolDefinition, folders: any WorkingFolders, approver: any Approver, home: URL = .homeDirectory) {
+    public init(definition: ToolDefinition, folders: any WorkingFolders, approver: any Approver, home: URL) {
         self.definition = definition
         self.folders = folders
         self.approver = approver

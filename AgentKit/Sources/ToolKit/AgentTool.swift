@@ -1,5 +1,5 @@
-/// A tool the agent can call. Implementations live in FileTools, WebTools and Agents (ask_agent,
-/// use_skill).
+/// A tool the agent can call. Implementations live in FileTools, WebTools, CommandTools (a command
+/// from a definition file), MCPTools (an MCP server's tool) and Agents (ask_agent, use_skill).
 ///
 /// Every active tool's name, description and parameters are sent to the model when a
 /// conversation starts, and the model reads them at about 110 tokens/s on this Mac, so keep

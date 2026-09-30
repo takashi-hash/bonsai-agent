@@ -13,7 +13,7 @@ public enum MCPToolSchema {
         var parameters: [ToolParameter] = []
         for (name, property) in info.inputSchema.properties.sorted(by: { $0.key < $1.key }) {
             let isRequired = info.inputSchema.required.contains(name)
-            guard isValidName(name) else {
+            guard ToolValidation.isValidName(name) else {
                 if isRequired { throw MCPError.invalidParameterName(tool: info.name, parameter: name) }
                 continue
             }
@@ -53,10 +53,5 @@ public enum MCPToolSchema {
     /// The kinds are named as JSON Schema names the types.
     private static func kind(of type: String?) -> ToolParameter.Kind? {
         type.flatMap(ToolParameter.Kind.init(rawValue:))
-    }
-
-    /// The same rule as ToolValidation's (a parameter name that breaks it would stop the conversation).
-    private static func isValidName(_ name: String) -> Bool {
-        !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
     }
 }
