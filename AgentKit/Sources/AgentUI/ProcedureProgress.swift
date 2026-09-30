@@ -1,5 +1,4 @@
 import AgentCore
-import Foundation
 
 /// A procedure run as the chat shows it: the steps from its definition with where the run is in
 /// them, and at the end what it made or why it stopped. Built from the runner's events
