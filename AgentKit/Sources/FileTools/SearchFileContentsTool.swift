@@ -25,7 +25,8 @@ public struct SearchFileContentsTool: AgentTool {
         let names = await workspace.names()
         var hits: [String] = []
         for url in WorkspaceWalker.items(in: folders) where hits.count < FileSearchReport.resultLimit {
-            guard !url.isDirectory, DocumentKind(url).hasFastText, url.fileSize <= Self.sizeLimit,
+            // A link is never looked through (FileAccess): it can lead anywhere, outside the home folder too.
+            guard !url.isSymbolicLink, !url.isDirectory, DocumentKind(url).hasFastText, url.fileSize <= Self.sizeLimit,
                 let text = try? await DocumentReader.read(url),
                 let snippet = FileSearchReport.snippet(of: query, in: text)
             else { continue }

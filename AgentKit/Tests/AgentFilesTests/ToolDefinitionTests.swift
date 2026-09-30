@@ -41,7 +41,12 @@ struct ToolDefinitionTests {
         let quoted = try ToolDefinition(reading: tool(fields: "command: /usr/bin/python3 \"~/Application Support/a.py\" -n"), file: file)
 
         #expect(definition.command == ["/bin/date"])
+        let whole = try ToolDefinition(reading: tool(fields: "command: \"~/Application Support/a.py\""), file: file)
+        let ends = try ToolDefinition(reading: tool(fields: "command: \"/Apps/My Tool/run\" -n \"a b\""), file: file)
+
         #expect(quoted.command == ["/usr/bin/python3", "~/Application Support/a.py", "-n"])
+        #expect(whole.command == ["~/Application Support/a.py"])
+        #expect(ends.command == ["/Apps/My Tool/run", "-n", "a b"])
         #expect(definition.parameters.isEmpty)
         #expect(definition.confirms)
         #expect(definition.timeout == 60)

@@ -32,12 +32,12 @@ public enum CommandSyntax {
     }
 
     static func command(_ matter: FrontMatter) throws -> [String] {
-        let words = try words(in: try matter.text("command"))
+        let words = try words(in: try matter.textAsWritten("command"))
         guard !words.isEmpty else { throw DefinitionError("command がありません") }
         return words
     }
 
-    /// "confirm: no" turns the card off; anything else (or no line) keeps it.
+    /// "confirm: no" turns the card off; "yes" or no line keeps it. Anything else is a mistake.
     static func confirms(_ matter: FrontMatter) throws -> Bool {
         switch matter.fields["confirm"] {
         case nil, "yes": return true

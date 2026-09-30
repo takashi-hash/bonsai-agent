@@ -18,6 +18,8 @@ import Foundation
 struct FrontMatter {
     let fields: [String: String]
     let body: String
+    /// The top-level values before a pair of quotes around the whole value was taken off.
+    private let written: [String: String]
     private let maps: [String: [(key: String, value: String)]]
 
     init(_ text: String) throws {
@@ -31,6 +33,7 @@ struct FrontMatter {
             throw DefinitionError("項目の終わりの「---」がありません")
         }
         var fields: [String: String] = [:]
+        var written: [String: String] = [:]
         var maps: [String: [(key: String, value: String)]] = [:]
         // The key whose indented lines are being read: the last one with an empty value.
         var open: String?
@@ -40,7 +43,8 @@ struct FrontMatter {
                 throw DefinitionError("\(lineNumber) 行目は「項目: 値」の形にしてください")
             }
             let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            let value = Self.unquoted(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces))
+            let asWritten = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let value = Self.unquoted(asWritten)
             // The raw line still has its indentation (rawLines[0] is the first `---`).
             if rawLines[index + 1].first?.isWhitespace == true {
                 guard let parent = open else {
@@ -55,10 +59,12 @@ struct FrontMatter {
                     throw DefinitionError("\(lineNumber) 行目: \(key) が 2 回あります")
                 }
                 fields[key] = value
+                written[key] = asWritten
                 open = value.isEmpty ? key : nil
             }
         }
         self.fields = fields
+        self.written = written
         self.maps = maps
         self.body = lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -81,6 +87,15 @@ struct FrontMatter {
 
     func text(_ key: String) throws -> String {
         guard let value = fields[key], !value.isEmpty else {
+            throw DefinitionError("\(key) がありません")
+        }
+        return value
+    }
+
+    /// The value as it was written, its quotes kept: for a line whose quotes mean something (a
+    /// command's quotes group its words), where `text` would take a pair around the whole line off.
+    func textAsWritten(_ key: String) throws -> String {
+        guard let value = written[key], !value.isEmpty else {
             throw DefinitionError("\(key) がありません")
         }
         return value
