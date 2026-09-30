@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// Deletes by moving to the trash, so it can be taken back.

@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// Presses an element of the open page, or fills it when `text` is given. After a press it returns

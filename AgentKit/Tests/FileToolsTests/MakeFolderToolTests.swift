@@ -1,5 +1,6 @@
 import FileTools
 import Testing
+import ToolKit
 
 struct MakeFolderToolTests {
     @Test func isHarmlessWhenTheFolderExists() async throws {

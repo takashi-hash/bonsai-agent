@@ -1,3 +1,4 @@
+import Foundation
 import ToolKit
 
 /// Returns the id of the call it runs in and whether it sees the answer's record (ToolCallContext),

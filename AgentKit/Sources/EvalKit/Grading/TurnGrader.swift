@@ -1,4 +1,5 @@
 import Foundation
+import ToolKit
 
 /// Grades one turn's trace against the turn's expectations. Pure, so it is unit-tested directly.
 public enum TurnGrader {

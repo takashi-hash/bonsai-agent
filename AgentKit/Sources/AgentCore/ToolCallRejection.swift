@@ -1,3 +1,4 @@
+import Foundation
 import MLXLMCommon
 
 /// What the person reads when the model's tool call could not be run: one line saying what to do

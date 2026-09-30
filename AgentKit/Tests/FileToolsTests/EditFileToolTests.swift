@@ -1,5 +1,6 @@
 import FileTools
 import Testing
+import ToolKit
 
 struct EditFileToolTests {
     @Test func withoutReplaceItAppendsALine() async throws {

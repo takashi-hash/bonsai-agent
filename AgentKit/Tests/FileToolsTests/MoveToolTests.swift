@@ -1,6 +1,7 @@
 import FileTools
 import Foundation
 import Testing
+import ToolKit
 
 struct MoveToolTests {
     @Test func renames() async throws {

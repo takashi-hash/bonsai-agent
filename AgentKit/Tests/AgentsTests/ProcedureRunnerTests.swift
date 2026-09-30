@@ -1,5 +1,6 @@
 import AgentCore
 import AgentFiles
+import FileTools
 import Foundation
 import Testing
 import ToolKit

@@ -1,5 +1,3 @@
-import Foundation
-
 /// Which of the definitions the parent's two lists show: the agents `ask_agent` offers and the
 /// skills `use_skill` offers, read at the start of every conversation. The person marks them, at
 /// most `DefinitionLimits.listedAgents` and `listedSkills`, so the start stays light and the choice

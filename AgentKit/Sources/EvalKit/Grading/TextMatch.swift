@@ -1,3 +1,5 @@
+import Foundation
+
 /// How the graders compare text: whitespace removed and case ignored, so "5 名" (as PDF text comes
 /// out) matches "5名".
 enum TextMatch {

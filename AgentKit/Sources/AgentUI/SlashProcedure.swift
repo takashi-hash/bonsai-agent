@@ -1,4 +1,5 @@
 import AgentFiles
+import Foundation
 
 /// Reads "/name" typed alone in the composer as the person starting that procedure with its
 /// default inputs. Only the name, nothing after it: "/name text" is a skill's steps sent along

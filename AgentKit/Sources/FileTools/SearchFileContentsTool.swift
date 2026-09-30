@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// See SearchFileNamesTool for why name and content search are separate tools.

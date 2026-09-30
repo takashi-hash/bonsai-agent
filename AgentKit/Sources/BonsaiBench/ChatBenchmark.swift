@@ -1,6 +1,5 @@
 import AgentCore
 import EvalKit
-import Foundation
 
 /// Per-turn latency, KV cache reuse and tool calls, through `Conversation` like the app. Each turn is
 /// recorded the same way the agent evals record it (TurnRecorder).

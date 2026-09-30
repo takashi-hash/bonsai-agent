@@ -1,5 +1,3 @@
-import Foundation
-
 /// One result read from a search results page.
 struct SearchResult: Equatable {
     let title: String

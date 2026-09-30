@@ -1,4 +1,5 @@
 import AgentCore
+import ToolKit
 
 /// A typical answer: one tool call, then streamed text.
 enum SampleEvents {

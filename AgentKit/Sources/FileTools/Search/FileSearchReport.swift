@@ -1,3 +1,5 @@
+import Foundation
+
 /// How file search results (by name and by content) are written back to the model: short, so they
 /// read quickly. The web search has its own (WebTools SearchReport).
 enum FileSearchReport {

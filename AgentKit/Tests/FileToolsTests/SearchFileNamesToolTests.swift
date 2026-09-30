@@ -1,5 +1,6 @@
 import FileTools
 import Testing
+import ToolKit
 
 struct SearchFileNamesToolTests {
     @Test func findsFilesAndFoldersByName() async throws {

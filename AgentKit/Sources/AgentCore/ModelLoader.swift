@@ -1,5 +1,7 @@
 import Foundation
 import MLX
+// No name from MLXLLM is used here, but it has to be linked: loadModelContainer finds its model
+// factory at run time by class name (MLXLLM.TrampolineModelFactory).
 import MLXLLM
 import MLXLMCommon
 

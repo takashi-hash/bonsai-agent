@@ -1,3 +1,4 @@
+import AgentCore
 import Foundation
 
 /// Turns the case results of a run into its summary numbers.

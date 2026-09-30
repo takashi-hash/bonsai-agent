@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// Searches the web (see SearchEngine) and returns the results as titles and addresses, so the

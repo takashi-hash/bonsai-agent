@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// Opens a web page and returns its text in parts (like read_file) with the elements that can be

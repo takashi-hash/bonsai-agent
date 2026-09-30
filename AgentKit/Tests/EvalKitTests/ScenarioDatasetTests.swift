@@ -2,6 +2,7 @@ import AgentFiles
 import Agents
 import Foundation
 import Testing
+import ToolKit
 
 @testable import EvalKit
 

@@ -1,5 +1,3 @@
-import Foundation
-
 /// What the snapshot script read from a page.
 struct PageSnapshot: Equatable {
     struct Element: Equatable {

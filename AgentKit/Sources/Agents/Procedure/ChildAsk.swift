@@ -1,6 +1,6 @@
 import AgentCore
 import FileTools
-import ToolKit
+import Foundation
 
 /// How a procedure's 子に頼む step asks a child agent: a new conversation of its own on the run's
 /// workspace (so its file tools follow the run's folders and approvals, and what it changes is

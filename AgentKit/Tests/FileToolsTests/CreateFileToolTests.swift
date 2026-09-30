@@ -1,6 +1,6 @@
 import FileTools
-import Foundation
 import Testing
+import ToolKit
 
 struct CreateFileToolTests {
     @Test func createsANewFileWithItsFolders() async throws {

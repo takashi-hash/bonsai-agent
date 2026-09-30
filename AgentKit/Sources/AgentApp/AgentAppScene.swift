@@ -1,5 +1,6 @@
 import AgentUI
 import SwiftUI
+import WebTools
 
 /// The app's scenes: the chat window and the ライブラリ window (agents, skills and procedures, ⌘L).
 /// The browser, the approvals and the working folders exist once (Composition), and a web page can

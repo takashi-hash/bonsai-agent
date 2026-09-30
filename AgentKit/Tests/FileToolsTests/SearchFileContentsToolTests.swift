@@ -1,6 +1,8 @@
 import DocumentFixtures
 import FileTools
+import Foundation
 import Testing
+import ToolKit
 
 struct SearchFileContentsToolTests {
     @Test func findsFilesByWhatTheySayWithASnippet() async throws {

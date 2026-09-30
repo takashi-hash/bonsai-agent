@@ -1,5 +1,3 @@
-import Foundation
-
 /// The JSON-RPC 2.0 messages MCP is made of, one per line. A request carries an id and gets a
 /// response with the same id; a notification has none. Ours are numbered; a server's (it may
 /// ask `ping`) may be numbers or strings and are echoed back as they came.

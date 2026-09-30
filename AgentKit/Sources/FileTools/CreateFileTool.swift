@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// Creates a new file. Never overwrites: an existing file is an error that points to edit_file.

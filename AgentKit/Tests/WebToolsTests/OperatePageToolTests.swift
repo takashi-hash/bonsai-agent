@@ -1,5 +1,6 @@
 import Testing
 import ToolKit
+import WebKit
 import WebTools
 
 @MainActor

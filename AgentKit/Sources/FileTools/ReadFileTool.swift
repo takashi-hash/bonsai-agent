@@ -1,4 +1,3 @@
-import Foundation
 import ToolKit
 
 /// Returns a slice of the text, not the whole file: the model reads about 110 tokens/s
