@@ -131,6 +131,31 @@ struct ChatModelTests {
         #expect(model.messages.map(\.text) == ["二つ目", "はい"])
     }
 
+    /// While the conversation is in use (here it is being handed over) no other one can be shown:
+    /// what is running would finish on a conversation that is no longer on screen.
+    @Test func cannotLeaveTheConversationWhileItIsInUse() async throws {
+        let stats = TurnStats(seconds: 1, passes: [PassStats(cachedPromptTokens: 1_800, newPromptTokens: 200, generatedTokens: 50)])
+        let model = ChatModel(compaction: Compaction(limit: 2_050, compactor: ScriptedCompactor(result: [], delay: .milliseconds(50)))) { _ in
+            ScriptedConversation(events: [.text("答え"), .finished(stats)])
+        }
+        await model.begin()
+        model.input = "質問"
+        await model.send()?.value
+        let current = model.conversations.currentID
+        #expect(model.isCompacting)
+        #expect(!model.canSwitch)
+        #expect(model.canStop)
+
+        await model.newConversation()
+        await model.delete(current)
+
+        #expect(model.conversations.currentID == current)
+        #expect(model.conversations.records.count == 1)
+        await model.handover?.task?.value
+        #expect(model.canSwitch)
+        #expect(model.messages.last?.text.contains("整理") == true)
+    }
+
     /// The row offers 元に戻す after a tool changed something; the model hears about it with the next message.
     @Test func undoTakesBackAToolCallAndTellsTheModel() async throws {
         let undoer = FakeUndoer()
@@ -171,6 +196,21 @@ struct ChatModelTests {
         #expect(model.messages.last?.text == "止めました")
     }
 
+    /// Text is shown in batches: what came since the last one is still shown when the answer is stopped.
+    @Test func stopKeepsTheTextThatWasNotShownYet() async throws {
+        let sent = SentMessages()
+        let model = ChatModel { _ in ScriptedConversation(events: [.text("途中まで")], received: sent, hangs: true) }
+        await model.begin()
+        model.input = "長い話をして"
+        let answer = model.send()
+        for _ in 0..<1_000 where await sent.all.isEmpty {
+            await Task.yield()
+        }
+        model.stop()
+        await answer?.value
+        #expect(model.messages.map(\.text) == ["長い話をして", "途中まで", "止めました"])
+    }
+
     /// A procedure the person started runs beside the conversation: its card follows the steps and
     /// offers 元に戻す, the record keeps the card, the model hears what the run made with the next
     /// message, and another run meanwhile is refused with a notice.
@@ -205,6 +245,31 @@ struct ChatModelTests {
         #expect(model.conversations.current.transcript == model.transcript, "the record keeps the card")
         await model.send()?.value
         #expect(await sent.all == ["［定型処理「monthly-report」を実行しました: 8 件を読み、報告.docx を書きました（2 段、1.8 秒）］\nありがとう"])
+    }
+
+    /// Return and the send button: "/name" alone starts that procedure with its defaults, and the
+    /// input is cleared once the run has started (kept when it could not); anything else is a
+    /// message for the model.
+    @Test func submitStartsAProcedureNamedAloneAndSendsAnythingElse() async throws {
+        let sent = SentMessages()
+        let done = ProcedureResult(summary: "できました", outputs: [], seconds: 0.1)
+        let model = ChatModel(procedures: ScriptedProcedures(events: [.finished(done)])) { _ in
+            ScriptedConversation(events: [.text("はい"), .finished(TurnStats(seconds: 0.5, passes: []))], received: sent)
+        }
+        model.input = "/monthly-report"
+        #expect(model.submit(procedures: [Self.report]) == nil, "not before the model is ready")
+        #expect(model.input == "/monthly-report")
+
+        await model.begin()
+        await model.submit(procedures: [Self.report])?.value
+        #expect(model.input.isEmpty)
+        guard case .procedure = model.messages.first?.kind else {
+            Issue.record("expected a procedure card, got \(String(describing: model.messages.first?.kind))")
+            return
+        }
+        model.input = "/monthly-report 先月分"
+        await model.submit(procedures: [Self.report])?.value
+        #expect(await sent.all.last?.hasSuffix("/monthly-report 先月分") == true)
     }
 
     /// A run that wrote its file and then failed (its 検査する did not pass, the usual failure)

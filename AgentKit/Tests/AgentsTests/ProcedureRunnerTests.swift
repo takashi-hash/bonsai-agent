@@ -63,6 +63,12 @@ struct ProcedureRunnerTests {
 
     /// A check that fails names what is missing; the file it left makes the next run's write say
     /// what to do; a name no file has is refused before anything runs.
+    /// A run that read no files (it started with 子に頼む) says nothing about files it did not read.
+    @Test func theSummaryLeavesOutFilesWhenNoneWereRead() {
+        #expect(ProcedureRunner.summary(files: 0, written: "報告.md", steps: 4, seconds: 9) == "報告.md を書きました（4 段、9.0 秒）")
+        #expect(ProcedureRunner.summary(files: 0, written: nil, steps: 2, seconds: 3) == "終わりました（2 段、3.0 秒）")
+    }
+
     @Test func aFailedCheckAnExistingOutputAndAnUnknownNameThrow() async throws {
         let test = try TestWorkspace()
         defer { test.remove() }

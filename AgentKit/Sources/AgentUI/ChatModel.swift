@@ -84,6 +84,23 @@ final class ChatModel {
         !isAnswering && !isUndoing && !isRunningProcedure
     }
 
+    /// Whether another conversation can be shown now (a new one, another one, the next one after
+    /// this is removed): not while this one is starting or in use (an answer, a procedure, an undo,
+    /// the handover), which would then finish on a conversation that is no longer shown.
+    var canSwitch: Bool {
+        status != .loading && !isAnswering && !isRunningProcedure && !isUndoing && !isCompacting
+    }
+
+    /// Whether 新しい会話 works now: as `canSwitch`, and not before the model is ready.
+    var canStartOver: Bool {
+        canSwitch && status == .ready
+    }
+
+    /// Whether there is something for 停止 to stop: an answer, a procedure or the handover.
+    var canStop: Bool {
+        isAnswering || isRunningProcedure || isCompacting
+    }
+
     /// Starts the current conversation; after a failure, tries again. A conversation used before
     /// starts from its history (read again with the first message).
     func begin() async {
@@ -101,23 +118,21 @@ final class ChatModel {
 
     /// Starts over in a new conversation; the old one stays in the list.
     func newConversation() async {
-        guard !isAnswering, !isRunningProcedure else { return }
+        guard canStartOver else { return }
         conversations.startNew()
         await show(conversations.current)
     }
 
     /// Shows another conversation and starts it from its history.
     func open(_ id: UUID) async {
-        guard !isAnswering, !isRunningProcedure, id != conversations.currentID, let record = conversations.record(id) else {
-            return
-        }
+        guard canSwitch, id != conversations.currentID, let record = conversations.record(id) else { return }
         conversations.open(id)
         await show(record)
     }
 
     /// Removes a conversation; when it was the one shown, the one used last is shown.
     func delete(_ id: UUID) async {
-        guard !isAnswering, !isRunningProcedure else { return }
+        guard canSwitch else { return }
         let wasCurrent = id == conversations.currentID
         conversations.remove(id)
         if wasCurrent { await show(conversations.current) }
@@ -139,6 +154,17 @@ final class ChatModel {
         input = prefix + input
     }
 
+    /// Return and the send button: "/name" alone starts that procedure with its defaults (the input
+    /// is cleared once the run has started); anything else is a message for the model. Returns the
+    /// task of what it started, so tests can wait for it.
+    @discardableResult
+    func submit(procedures definitions: [ProcedureDefinition]) -> Task<Void, Never>? {
+        guard let procedure = SlashProcedure.parse(input, procedures: definitions) else { return send() }
+        let run = runProcedure(procedure, inputs: [:])
+        if run != nil { input = "" }
+        return run
+    }
+
     /// Returns the task that runs the answer, so tests can wait for it.
     @discardableResult
     func send() -> Task<Void, Never>? {
@@ -154,6 +180,7 @@ final class ChatModel {
             // thread busy laying out the whole growing message (measured on a long code answer).
             var pending = ""
             var shown = ContinuousClock.now
+            var failure: (any Error)?
             do {
                 for try await event in conversation.send(message) {
                     if case .text(let piece) = event {
@@ -173,11 +200,13 @@ final class ChatModel {
                         transcript.markUndoable(call.id)
                     }
                 }
-            } catch where !Task.isCancelled {
-                if !pending.isEmpty { transcript.apply(.text(pending)) }
-                transcript.addNotice("エラー: \(error)", isError: true)
             } catch {
-                if !pending.isEmpty { transcript.apply(.text(pending)) }
+                failure = error
+            }
+            // However the answer ended (a stopped stream just ends): the text since the last batch.
+            if !pending.isEmpty { transcript.apply(.text(pending)) }
+            if let failure, !Task.isCancelled {
+                transcript.addNotice("エラー: \(failure)", isError: true)
             }
             if Task.isCancelled {
                 transcript.stopRunningTools()

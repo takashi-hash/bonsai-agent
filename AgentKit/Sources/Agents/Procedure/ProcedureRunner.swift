@@ -106,10 +106,16 @@ public struct ProcedureRunner: ProcedureRunning {
     }
 
     /// One line for the person, what the run did (the card and the note to the model carry the
-    /// name): 3 件を読み、月次報告-2026-09.docx を書きました（5 段、42.3 秒）. Every run reads files,
-    /// as a definition starts with 集める; only some write one.
+    /// name): 3 件を読み、月次報告-2026-09.docx を書きました（5 段、42.3 秒）. A run that started with
+    /// 子に頼む read no files and says nothing about them; only some runs write a file.
     static func summary(files: Int, written: String?, steps: Int, seconds: Double) -> String {
-        let done = written.map { "\(files) 件を読み、\($0) を書きました" } ?? "\(files) 件を読みました"
+        let done =
+            switch (files > 0, written) {
+            case (true, let written?): "\(files) 件を読み、\(written) を書きました"
+            case (true, nil): "\(files) 件を読みました"
+            case (false, let written?): "\(written) を書きました"
+            case (false, nil): "終わりました"
+            }
         return "\(done)（\(steps) 段、\(String(format: "%.1f", seconds)) 秒）"
     }
 }

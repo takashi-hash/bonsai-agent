@@ -142,6 +142,15 @@ public final class AgentDirectory {
         await reload()
     }
 
+    /// Copies a definition that came with the app into the person's folder at its place (an
+    /// existing file is kept) and reads the definitions again, so the window shows the copy, which
+    /// replaces the app's own, at once. Returns the copy.
+    func copyBuiltIn(_ file: URL) async throws -> URL {
+        let copy = try Definitions.copy(file, into: folder)
+        await reload()
+        return copy
+    }
+
     var listedAgents: [Agent] { agents.filter { listing.agents.contains($0.name) } }
     var otherAgents: [Agent] { agents.filter { !listing.agents.contains($0.name) } }
     var listedSkills: [Skill] { skills.filter { isListed($0) } }

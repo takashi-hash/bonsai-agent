@@ -25,7 +25,7 @@ struct ConversationSidebar: View {
                             .tag(record.id)
                             .contextMenu {
                                 Button("削除", role: .destructive) { Task { await model.delete(record.id) } }
-                                    .disabled(model.isAnswering)
+                                    .disabled(!model.canSwitch)
                             }
                     }
                 }

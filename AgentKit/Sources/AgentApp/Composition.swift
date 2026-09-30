@@ -59,13 +59,16 @@ enum Composition {
     /// children that name them get. Stopped when the app quits (saveForQuit).
     static let servers = MCPServerRegistry()
 
-    /// The definitions read at the last conversation start (with the person's marks for the
-    /// parent's lists, nil until they mark any, and the MCP servers' tools), the ones the
-    /// ライブラリ window shows; the runner takes the procedure to run and the children it may ask
-    /// from here, so 実行 runs what the person is looking at. A file saved since counts from the
-    /// next conversation.
+    /// The definitions read last, at a conversation start or when the person asked in the
+    /// ライブラリ window (with their marks for the parent's lists, nil until they mark any, and the
+    /// MCP servers' tools): the ones the window shows. The runner takes the procedure to run and
+    /// the children it may ask from here, so 実行 runs what the person is looking at.
     nonisolated private static let loaded = Mutex<(definitions: Definitions, listing: Listing?, serverTools: [any AgentTool])>(
         (Definitions(), nil, []))
+
+    /// The definitions the running conversation started with: it keeps them until the next one
+    /// starts, and the ライブラリ window says when the files have changed since.
+    private static var started = Definitions()
 
     /// Carries out the fixed procedures (Procedures/<name>.md, the app's own and the person's) step
     /// by step, asking the model only for the short pieces and a child agent where a step says so;
@@ -102,6 +105,7 @@ enum Composition {
         let listing = ListingStorage.load()
         let mcp = await servers.tools(for: definitions.servers, approver: approvals)
         loaded.withLock { $0 = (definitions, listing, mcp.tools) }
+        started = definitions
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser, extra: mcp.tools)
         show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, differ: false)
         return try await Assistant.startConversation(
@@ -111,14 +115,16 @@ enum Composition {
 
     /// Reads the definition files again and shows them in the ライブラリ window, with the MCP servers
     /// as a conversation start would have them (a new one starts, a changed one starts again). The
-    /// running conversation keeps the definitions it started with; the window says when they differ.
+    /// running conversation keeps the definitions it started with; the window says when they
+    /// differ. A procedure started from now on is what the window shows (it runs beside the
+    /// conversation, with children of its own).
     static func reloadDefinitions() async {
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
         let listing = ListingStorage.load()
         let mcp = await servers.tools(for: definitions.servers, approver: approvals)
+        loaded.withLock { $0 = (definitions, listing, mcp.tools) }
         let team = Assistant.teamForInspection(definitions, listing: listing, extra: mcp.tools)
-        let differ = loaded.withLock { $0.definitions } != definitions
-        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, differ: differ)
+        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, differ: started != definitions)
     }
 
     /// What the ライブラリ window shows: the definitions as they fit the tools, who has what, the

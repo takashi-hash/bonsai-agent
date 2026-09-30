@@ -175,6 +175,24 @@ struct AgentDirectoryTests {
         #expect(reloads == 1)
     }
 
+    /// A definition that came with the app is copied into the person's folder at its place, and
+    /// the definitions are read again so the window shows the copy.
+    @Test func copyingABuiltInDefinitionPutsItInThePersonsFolderAndReloads() async throws {
+        let base = FileManager.default.temporaryDirectory.appending(path: "library-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let builtIn = base.appending(path: "app/Agents/web.md")
+        try FileManager.default.createDirectory(at: builtIn.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.agent("web").definition.fileText.write(to: builtIn, atomically: true, encoding: .utf8)
+        var reloads = 0
+        let directory = AgentDirectory(folder: base.appending(path: "mine"), onReload: { reloads += 1 })
+
+        let copy = try await directory.copyBuiltIn(builtIn)
+
+        #expect(copy == base.appending(path: "mine/Agents/web.md"))
+        #expect(try String(contentsOf: copy, encoding: .utf8) == Self.agent("web").definition.fileText)
+        #expect(reloads == 1)
+    }
+
     /// The ライブラリ window's 実行 leaves the procedure and its inputs here; the chat takes them once.
     @Test func aProcedureChosenInTheLibraryWaitsForTheChatToTakeIt() {
         let directory = Self.directory()

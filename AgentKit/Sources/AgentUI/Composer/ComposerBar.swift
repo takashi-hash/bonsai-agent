@@ -42,7 +42,7 @@ struct ComposerBar: View {
                 }
                 Composer(
                     text: $model.input, suggestions: suggestions, isEnabled: model.status == .ready && !isDropTarget,
-                    canSend: model.canSend, isAnswering: model.isAnswering || model.isCompacting || model.isRunningProcedure,
+                    canSend: model.canSend, isAnswering: model.canStop,
                     isDropTarget: isDropTarget, focus: focus,
                     onSend: onSend,
                     onStop: {

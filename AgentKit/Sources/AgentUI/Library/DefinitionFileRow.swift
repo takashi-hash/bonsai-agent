@@ -14,7 +14,7 @@ struct DefinitionFileRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 if directory.isBuiltIn(file) {
                     Text("アプリに入っているもの").font(.callout)
-                    Button("自分のフォルダに写して編集…") { copyAndReveal() }
+                    Button("自分のフォルダに写して編集…") { Task { await copyAndReveal() } }
                         .help("\(directory.folder.path) に写して Finder で表示する。写したものが新しい会話から使われる")
                 } else {
                     Text((file.path as NSString).abbreviatingWithTildeInPath).font(.callout).lineLimit(2).truncationMode(.middle)
@@ -28,9 +28,9 @@ struct DefinitionFileRow: View {
         }
     }
 
-    private func copyAndReveal() {
+    private func copyAndReveal() async {
         do {
-            let copy = try Definitions.copy(file, into: directory.folder)
+            let copy = try await directory.copyBuiltIn(file)
             NSWorkspace.shared.activateFileViewerSelecting([copy])
         } catch {
             failure = "写せませんでした: \(error.localizedDescription)"

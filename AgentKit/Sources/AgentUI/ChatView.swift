@@ -94,12 +94,6 @@ public struct ChatView: View {
     /// The sidebar (260), the conversation and the page.
     static let widthWithPage: CGFloat = 260 + conversationWidth + pageWidth
 
-    /// Not while an answer is being written or a procedure runs (the files may still be in use)
-    /// and not before the model is ready.
-    private var canStartOver: Bool {
-        !model.isAnswering && !model.isRunningProcedure && model.status == .ready
-    }
-
     /// Drops the conversation and whatever the tools were waiting for, and starts a new one. The
     /// toolbar button and the File menu's 新しい会話 (⌘N) both do this.
     private func startOver() {
@@ -109,17 +103,7 @@ public struct ChatView: View {
 
     /// What the File menu's 新しい会話 does in this window: nothing while it cannot start over.
     private var newConversation: NewConversationAction.Value? {
-        canStartOver ? { startOver() } : nil
-    }
-
-    /// Return and the send button: "/name" alone starts that procedure with its defaults (the
-    /// input is cleared once the run has started); anything else is a message for the model.
-    private func submit() {
-        if let procedure = SlashProcedure.parse(model.input, procedures: agents.procedures) {
-            if model.runProcedure(procedure, inputs: [:]) != nil { model.input = "" }
-        } else {
-            model.send()
-        }
+        model.canStartOver ? { startOver() } : nil
     }
 
     private var conversation: some View {
@@ -127,7 +111,7 @@ public struct ChatView: View {
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(
                     model: model, approvals: approvals, folders: folders, suggestions: agents.suggestions(for: model.input),
-                    isDropTarget: isDropTarget, focus: $composerFocused, onSend: submit)
+                    isDropTarget: isDropTarget, focus: $composerFocused, onSend: { model.submit(procedures: agents.procedures) })
             }
             .modifier(
                 FileAttachmentTarget(
@@ -155,7 +139,7 @@ public struct ChatView: View {
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
             Button("新しい会話", systemImage: "square.and.pencil", action: startOver)
-                .disabled(!canStartOver)
+                .disabled(!model.canStartOver)
                 .help("新しい会話（⌘N）")
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
