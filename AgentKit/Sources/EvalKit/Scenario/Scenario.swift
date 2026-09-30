@@ -1,7 +1,7 @@
 /// One evaluation case: files to start with, what the person says, and what must be true
 /// afterwards. Stored as JSON in Evals/scenarios. `expect` checks decide pass/fail;
 /// `advisory` checks are recorded as quality signals but do not fail the case.
-public struct Scenario: Codable, Sendable {
+public struct Scenario: Codable, Sendable, SchemaKeyed {
     public var id: String
     public var title: String
     public var tags: [String]
@@ -13,4 +13,12 @@ public struct Scenario: Codable, Sendable {
     public var turns: [Turn]
     public var final: StateExpectation?
     public var finalAdvisory: StateExpectation?
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, title, tags, fixture, approval, turns, final, finalAdvisory
+    }
+
+    static let nested: [CodingKeys: ScenarioSchema] = [
+        .fixture: Fixture.schema, .turns: .array(Turn.schema), .final: StateExpectation.schema, .finalAdvisory: StateExpectation.schema,
+    ]
 }

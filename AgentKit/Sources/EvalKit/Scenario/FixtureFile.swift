@@ -5,10 +5,14 @@ import DocumentFixtures
 /// "fixtures/glossary_server.py") whose contents are used as the text, for what is too long to
 /// write inside a scenario. "{definitions}" in the text stands for the scenario's definitions
 /// folder (a server's command line names a script there).
-public struct FixtureFile: Codable, Sendable {
+public struct FixtureFile: Codable, Sendable, SchemaKeyed {
     public var path: String
     public var text: String?
     public var copy: String?
     /// Defaults to text. Other formats test the readers (docx, rtf, pdf, png).
     public var format: DocumentFixtures.Format?
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case path, text, copy, format
+    }
 }

@@ -1,5 +1,5 @@
 /// One message from the person and what its answer must (or should) look like.
-public struct Turn: Codable, Sendable {
+public struct Turn: Codable, Sendable, SchemaKeyed {
     /// The working folders the person switches to before this message, the main one first
     /// (paths as in the fixture). Nil keeps them as they are.
     public var workingFolders: [String]?
@@ -12,4 +12,12 @@ public struct Turn: Codable, Sendable {
     public var user: String
     public var expect: TurnExpectation?
     public var advisory: TurnExpectation?
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case workingFolders, compact, procedure, user, expect, advisory
+    }
+
+    static let nested: [CodingKeys: ScenarioSchema] = [
+        .procedure: ProcedureCall.schema, .expect: TurnExpectation.schema, .advisory: TurnExpectation.schema,
+    ]
 }
