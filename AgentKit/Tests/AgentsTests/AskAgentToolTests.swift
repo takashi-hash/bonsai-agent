@@ -5,7 +5,8 @@ import ToolKit
 @testable import AgentCore
 @testable import Agents
 
-/// Asking a child: its steps are passed on to the chat, its answer comes back as a short report.
+/// Asking a child: its steps are passed on to the chat, its answer comes back as a short report;
+/// when its conversation stops with an error, the parent is told whose work stopped.
 struct AskAgentToolTests {
     @Test func returnsTheChildsAnswerAsAReportAndPassesOnItsSteps() async throws {
         let step = ToolInvocation(name: "open_page", displayName: "ページを開く", arguments: [:])
@@ -65,5 +66,27 @@ struct AskAgentToolTests {
             #expect(report.hasSuffix("別の方法を試さず、そのことを日本語でユーザーに伝えてください］"))
             await #expect(throws: TeamError.self) { try await tool.call(order) }
         }
+    }
+
+    /// The error of a child's conversation would read to the parent as a mistake in its own call.
+    /// It is told whose work stopped: for a tool the child lacks, to do that part itself and ask
+    /// the child only what its tools can do; for another error, not to ask the same again.
+    @Test func aChildWhoseConversationStopsIsNamedToTheParent() async {
+        func error(when stops: AgentError) async -> TeamError? {
+            let tool = AskAgentTool(listed: [ChildAgent.stub("terms")], all: [ChildAgent.stub("terms")]) { _ in
+                ScriptedChild(events: [.text("読んでみます。")], stops: stops)
+            }
+            return await #expect(throws: TeamError.self) {
+                try await tool.call(ToolArguments(["agent": .string("terms"), "task": .string("notes/a.md の略語を調べて")]))
+            }
+        }
+
+        #expect(
+            await error(when: .missingTool("read_file", has: ["glossary-lookup"]))?.description
+                == "terms はツール read_file を持っていないので、仕事が途中で止まりました（terms が使えるのは glossary-lookup）。"
+                + "read_file が要る部分は自分のツールで行い、terms には持っているツールでできることだけを頼んでください")
+        #expect(
+            await error(when: .rejectedToolCall("ツール create_file の呼び出しが途中で切れました"))?.description
+                == "terms の仕事が途中で止まりました: ツール create_file の呼び出しが途中で切れました。同じ頼み方は繰り返さず、頼む内容を変えるか、自分のツールで行ってください")
     }
 }

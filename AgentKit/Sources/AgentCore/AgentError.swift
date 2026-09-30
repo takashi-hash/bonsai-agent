@@ -2,6 +2,9 @@ public enum AgentError: Error, CustomStringConvertible {
     case modelNotFound(String)
     case busy
     case rejectedToolCall(String)
+    /// The model called a tool the conversation does not have, which ends the answer; `has` are
+    /// the names of the tools it does have, in the order the model was given them.
+    case missingTool(String, has: [String])
     case invalidRequest(String)
 
     public var description: String {
@@ -12,6 +15,9 @@ public enum AgentError: Error, CustomStringConvertible {
             "前の回答が終わる前に次のメッセージは送れません"
         case .rejectedToolCall(let detail):
             detail
+        case .missingTool(let name, let has):
+            "持っていないツール \(name) を呼ぼうとしました。"
+                + (has.isEmpty ? "この会話にツールはありません" : "使えるのは \(has.joined(separator: "、")) です")
         case .invalidRequest(let detail):
             detail
         }

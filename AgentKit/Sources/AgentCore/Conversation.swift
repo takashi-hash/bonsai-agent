@@ -12,6 +12,8 @@ public actor Conversation: AgentConversation {
     /// the session's async methods.
     nonisolated(unsafe) private let session: ChatSession
     private let dispatcher: ToolDispatcher
+    /// The names of its tools in the order the model was given them, named when it calls another.
+    private let toolNames: [String]
     /// The tokens one pass may write, named when a tool call was cut off there.
     private let outputLimit: Int?
     private var isAnswering = false
@@ -21,6 +23,7 @@ public actor Conversation: AgentConversation {
     ///   it again (after the prelude), or from a saved cache only what is new.
     init(container: ModelContainer, setup: SessionSetup, tools: [any AgentTool], start: SessionStart, history: [HistoryEntry]) {
         self.dispatcher = ToolDispatcher(tools: tools)
+        self.toolNames = tools.map(\.name)
         self.outputLimit = setup.parameters.maxTokens
         let messages = HistoryMessages.messages(history)
         switch start {
@@ -87,12 +90,12 @@ public actor Conversation: AgentConversation {
                 case .toolCall:
                     break  // the session runs it through the dispatcher and reports it there
                 case .rejectedToolCall(let rejection):
-                    throw AgentError.rejectedToolCall(ToolCallRejection.message(rejection, outputLimit: outputLimit))
+                    throw ToolCallRejection.error(rejection, tools: toolNames, outputLimit: outputLimit)
                 }
             }
         } catch let error as RejectedToolCallError {
             // The session ends the turn on a rejected call too, after the pass.
-            throw AgentError.rejectedToolCall(ToolCallRejection.message(error.rejection, outputLimit: outputLimit))
+            throw ToolCallRejection.error(error.rejection, tools: toolNames, outputLimit: outputLimit)
         }
         continuation.yield(.finished(TurnStats(seconds: Date().timeIntervalSince(start), passes: passes)))
     }

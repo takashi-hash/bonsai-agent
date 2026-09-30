@@ -9,7 +9,8 @@ import ToolKit
 /// (ToolEventRelay). It runs inside this call, so its changes are undone with this call, and the
 /// pages it reads and what the person refused count for the rest of the parent's answer (see
 /// ToolRunner). After a refusal, the same child is not asked again in this answer, like a refused
-/// card is not shown again.
+/// card is not shown again. When the child's conversation ends with an error of its own (its model
+/// called a tool the child lacks), the parent is told whose work stopped and what to do instead.
 struct AskAgentTool: AgentTool {
     /// What the model chooses from: one line each in the description.
     let listed: [ChildAgent]
@@ -40,12 +41,20 @@ struct AskAgentTool: AgentTool {
         let refusalsBefore = turn?.refusals ?? 0
         var answer = ""
         let request = ChildRequest.forChild(task, writesFiles: child.setup.tools.contains { $0 is CreateFileTool })
-        for try await event in try await start(child).send(request) {
-            if case .text(let piece) = event {
-                answer += piece
-            } else {
-                ToolEventRelay.pass(event)
+        do {
+            for try await event in try await start(child).send(request) {
+                if case .text(let piece) = event {
+                    answer += piece
+                } else {
+                    ToolEventRelay.pass(event)
+                }
             }
+        } catch AgentError.missingTool(let tool, let has) {
+            // The parent reads an error as the result of its own call: say whose work stopped and
+            // what to do, or it takes the reason for a mistake of its own, or asks the same again.
+            throw TeamError.childLacksTool(name, tool: tool, has: has)
+        } catch let error as AgentError {
+            throw TeamError.childStopped(name, reason: error.description)
         }
         let refused = (turn?.refusals ?? 0) > refusalsBefore
         if refused { turn?.remember(refusedKey) }
