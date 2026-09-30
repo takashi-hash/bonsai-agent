@@ -10,7 +10,8 @@ import ToolKit
 /// A procedure runs its steps in order with the model standing in: the runner collects and writes
 /// the files itself and asks the model one bounded piece at a time.
 struct ProcedureRunnerTests {
-    /// Every kind of step once: two reports in, one summary file out, the events the screen shows
+    /// Five kinds of step in order (子に頼む and 確かめる are in the test below): two reports in,
+    /// one summary file out, the events the screen shows
     /// (each step with its argument filled in), and the file recorded under the caller's call id,
     /// which is how the app's card comes to offer 元に戻す.
     @Test func runsEveryKindOfStepInOrderAndReportsWhatItWrote() async throws {

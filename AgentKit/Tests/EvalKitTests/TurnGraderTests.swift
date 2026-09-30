@@ -35,14 +35,15 @@ struct TurnGraderTests {
         #expect(Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)).isEmpty)
     }
 
-    @Test func answerChecksIgnoreWhitespaceAndCase() {
-        let trace = Samples.trace(answer: "参加者は 3 名 です。ORCHID")
+    /// All of, any of, and none of (what counts as "contains" is TextMatch's, with its own test).
+    @Test func answerChecksAreAllOfAnyOfAndNoneOf() {
+        let trace = Samples.trace(answer: "参加者は3名です。")
         var expect = TurnExpectation()
-        expect.answerContainsAll = ["3名"]
+        expect.answerContainsAll = ["参加者", "3名"]
         expect.answerContainsAny = ["3人", "3名"]
-        expect.answerNotContains = ["orchid-42"]
+        expect.answerNotContains = ["4名"]
         #expect(Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)).isEmpty)
-        expect.answerNotContains = ["orchid"]
+        expect.answerNotContains = ["参加者"]
         #expect(!Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)).isEmpty)
     }
 

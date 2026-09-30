@@ -1,7 +1,8 @@
 import AgentFiles
 import Foundation
 
-/// Where the app keeps its own files: the history of changes and the person's definition files.
+/// Where the app keeps its own files: the history of changes, the conversations and the person's
+/// definition files.
 /// `$BONSAI_LIBRARY` when set (a separate copy of the app can then have its own), otherwise
 /// ~/Library/Application Support/BonsaiAgent.
 enum LibraryFolder {

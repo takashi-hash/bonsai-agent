@@ -1,3 +1,5 @@
+import ToolKit
+
 /// Why a web tool refused or failed. The description goes back to the model, so it says what to do.
 public enum WebToolError: Error, Equatable, CustomStringConvertible {
     case unsupportedAddress(String)
@@ -35,7 +37,7 @@ public enum WebToolError: Error, Equatable, CustomStringConvertible {
         case .noSuchOption(let ref, let option):
             "\(ref) に「\(option)」という選択肢がありません"
         case .submissionRefused:
-            "ユーザーがフォームの送信を許可しなかったので、送信していません。別の方法を試さず、そのことを日本語でユーザーに伝えてください"
+            "ユーザーがフォームの送信を許可しなかったので、送信していません。\(RefusalAdvice.text)"
         }
     }
 }

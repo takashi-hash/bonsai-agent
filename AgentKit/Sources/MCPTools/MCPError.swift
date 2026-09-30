@@ -1,3 +1,5 @@
+import ToolKit
+
 /// Why a server's tool could not be given to an agent or could not run. What a call throws goes
 /// back to the model, so it says what to do; what starting or listing throws is shown to the
 /// person in the library, next to the server's file.
@@ -41,7 +43,7 @@ public enum MCPError: Error, Equatable, CustomStringConvertible {
         case .invalidParameterName(let tool, let parameter):
             "ツール \(tool) の引数「\(parameter)」の名前は英数字・_・- だけにしてください"
         case .refused:
-            "ユーザーが MCP のツールの実行を断りました。別の方法を試さず、そのことを日本語でユーザーに伝えてください"
+            "ユーザーが MCP のツールの実行を断りました。\(RefusalAdvice.text)"
         }
     }
 }

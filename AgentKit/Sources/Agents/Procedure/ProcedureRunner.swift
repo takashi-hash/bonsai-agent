@@ -49,20 +49,9 @@ public struct ProcedureRunner: ProcedureRunning {
         self.procedures = procedures
     }
 
-    /// Like AnswerStream: the work runs in a task, the stream ends when it returns and fails with
-    /// what it throws; stopping the stream cancels the task, and with it a running ask.
+    /// Stopping the stream cancels the run, and with it a running ask (AnswerStream).
     public func run(_ name: String, inputs: [String: String]) -> AsyncThrowingStream<ProcedureEvent, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    try await perform(name, inputs: inputs, into: continuation)
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        AnswerStream.run { try await perform(name, inputs: inputs, into: $0) }
     }
 
     private func perform(

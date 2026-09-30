@@ -11,11 +11,4 @@ public struct FixtureFile: Codable, Sendable {
     public var copy: String?
     /// Defaults to text. Other formats test the readers (docx, rtf, pdf, png).
     public var format: DocumentFixtures.Format?
-
-    public init(path: String, text: String?, copy: String? = nil, format: DocumentFixtures.Format?) {
-        self.path = path
-        self.text = text
-        self.copy = copy
-        self.format = format
-    }
 }

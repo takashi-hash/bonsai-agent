@@ -23,7 +23,7 @@ public struct ScenarioRunner: Sendable {
     let turnTimeout: Double
 
     public init(
-        turnTimeout: Double = 300, handover: Handover? = nil, runProcedure: RunProcedure? = nil,
+        turnTimeout: Double = TurnRecorder.defaultTimeout, handover: Handover? = nil, runProcedure: RunProcedure? = nil,
         makeConversation: @escaping Factory
     ) {
         self.turnTimeout = turnTimeout

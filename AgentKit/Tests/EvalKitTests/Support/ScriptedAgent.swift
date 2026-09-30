@@ -1,15 +1,12 @@
 import AgentCore
-import Foundation
-import Agents
 import FileTools
+import Foundation
 import ToolKit
-import WebTools
 
-/// Stands in for the model: calls one of the real tools (file or web), then answers.
+/// Stands in for the model: calls one of the real file tools, then answers.
 /// Lets the whole run → record → grade path be tested in milliseconds.
 struct ScriptedAgent: AgentConversation {
     let workspace: FileWorkspace
-    let browser: WebBrowser
     let toolName: String?
     let arguments: [String: ToolArguments.Value]
     let answer: String
@@ -22,7 +19,9 @@ struct ScriptedAgent: AgentConversation {
 
     func send(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         AnswerStream.run { continuation in
-            let tools = Assistant.tools(workspace: workspace, browser: browser)
+            let tools: [any AgentTool] = [
+                ListFolderTool(workspace: workspace), CreateFileTool(workspace: workspace), MoveToTrashTool(workspace: workspace),
+            ]
             if let toolName, let tool = tools.first(where: { $0.name == toolName }) {
                 let call = ToolInvocation(name: tool.name, displayName: tool.displayName, arguments: arguments)
                 continuation.yield(.toolStarted(call))

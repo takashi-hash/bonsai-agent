@@ -37,7 +37,7 @@ public enum Assistant {
     /// every web question to the web agent took twice as long in the evals
     /// (the child writes a report, then the parent writes the answer), so the parent reads one or
     /// two pages itself and asks the web agent for longer research.
-    public static func tools(workspace: FileWorkspace, browser: WebBrowser) -> [any AgentTool] {
+    static func tools(workspace: FileWorkspace, browser: WebBrowser) -> [any AgentTool] {
         [
             ListFolderTool(workspace: workspace),
             SearchFileNamesTool(workspace: workspace),

@@ -78,6 +78,8 @@ let package = Package(
             exclude: ["Support/fake_mcp_server.py"]),
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "AgentCore", "FileTools", "ToolKit", "AgentFiles"]),
         .testTarget(name: "AgentUITests", dependencies: ["AgentUI", "AgentCore", "ToolKit", "AgentFiles"]),
+        // Agents (the same layer as EvalKit) only for ScenarioDatasetTests, which checks the scenario
+        // files against the tools the shipped agents have.
         .testTarget(name: "EvalKitTests", dependencies: ["EvalKit", "Agents", "AgentCore", "FileTools", "ToolKit", "AgentFiles"]),
     ]
 )

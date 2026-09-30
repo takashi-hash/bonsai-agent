@@ -1,3 +1,5 @@
+import ToolKit
+
 /// Why a command tool did not run or did not succeed. The description goes back to the model.
 public enum CommandToolError: Error, Equatable, CustomStringConvertible {
     /// The program the file names is not on this Mac (any more).
@@ -14,7 +16,7 @@ public enum CommandToolError: Error, Equatable, CustomStringConvertible {
         case .programNotFound(let program):
             "プログラム「\(program)」が見つかりません"
         case .refused:
-            "ユーザーがコマンドの実行を断りました。別の方法を試さず、そのことを日本語でユーザーに伝えてください"
+            "ユーザーがコマンドの実行を断りました。\(RefusalAdvice.text)"
         case .failed(let status, let output):
             "コマンドが失敗しました（終了コード \(status)）" + (output.isEmpty ? "" : "\n\(output)")
         case .timedOut(let seconds):

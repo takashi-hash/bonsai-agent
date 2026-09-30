@@ -4,9 +4,12 @@ import Foundation
 /// Records one turn as a `TurnTrace`: a message sent to the conversation, or a procedure run in
 /// its place. Gives up after `timeout` seconds; the trace then carries a timeout error.
 public enum TurnRecorder {
+    /// How long one turn may take, in seconds, unless the caller says otherwise.
+    public static let defaultTimeout: Double = 300
+
     /// Sends one message and records what comes back.
     public static func record(
-        _ conversation: any AgentConversation, user: String, timeout: Double = 300
+        _ conversation: any AgentConversation, user: String, timeout: Double = defaultTimeout
     ) async -> TurnTrace {
         await record(TurnTrace(user: user), timeout: timeout) { trace, start in
             for try await event in conversation.send(user) {
@@ -37,7 +40,7 @@ public enum TurnRecorder {
     /// Runs a procedure in place of a message and records what it ended with: the summary stands
     /// as the answer, so the turn is graded like any other. `user` is only the label ("/report").
     public static func record(
-        procedure: String, user: String, timeout: Double = 300,
+        procedure: String, user: String, timeout: Double,
         run: @escaping @Sendable () async throws -> ProcedureResult
     ) async -> TurnTrace {
         var trace = TurnTrace(user: user)

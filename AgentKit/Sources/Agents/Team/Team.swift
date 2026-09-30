@@ -56,7 +56,7 @@ public struct Team: Sendable {
                 problems.append(error)
             }
         }
-        let parentSkills = skills.filter { Set($0.tools).isSubset(of: parentTools) }
+        let parentSkills = skills.filter { $0.toolsMissing(from: parentTools).isEmpty }
         let listing = listing ?? Listing.byName(agents: children.map(\.definition), skills: parentSkills)
         let listedNames = Set(listing.agents(among: children.map(\.definition)).map(\.name))
         self.children = children

@@ -8,7 +8,7 @@
 enum ChildRequest {
     /// The headings of a report, in order.
     static let headings = ["結論", "根拠", "出典", "未確認"]
-    /// About as long as the parent should read for one report (about a fifth of ChildReport.limit).
+    /// About as long as the parent should read for one report (about a third of ChildReport.limit).
     static let characters = 600
     /// Where a child puts a long result, inside the main working folder.
     static let notesFolder = "作業メモ"

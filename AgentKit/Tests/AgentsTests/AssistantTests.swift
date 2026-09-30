@@ -27,7 +27,7 @@ struct AssistantTests {
 
     /// The template re-renders tool calls with arguments sorted by name. The model writes the main
     /// required argument first, so that argument must also come first alphabetically; otherwise the
-    /// re-rendered history differs from what the model wrote and the whole conversation is re-read.
+    /// re-rendered call differs from what the model wrote (see AgentTool.parameters).
     @Test func theAlphabeticallyFirstArgumentIsRequired() {
         for tool in setups.flatMap(\.tools) where tool.parameters.count >= 2 {
             let first = tool.parameters.min { $0.name < $1.name }!
