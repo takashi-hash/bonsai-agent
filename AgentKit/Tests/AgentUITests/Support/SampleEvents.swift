@@ -5,7 +5,7 @@ import ToolKit
 enum SampleEvents {
     static let createCall = ToolInvocation(
         name: "create_file", displayName: "ファイルを作る",
-        arguments: ["path": .string("memo.txt"), "text": .string("会議は10時から")])
+        arguments: ["path": .string("memo.txt"), "text": .string("会議は10時から")], shownArgument: "memo.txt")
 
     static let answerWithTool: [AgentEvent] = [
         .toolStarted(createCall),

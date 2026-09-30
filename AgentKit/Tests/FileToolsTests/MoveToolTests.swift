@@ -21,6 +21,13 @@ struct MoveToolTests {
         #expect(test.exists("archive/old.txt") && !test.exists("old.txt"))
     }
 
+    /// A move is about two things, so its row in the chat shows both.
+    @Test func isShownAsFromAndTo() throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
+        #expect(MoveTool(workspace: test.workspace).shownArgument(in: ["from": .string("old.txt"), "to": .string("archive")]) == "old.txt → archive")
+    }
+
     @Test func neverOverwrites() async throws {
         let test = try TestWorkspace()
         defer { test.remove() }

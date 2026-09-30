@@ -14,6 +14,11 @@ public protocol AgentTool: Sendable {
     /// The SF Symbol shown in front of the call in the chat. Defaults to a wrench.
     var symbol: String { get }
 
+    /// The parameters whose values stand for a call in one line (the chat's row of the call), in
+    /// the order shown. Defaults to the first text parameter the call must have, or else the first
+    /// text parameter; a tool whose call is about two things names both ("from → to" for a move).
+    var shownParameters: [String] { get }
+
     /// One short sentence saying what the tool does.
     var description: String { get }
 
@@ -35,4 +40,18 @@ public protocol AgentTool: Sendable {
 extension AgentTool {
     public var displayName: String { name }
     public var symbol: String { "wrench.and.screwdriver" }
+
+    public var shownParameters: [String] {
+        let text = parameters.filter { $0.kind == .string }
+        return (text.first(where: \.isRequired) ?? text.first).map { [$0.name] } ?? []
+    }
+
+    /// A call in one line for a person: the values of `shownParameters` that were given as text,
+    /// joined by " → "; nil when the call has none of them.
+    public func shownArgument(in arguments: [String: ToolArguments.Value]) -> String? {
+        let values = shownParameters.compactMap { name -> String? in
+            if case .string(let value)? = arguments[name] { value } else { nil }
+        }
+        return values.isEmpty ? nil : values.joined(separator: " → ")
+    }
 }

@@ -161,7 +161,7 @@ AgentFiles   → なし
 
 | やりたいこと | 場所 |
 |---|---|
-| ファイルのツールを足す | `Sources/FileTools/` に `AgentTool` を 1 ファイル（name・displayName・symbol・description・parameters・call）→ `Sources/Agents/Assistant.swift` の `tools` に 1 行 → `Tests/FileToolsTests/<ツール名>Tests.swift` にそのツールだけの動きのテスト → `Evals/scenarios` にお題 |
+| ファイルのツールを足す | `Sources/FileTools/` に `AgentTool` を 1 ファイル（name・displayName・symbol・description・parameters・call。会話の行に出す引数は、既定で最初の必須の文字列の引数。違うものを出すなら shownParameters）→ `Sources/Agents/Assistant.swift` の `tools` に 1 行 → `Tests/FileToolsTests/<ツール名>Tests.swift` にそのツールだけの動きのテスト → `Evals/scenarios` にお題 |
 | ファイルを見る・変えるツールを書く | パスは必ず `FileWorkspace.readable` で URL にする。変更は必ず `FileWorkspace` の変更メソッド（`createFile`・`editFile`・`move`・`makeFolder`・`moveToTrash`）で行う（範囲の確認と、元に戻すための記録がここで行われる）。`Tests/FileToolsTests/ToolAccessTests.swift`・`ToolUndoTests.swift` の表に 1 行足す |
 | 新しい種類の変更を足す | `Sources/FileTools/Changes/FileChanges.swift` に、変更と元に戻し方を一緒に書く（`Change` に 1 ケース）→ `FileWorkspace` に変更メソッド |
 | ウェブのツールを足す・変える | `Sources/WebTools/`（ページの操作は `WebBrowser`、待ち方は `PageLoader`・`PageTimeouts`、ページから取り出す JavaScript は `PageScripts`、モデルへの書き方は `PageReport`・`SearchReport`、検索先は `SearchEngine`）→ `Assistant.swift` の `tools` → テストは `Tests/WebToolsTests`（`TestSite` の手元のページで） |

@@ -52,6 +52,8 @@ struct UseSkillTool: AgentTool {
 
     /// The call as the chat shows it when the person named the skill ("/name …") instead of the model.
     static func invocation(_ skill: SkillDefinition) -> ToolInvocation {
-        ToolInvocation(name: toolName, displayName: toolDisplayName, symbol: toolSymbol, arguments: ["name": .string(skill.name)])
+        ToolInvocation(
+            name: toolName, displayName: toolDisplayName, symbol: toolSymbol, arguments: ["name": .string(skill.name)],
+            shownArgument: skill.name)
     }
 }

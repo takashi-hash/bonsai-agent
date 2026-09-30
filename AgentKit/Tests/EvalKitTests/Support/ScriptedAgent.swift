@@ -23,7 +23,7 @@ struct ScriptedAgent: AgentConversation {
                 ListFolderTool(workspace: workspace), CreateFileTool(workspace: workspace), MoveToTrashTool(workspace: workspace),
             ]
             if let toolName, let tool = tools.first(where: { $0.name == toolName }) {
-                let call = ToolInvocation(name: tool.name, displayName: tool.displayName, arguments: arguments)
+                let call = ToolInvocation(tool, arguments: arguments)
                 continuation.yield(.toolStarted(call))
                 let result: String
                 do { result = try await tool.call(ToolArguments(arguments)) } catch { result = "エラー: \(error)" }

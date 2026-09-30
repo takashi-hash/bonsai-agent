@@ -20,10 +20,9 @@ struct ToolDispatcher: Sendable {
         return { call in
             let name = call.function.name
             let arguments = ToolCallArguments.decode(call.function.arguments)
-            let tool = tools[name]
-            let invocation = ToolInvocation(
-                name: name, displayName: tool?.displayName ?? name, symbol: tool?.symbol ?? "questionmark",
-                arguments: arguments.values)
+            let invocation =
+                tools[name].map { ToolInvocation($0, arguments: arguments.values) }
+                ?? ToolInvocation(name: name, displayName: name, symbol: "questionmark", arguments: arguments.values)
             continuation.yield(.toolStarted(invocation))
             let started = Date()
             let result = await ToolRunner.run(

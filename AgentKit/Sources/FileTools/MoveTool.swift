@@ -17,6 +17,7 @@ public struct MoveTool: AgentTool {
         .required("from", .string, "元のパス"),
         .required("to", .string, "新しいパス。既存のフォルダを指定するとその中へ移す"),
     ]
+    public let shownParameters = ["from", "to"]
 
     public func call(_ arguments: ToolArguments) async throws -> String {
         let source = try await workspace.readable(try arguments.string("from"))
