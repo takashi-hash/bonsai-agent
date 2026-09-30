@@ -51,7 +51,7 @@ env:
 - **標準エラー出力**: 末尾 1,000 字を保持し、起動に失敗したときの理由に最後の行を付ける（「起動できません: 起動してすぐに終わりました: python3: can't open file …」）
 - **停止**: 標準入力を閉じてから SIGTERM（行儀のよいサーバーは入力の終わりで終わる）
 - **ライブラリ**: サーバーごとに、名前・載せたツール名・問題（起動できない理由、または載せなかったツールの理由）
-- **評価**: お題だけのサーバーは fixture に `{definitions}/MCP/<名前>.md` と本体のスクリプトで置く（`38-agents-mcp-tool`、真偽値と整数の引数は `39-agents-mcp-typed-args`）。テストは `Tests/MCPToolsTests/Support/fake_mcp_server.py`（標準ライブラリだけの小さなサーバー。`/usr/bin/python3`）で、ping・タイムアウト・切断・確認・使えない型・保持と起動し直しを確かめる
+- **評価**: お題だけのサーバーは fixture に `{definitions}/MCP/<名前>.md` と本体のスクリプトで置く（`38-agents-mcp-tool` は親が子に頼む道。真偽値と整数の引数は `39-agents-mcp-typed-args` で、子に `@terms` で直接頼み、1 ターンずつ `exact: true` と `limit: 1` を確かめる）。テストは `Tests/MCPToolsTests/Support/fake_mcp_server.py`（標準ライブラリだけの小さなサーバー。`/usr/bin/python3`）で、ping・タイムアウト・切断・確認・使えない型・保持と起動し直しを確かめる
 
 型の分け方（1 型 1 役割）: `MCPServerRegistry`（アプリのサーバー全部）→ `MCPServer`（ファイル 1 つ: 起動・一覧の保持・停止）→ `MCPClient`（プロトコル: 手順・id の突き合わせ・上限）→ `StdioTransport`（プロセスと行の読み書き。`MCPTransport` の実装）。一覧の 1 つは `MCPToolInfo`、引数の対応は `MCPToolSchema`、エージェントに渡す形は `MCPTool`（`AgentTool`）、メッセージの形は `JSONRPC`・`MCPMessages`、失敗は `MCPError`（日本語。呼び出しの失敗はモデルへ、起動と一覧の失敗はライブラリへ）。
 

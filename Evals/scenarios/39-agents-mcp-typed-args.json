@@ -1,6 +1,6 @@
 {
   "id": "agents.mcp-typed-args",
-  "title": "子がサーバーのツールに真偽値と整数の引数を渡す（anyOf で任意の真偽値）",
+  "title": "子がサーバーのツールに真偽値と整数の引数を渡す（anyOf で任意の真偽値。子に直接頼む）",
   "tags": [
     "agents",
     "mcp"
@@ -23,10 +23,9 @@
   },
   "turns": [
     {
-      "user": "terms エージェントに頼んで、用語集で QC と完全に一致する略語だけを探して（QCD のような前方一致は入れない）",
+      "user": "@terms QC と完全に一致する略語だけを探して（QCD のような前方一致は入れない）",
       "expect": {
         "toolsCalled": [
-          "ask_agent",
           "glossary-search"
         ],
         "toolArgs": [
@@ -38,13 +37,39 @@
         ],
         "answerContainsAny": [
           "品質管理課"
-        ],
-        "answerNotContains": [
-          "納期"
         ]
       },
       "advisory": {
-        "maxSeconds": 60
+        "maxToolCalls": 3,
+        "answerNotContains": [
+          "納期"
+        ],
+        "maxSeconds": 30
+      }
+    },
+    {
+      "user": "@terms 「品質」を含む用語を 1 件だけ探して",
+      "expect": {
+        "toolsCalled": [
+          "glossary-search"
+        ],
+        "toolArgs": [
+          {
+            "tool": "glossary-search",
+            "arg": "limit",
+            "equals": "1"
+          }
+        ],
+        "answerContainsAny": [
+          "品質管理課"
+        ]
+      },
+      "advisory": {
+        "maxToolCalls": 3,
+        "answerNotContains": [
+          "納期"
+        ],
+        "maxSeconds": 30
       }
     }
   ]
