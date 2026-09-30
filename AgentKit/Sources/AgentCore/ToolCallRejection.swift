@@ -16,18 +16,16 @@ enum ToolCallRejection {
     ///   is the usual case, a file too long to write in one go.
     static func error(_ rejection: RejectedToolCall, tools: [String], outputLimit: Int?) -> AgentError {
         let called = rejection.toolName ?? functionName(in: rejection.rawTextPreview)
+        if let called, !tools.contains(called) { return .missingTool(called, has: tools) }
         let name = called.map { "ツール \($0) " } ?? "ツール"
-        let unreadable = AgentError.rejectedToolCall("\(name)の呼び出しを読み取れませんでした（\(rejection.reason.rawValue)）")
         switch rejection.reason {
         case .incompleteOutput:
             let limit = outputLimit.map { "（1 回の出力の上限 \($0.formatted()) トークン）" } ?? ""
             return .rejectedToolCall("\(name)の呼び出しが途中で切れました\(limit)。ファイルを分けて作るか、短くしてください")
-        case .undeclaredTool, .malformedSyntax, .invalidArguments:
-            if let called, !tools.contains(called) { return .missingTool(called, has: tools) }
-            return rejection.reason == .invalidArguments
-                ? .rejectedToolCall("\(name)の引数が合いません。名前と型を確かめて呼び直してください") : unreadable
-        case .missingToolName, .resourceLimitExceeded:
-            return unreadable
+        case .invalidArguments:
+            return .rejectedToolCall("\(name)の引数が合いません。名前と型を確かめて呼び直してください")
+        case .undeclaredTool, .malformedSyntax, .missingToolName, .resourceLimitExceeded:
+            return .rejectedToolCall("\(name)の呼び出しを読み取れませんでした（\(rejection.reason.rawValue)）")
         }
     }
 

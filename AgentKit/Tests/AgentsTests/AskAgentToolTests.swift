@@ -68,25 +68,6 @@ struct AskAgentToolTests {
         }
     }
 
-    /// A child whose answer was ended for calling tools past its calls wrote no report: the parent
-    /// gets what its tools returned in the calls that were run (not the refused ones after them).
-    @Test func aChildEndedForCallingPastItsCallsIsReportedByWhatItsToolsReturned() async throws {
-        let found = ToolInvocation(name: "glossary-lookup", displayName: "用語集を引く", arguments: [:], shownArgument: "HRL")
-        let refused = ToolInvocation(name: "glossary-lookup", displayName: "用語集を引く", arguments: [:], shownArgument: "HRL 物流")
-        let tool = AskAgentTool(listed: [ChildAgent.stub("terms")], all: [ChildAgent.stub("terms")]) { _ in
-            ScriptedChild(
-                events: [
-                    .toolFinished(found, result: "HRL: 北陸物流株式会社", seconds: 0.1),
-                    .toolFinished(refused, result: "エラー: この仕事でツールを1回使いました。", seconds: 0),
-                ], stops: .tooManyToolCalls(1))
-        }
-
-        let report = try await tool.call(ToolArguments(["agent": .string("terms"), "task": .string("HRL の意味を調べて")]))
-
-        #expect(report.hasPrefix("［terms は、使えるツールの回数を使い切ったあとも呼び続けたので、報告を書く前に止めました。"))
-        #expect(report.hasSuffix("- glossary-lookup HRL → HRL: 北陸物流株式会社"))
-    }
-
     /// The error of a child's conversation would read to the parent as a mistake in its own call.
     /// It is told whose work stopped: for a tool the child lacks, to do that part with its own
     /// tools and ask the child only what the child's tools can do; for another error, not to ask

@@ -47,18 +47,15 @@ struct ToolRunnerTests {
         #expect(outerTurn.remembers("call_id"))
     }
 
-    /// An answer given inside a call (a child agent's) finds the budget of the answer the call
-    /// belongs to: what it spends is spent there (how much it may take is ToolCallBudget's rule).
-    @Test func anAnswerGivenInsideACallSpendsTheAnswersCalls() async throws {
+    /// While a tool runs, the budget of its answer is `ToolCallBudget.current`: an answer given inside
+    /// the call (a child agent's) spends from it.
+    @Test func aToolFindsTheBudgetOfItsAnswer() async throws {
         let budget = ToolCallBudget()
-        let inner: [String: any AgentTool] = ["inner_answer": InnerAnswerTool(calls: ToolCallBudget.perTurn)]
 
-        let allowed = try #require(
-            Int(try await ToolRunner.run(name: "inner_answer", arguments: ToolArguments([:]), tools: inner, callID: UUID(), budget: budget)))
+        _ = try await ToolRunner.run(name: "spend", arguments: ToolArguments([:]), tools: ["spend": BudgetSpendingTool()], callID: UUID(), budget: budget)
 
         var left = 0
         while try await budget.spend() == nil { left += 1 }
-        #expect(allowed > 0)
-        #expect(left == ToolCallBudget.perTurn - 1 - allowed)
+        #expect(left == ToolCallBudget.perTurn - 2)
     }
 }
