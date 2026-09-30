@@ -8,7 +8,8 @@ struct ConversationGroup: Identifiable, Equatable {
     var id: String { title }
 
     /// Newest first, split by when they were last used.
-    static func groups(_ records: [ConversationRecord], now: Date = Date(), calendar: Calendar = .current) -> [ConversationGroup] {
+    static func groups(_ records: [ConversationRecord], now: Date = Date()) -> [ConversationGroup] {
+        let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
         let week = calendar.date(byAdding: .day, value: -7, to: today)!

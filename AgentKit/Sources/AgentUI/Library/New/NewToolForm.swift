@@ -15,8 +15,6 @@ struct NewToolForm: View {
     @State private var confirms = true
     @State private var timeout = ToolDefinition.defaultTimeout
 
-    /// DefinitionLimits' number (not public); the check says it in words when it is passed.
-
     var body: some View {
         DefinitionForm(kind: .tool, onCreate: create, onCreated: onCreated) {
             VStack(alignment: .leading, spacing: 10) {

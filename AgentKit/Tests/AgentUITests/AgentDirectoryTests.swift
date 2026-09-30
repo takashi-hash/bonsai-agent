@@ -14,10 +14,11 @@ import Testing
 /// waits for the chat to take it.
 @MainActor
 struct AgentDirectoryTests {
-    static func agent(_ name: String, tools: [String] = [], file: String = "/definitions/Agents/agent.md") -> AgentDirectory.Agent {
+    static func agent(_ name: String, tools: [String] = []) -> AgentDirectory.Agent {
         AgentDirectory.Agent(
             definition: AgentDefinition(
-                name: name, description: "テスト用", tools: tools, skills: [], instructions: "", file: URL(fileURLWithPath: file)),
+                name: name, description: "テスト用", tools: tools, skills: [], instructions: "",
+                file: URL(fileURLWithPath: "/definitions/Agents/\(name).md")),
             skills: [])
     }
 
@@ -64,7 +65,7 @@ struct AgentDirectoryTests {
 
     @Test func typingAnAtOrASlashOffersTheNamesThatMatch() {
         let directory = Self.directory(
-            agents: [Self.agent("web", file: "/app/BuiltIn/Agents/web.md"), Self.agent("files", file: "/definitions/Agents/files.md")],
+            agents: [Self.agent("web"), Self.agent("files")],
             skills: [Self.skill("weather"), Self.skill("notes"), Self.skill("drafts", readableByParent: false)],
             procedures: [Self.procedure("monthly-report")])
 
@@ -75,8 +76,12 @@ struct AgentDirectoryTests {
         #expect(directory.suggestions(for: "/m").map(\.description) == ["報告書を作る"])
         #expect(directory.suggestions(for: "@web 天気").isEmpty)
         #expect(directory.suggestions(for: "天気").isEmpty)
-        #expect(directory.isBuiltIn(directory.agents[0].definition.file))
-        #expect(!directory.isBuiltIn(directory.agents[1].definition.file))
+    }
+
+    @Test func aDefinitionOutsideThePersonsFolderCameWithTheApp() {
+        let directory = Self.directory()
+        #expect(directory.isBuiltIn(URL(fileURLWithPath: "/app/BuiltIn/Agents/web.md")))
+        #expect(!directory.isBuiltIn(URL(fileURLWithPath: "/definitions/Agents/files.md")))
     }
 
     @Test func marksForTheParentsListWithinItsLimitAndTellsTheApp() {

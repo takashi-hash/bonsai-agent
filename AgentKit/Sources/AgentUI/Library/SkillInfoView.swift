@@ -41,7 +41,7 @@ struct SkillInfoView: View {
             DefinitionFileRow(file: skill.definition.file, directory: directory)
             if skill.readableByParent {
                 ListedRow(
-                    isListed: directory.isListed(skill), listedCount: directory.listedSkills.count,
+                    isListed: directory.isListed(skill), hasRoom: directory.hasRoomForSkills, listedCount: directory.listedSkills.count,
                     limit: DefinitionLimits.listedSkills, hint: "/\(skill.name) で使える"
                 ) { directory.setListed(skill, $0) }
             } else {

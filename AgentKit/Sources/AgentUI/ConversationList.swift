@@ -89,7 +89,7 @@ public final class ConversationList {
     }
 
     /// The conversations to list, split by day, only those containing `filter` when it is not empty.
-    func groups(matching filter: String, now: Date = Date()) -> [ConversationGroup] {
-        ConversationGroup.groups(filter.isEmpty ? records : records.filter { $0.contains(filter) }, now: now)
+    func groups(matching filter: String) -> [ConversationGroup] {
+        ConversationGroup.groups(filter.isEmpty ? records : records.filter { $0.contains(filter) })
     }
 }

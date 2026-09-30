@@ -1,4 +1,5 @@
 import AgentCore
+import AgentFiles
 import SwiftUI
 
 /// A procedure run as one card, lined up with the answer text: its name, with 元に戻す once it
@@ -16,7 +17,7 @@ struct ProcedureRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "list.bullet.rectangle").foregroundStyle(.secondary).frame(width: 16)
+                Image(systemName: DefinitionKind.procedure.symbol).foregroundStyle(.secondary).frame(width: 16)
                 Text(progress.name).font(.callout.weight(.medium))
                 Spacer(minLength: 0)
                 UndoControl(undo: undo, canUndo: canUndo, onUndo: onUndo)
@@ -81,7 +82,7 @@ struct ProcedureRow: View {
                 ForEach(Array(result.outputs.enumerated()), id: \.offset) { _, path in
                     Label(path, systemImage: "doc").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                Text(String(format: "%.1f 秒", result.seconds)).font(.caption).foregroundStyle(.tertiary)
+                Text(ElapsedTime.text(result.seconds)).font(.caption).foregroundStyle(.tertiary)
             }
             .padding(.leading, 24)
         }

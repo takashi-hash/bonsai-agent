@@ -13,8 +13,8 @@ struct ConversationRow: View {
         .padding(.vertical, 2)
     }
 
-    static func when(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        calendar.isDate(date, inSameDayAs: now)
+    static func when(_ date: Date) -> String {
+        Calendar.current.isDateInToday(date)
             ? date.formatted(date: .omitted, time: .shortened)
             : date.formatted(.dateTime.month(.defaultDigits).day())
     }

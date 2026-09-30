@@ -93,7 +93,7 @@ struct ChatTranscript: Equatable, Sendable, Codable {
             break  // the child's answer reaches the chat as the parent's tool result
         case .finished(let stats):
             if let index = messages.lastIndex(where: { $0.kind == .assistant }) {
-                messages[index].detail = String(format: "%.1f 秒", stats.seconds)
+                messages[index].detail = ElapsedTime.text(stats.seconds)
             }
         }
     }

@@ -13,8 +13,6 @@ struct NewProcedureForm: View {
     @State private var inputs: [NameValueList.Pair] = []
     @State private var steps = [ProcedureStepDraft()]
 
-    /// DefinitionLimits' number (not public); the check says it in words when it is passed.
-
     var body: some View {
         DefinitionForm(kind: .procedure, onCreate: create, onCreated: onCreated) {
             VStack(alignment: .leading, spacing: 10) {

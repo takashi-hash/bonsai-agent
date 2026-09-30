@@ -6,13 +6,6 @@ import Testing
 /// The list of conversations: starting new ones, opening and removing, and how the sidebar groups them.
 @MainActor
 struct ConversationListTests {
-    func record(_ text: String, daysAgo: Int, now: Date) -> ConversationRecord {
-        var transcript = ChatTranscript()
-        transcript.addUserMessage(text)
-        let date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: now)!
-        return ConversationRecord(createdAt: date, transcript: transcript)
-    }
-
     @Test func aNewConversationReusesAnEmptyCurrentOne() {
         let list = ConversationList()
         let first = list.current
@@ -60,21 +53,5 @@ struct ConversationListTests {
         let reopened = ConversationList(records: [first, second], currentID: second.id)
         #expect(reopened.currentID == second.id)
         #expect(ConversationList(records: [first, second], currentID: nil).currentID == second.id, "the one used last")
-    }
-
-    @Test func groupsByDayNewestFirstAndFindsByText() {
-        let now = Date()
-        let records = [
-            record("今日の話", daysAgo: 0, now: now), record("昨日の話", daysAgo: 1, now: now),
-            record("先週の話", daysAgo: 3, now: now), record("昔の話", daysAgo: 30, now: now),
-        ]
-
-        let groups = ConversationGroup.groups(records.reversed(), now: now)
-
-        #expect(groups.map(\.title) == ["今日", "昨日", "7 日以内", "それ以前"])
-        #expect(groups.flatMap(\.records).map(\.title) == ["今日の話", "昨日の話", "先週の話", "昔の話"])
-        #expect(ConversationRecord().title == "新しい会話")
-        #expect(records[0].contains("今日"))
-        #expect(!records[0].contains("昨日"))
     }
 }

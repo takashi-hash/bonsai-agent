@@ -46,7 +46,7 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
     }
 
     /// The line without dropped paths in front of it (~/… or /…, in quotes when they have spaces;
-    /// see ChatModel.insertPaths); the line itself when nothing else is on it.
+    /// see FileAttachments); the line itself when nothing else is on it.
     static func withoutLeadingPaths(_ line: String) -> String {
         var rest = Substring(line)
         while true {

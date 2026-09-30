@@ -62,7 +62,7 @@ public struct ChatView: View {
                     WebPanel(page: page) { showsPage = false }.frame(width: Self.pageWidth)
                 }
             }
-            .navigationTitle("Bonsai Agent")
+            .navigationTitle(ChatWindow.title)
             .toolbar { toolbar }
         }
         .frame(minWidth: 960, minHeight: 600)

@@ -161,16 +161,20 @@ public final class AgentDirectory {
     /// no place there and does not count toward the limit.
     func isListed(_ skill: Skill) -> Bool { skill.readableByParent && listing.skills.contains(skill.name) }
 
+    /// Whether one more can be marked for the parent's list (the limits are DefinitionLimits').
+    var hasRoomForAgents: Bool { listedAgents.count < DefinitionLimits.listedAgents }
+    var hasRoomForSkills: Bool { listedSkills.count < DefinitionLimits.listedSkills }
+
     /// Marks or unmarks an agent for the parent's list; one more only while the list has room.
     func setListed(_ agent: Agent, _ listed: Bool) {
-        guard !listed || listedAgents.count < DefinitionLimits.listedAgents else { return }
+        guard !listed || hasRoomForAgents else { return }
         if listed { listing.agents.insert(agent.name) } else { listing.agents.remove(agent.name) }
         onListingChange(listing)
     }
 
     /// Marks or unmarks a skill the parent can read; one more only while the list has room.
     func setListed(_ skill: Skill, _ listed: Bool) {
-        guard !listed || (skill.readableByParent && listedSkills.count < DefinitionLimits.listedSkills) else { return }
+        guard !listed || (skill.readableByParent && hasRoomForSkills) else { return }
         if listed { listing.skills.insert(skill.name) } else { listing.skills.remove(skill.name) }
         onListingChange(listing)
     }

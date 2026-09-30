@@ -15,8 +15,6 @@ struct NewServerForm: View {
     @State private var confirms = true
     @State private var variables: [NameValueList.Pair] = []
 
-    /// DefinitionLimits' number (not public); the check says it in words when it is passed.
-
     var body: some View {
         DefinitionForm(kind: .server, onCreate: create, onCreated: onCreated) {
             VStack(alignment: .leading, spacing: 10) {

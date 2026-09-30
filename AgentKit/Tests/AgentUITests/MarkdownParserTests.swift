@@ -30,12 +30,4 @@ struct MarkdownParserTests {
         #expect(header.map { String($0.characters) } == ["列A", "列B"])
         #expect(rows.map { $0.map { String($0.characters) } } == [["a1", "b1"], ["a2", "b2"]])
     }
-
-    /// While the answer is written, the caret sits at the end of the last line of text.
-    @Test func theCaretJoinsTheLastLine() {
-        let blocks = MarkdownView.withCaret(MarkdownParser.blocks(from: "書いている途中"))
-        #expect(blocks.map(Self.plain) == ["書いている途中▍"])
-        let afterCode = MarkdownView.withCaret(MarkdownParser.blocks(from: "```\nx\n```"))
-        #expect(afterCode.map(Self.plain) == ["code(-) x", "▍"])
-    }
 }

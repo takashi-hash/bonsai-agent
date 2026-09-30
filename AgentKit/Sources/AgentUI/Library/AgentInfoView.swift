@@ -32,7 +32,7 @@ struct AgentInfoView: View {
             }
             DefinitionFileRow(file: agent.definition.file, directory: directory)
             ListedRow(
-                isListed: directory.isListed(agent), listedCount: directory.listedAgents.count,
+                isListed: directory.isListed(agent), hasRoom: directory.hasRoomForAgents, listedCount: directory.listedAgents.count,
                 limit: DefinitionLimits.listedAgents, hint: "@\(agent.name) で頼める"
             ) { directory.setListed(agent, $0) }
             Divider()

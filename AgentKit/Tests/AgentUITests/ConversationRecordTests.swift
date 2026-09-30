@@ -42,6 +42,17 @@ struct ConversationRecordTests {
         #expect(title("要点を教えて ~/Desktop/plan.txt") == "要点を教えて ~/Desktop/plan.txt")
     }
 
+    /// The sidebar's filter looks in what was said; a conversation with nothing said yet has a name of its own.
+    @Test func isFoundByItsTextAndNamedWhenEmpty() {
+        var transcript = ChatTranscript()
+        transcript.addUserMessage("今日の話")
+        let record = ConversationRecord(transcript: transcript)
+
+        #expect(record.contains("今日"))
+        #expect(!record.contains("昨日"))
+        #expect(ConversationRecord().title == "新しい会話")
+    }
+
     @Test func theTitleNamesAProcedureStartedFirst() {
         var transcript = ChatTranscript()
         transcript.startProcedure(name: "monthly-report", steps: [(title: "書き出す", detail: "報告.docx")])

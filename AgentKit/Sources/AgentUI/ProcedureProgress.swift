@@ -45,7 +45,7 @@ struct ProcedureProgress: Codable, Equatable, Sendable {
         case .stepFinished(let index, let seconds):
             update(index) {
                 $0.status = .done
-                $0.note = String(format: "%.1f 秒", seconds)
+                $0.note = ElapsedTime.text(seconds)
             }
         case .finished(let result):
             self.result = result

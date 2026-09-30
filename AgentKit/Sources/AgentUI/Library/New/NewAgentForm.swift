@@ -14,8 +14,6 @@ struct NewAgentForm: View {
     @State private var skills: Set<String> = []
     @State private var instructions = "日本語で簡潔に答える。"
 
-    /// DefinitionLimits' numbers (not public); the check says them in words when one is passed.
-
     var body: some View {
         DefinitionForm(kind: .agent, onCreate: create, onCreated: onCreated) {
             VStack(alignment: .leading, spacing: 10) {

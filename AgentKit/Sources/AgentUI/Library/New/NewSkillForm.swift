@@ -11,8 +11,6 @@ struct NewSkillForm: View {
     @State private var tools: Set<String> = []
     @State private var steps = ""
 
-    /// DefinitionLimits' numbers (not public); the check says them in words when one is passed.
-
     var body: some View {
         DefinitionForm(kind: .skill, onCreate: create, onCreated: onCreated) {
             VStack(alignment: .leading, spacing: 10) {
