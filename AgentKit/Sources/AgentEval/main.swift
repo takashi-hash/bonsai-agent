@@ -14,7 +14,6 @@ import Darwin
 import EvalKit
 import Foundation
 import MCPTools
-import ToolKit
 
 // Print each line as it happens, also when the output goes to a file or a pipe (make eval | tee).
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -35,15 +34,17 @@ do {
     // them, and all of them at the end of the run.
     let servers = MCPServerRegistry()
     /// The app's definitions and the ones a scenario brought in its fixture ({definitions}/…),
-    /// read at every conversation start as the app reads the person's folder, with the tools of the
-    /// scenario's MCP servers for the children that name them. Nobody marks anything in an
-    /// evaluation, so the parent's lists show the first by name (`listing: nil` below).
-    @Sendable func definitions(for environment: CaseEnvironment) async throws -> (Definitions, [any AgentTool]) {
-        let definitions = Definitions.load(from: [BuiltInDefinitions.folder, environment.definitions])
-        guard definitions.problems.isEmpty else { throw AgentError.invalidRequest("定義ファイルの問題: \(definitions.problems)") }
-        let mcp = await servers.tools(for: definitions.servers, approver: environment.approver)
-        guard mcp.problems.isEmpty else { throw AgentError.invalidRequest("MCP の問題: \(mcp.problems)") }
-        return (definitions, mcp.tools)
+    /// read at every conversation start as the app reads the person's folder (TeamSource), with
+    /// the tools of the scenario's MCP servers for the children that name them. A scenario whose
+    /// files have a problem fails at its setup. Nobody marks anything in an evaluation, so the
+    /// parent's lists show the first by name (`listing: nil` below).
+    @Sendable func source(for environment: CaseEnvironment) async throws -> TeamSource {
+        let source = await TeamSource.read(personsFolder: environment.definitions, servers: servers, approver: environment.approver)
+        guard source.definitions.problems.isEmpty else {
+            throw AgentError.invalidRequest("定義ファイルの問題: \(source.definitions.problems)")
+        }
+        guard source.serverProblems.isEmpty else { throw AgentError.invalidRequest("MCP の問題: \(source.serverProblems)") }
+        return source
     }
 
     let config = options.agentConfig()
@@ -58,9 +59,7 @@ do {
     let runner = ScenarioRunner(
         handover: { environment, conversation in
             // A turn with "compact": the old conversation sums itself up, a new one starts from that.
-            let (definitions, serverTools) = try await definitions(for: environment)
-            let team = Assistant.team(
-                definitions, listing: nil, workspace: environment.workspace, browser: environment.browser, extra: serverTools)
+            let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)
             let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
             return try await Assistant.startConversation(
                 host: host, team: team, workspace: environment.workspace, browser: environment.browser, history: history)
@@ -68,19 +67,17 @@ do {
         runProcedure: { environment, name, inputs in
             // A turn with "procedure": the app's runner carries the steps out in this scenario's sandbox
             // (the same workspace for the whole run); the run ends with its summary.
-            let (definitions, serverTools) = try await definitions(for: environment)
+            let source = try await source(for: environment)
             let procedures = ProcedureRunner(
-                host: host, workspace: { environment.workspace }, procedures: { definitions.procedures },
-                team: { Assistant.team(definitions, listing: nil, workspace: $0, browser: environment.browser, extra: serverTools) })
+                host: host, workspace: { environment.workspace }, procedures: { source.definitions.procedures },
+                team: { source.team(listing: nil, workspace: $0, browser: environment.browser) })
             for try await event in procedures.run(name, inputs: inputs) {
                 if case .finished(let result) = event { return result }
             }
             throw AgentError.invalidRequest("定型処理「\(name)」が結果を返さずに終わりました")
         }
     ) { environment in
-        let (definitions, serverTools) = try await definitions(for: environment)
-        let team = Assistant.team(
-            definitions, listing: nil, workspace: environment.workspace, browser: environment.browser, extra: serverTools)
+        let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)
         return try await Assistant.startConversation(host: host, team: team, workspace: environment.workspace, browser: environment.browser)
     }
     var results: [CaseResult] = []

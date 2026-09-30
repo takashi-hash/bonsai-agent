@@ -104,7 +104,7 @@ models/                                モデル（8.6GB）
 AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, MCPTools, ToolKit, AgentFiles   （全部をつなぐ）
 AgentEval    → Agents, EvalKit, AgentCore, MCPTools, ToolKit, AgentFiles
 BonsaiBench  → EvalKit, AgentCore, ToolKit
-Agents       → AgentCore, FileTools, WebTools, CommandTools, ToolKit, AgentFiles  （親と子に指示文とツールを組み合わせる）
+Agents       → AgentCore, FileTools, WebTools, CommandTools, MCPTools, ToolKit, AgentFiles  （親と子に指示文とツールを組み合わせる）
 AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
 EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures, AgentFiles（お題の定義フォルダの置き場所）
 AgentCore    → ToolKit ＋ MLX・トークナイザー
@@ -172,7 +172,7 @@ AgentFiles   → なし
 | 定義ファイルの項目・上限、一覧に載せる選び方 | `Sources/AgentFiles/`（上限は `DefinitionLimits`、選び方は `Listing`）。始まりの長さの上限は `Sources/Agents/Team/StartBudget.swift` |
 | 子とスキルの決まり（どのツール・スキルを使えるか） | `Sources/Agents/Team/Team.swift`（テストは `TeamTests`） |
 | コマンドを子のツールにする（Swift なし） | `Tools/<名前>.md`（書き方は docs/agents-and-skills.md の 10）。読み込みは `Sources/AgentFiles/ToolDefinition.swift`、実行は `Sources/CommandTools/`、子への配線は `Assistant.team`（親には付かない）、画面は `Library/ToolInfoView` |
-| MCP のサーバーをつなぐ | `MCP/<名前>.md`（書き方は docs/mcp.md）。クライアントは `Sources/MCPTools/`、起動と一覧は `MCPServerRegistry`（アプリでは `Composition.servers`、評価では AgentEval が 1 つ）、子への配線は `Assistant.team` の `extra`、画面は `Library/ServerInfoView` |
+| MCP のサーバーをつなぐ | `MCP/<名前>.md`（書き方は docs/mcp.md）。クライアントは `Sources/MCPTools/`、起動と一覧は `MCPServerRegistry`（アプリでは `Composition.servers`、評価では AgentEval が 1 つ）、定義を読んでサーバーのツールを受け取り、子に配るのは `Sources/Agents/Team/TeamSource.swift`（アプリと評価が同じ入口を使う）、画面は `Library/ServerInfoView` |
 | 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildRequest`・`ChildReport`・`DirectCall`・`TeamConversation`） |
 | ライブラリのフォームを変える・定義の書き出し | フォームは `Sources/AgentUI/Library/New/`（種類ごとに 1 ファイル）、ファイルの文字列は各定義の `fileText`（AgentFiles。読み込みと往復するテストは `DefinitionFileTextTests`）、書く場所と上書きの拒否は `DefinitionWriter`、フォームの確かめは `DefinitionCheck`、読み直しは `Composition.reloadDefinitions` |
 | 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
@@ -202,7 +202,7 @@ AgentFiles   → なし
 - 例: ツール本体（`EditFileTool`）は「何をするか」だけを持つ。パスの読み方は `PathNames`、読める/変えられるかの判定は `FileAccess`、変更と元に戻すは `FileChanges`、ゴミ箱は `TrashBin`、ツールがディスクに触る窓口は `FileWorkspace`、文字コードは `TextFile`、形式の変換は `DocumentReader`/`DocumentWriter` が持つ
 - ウェブも同じ: ページの操作は `WebBrowser`、待ち方は `PageLoader`、取り出す JavaScript は `PageScripts`、取り出した結果は `PageSnapshot`・`SearchResult`、モデルへの書き方は `PageReport`・`SearchReport`、送信の確認は `FormSubmissionGuard`
 - 会話の最初の部分の使い回しも同じ: 作る材料は `SessionSetup`、作るのは `PreludeBuilder`、できたものは `Prelude`、名前は `PreludeKey`、保存は `PreludeStore`
-- エージェントとスキルも同じ: ファイルの項目の読み方は `FrontMatter`、中身の確かめは `AgentDefinition`・`SkillDefinition`、上限は `DefinitionLimits`、フォルダの読み方は `DefinitionFolder`、まとめと上書きは `Definitions`、一覧に載せる選び方は `Listing`（ここまで AgentFiles）。ツールとの突き合わせは `Team`、始める材料は `AgentSetup`、頼むのは `AskAgentTool`、頼む文に付ける報告の形は `ChildRequest`、報告の渡し方は `ChildReport`、@ と / の読み取りは `DirectCall`、振り分けは `TeamConversation`（ここまで Agents）
+- エージェントとスキルも同じ: ファイルの項目の読み方は `FrontMatter`、中身の確かめは `AgentDefinition`・`SkillDefinition`、上限は `DefinitionLimits`、フォルダの読み方は `DefinitionFolder`、まとめと上書きは `Definitions`、一覧に載せる選び方は `Listing`（ここまで AgentFiles）。会話の始まりに読むもの（定義と MCP のサーバーのツール）は `TeamSource`、コマンドのツール化は `CommandToolLoader`、ツールとの突き合わせは `Team`、始める材料は `AgentSetup`、頼むのは `AskAgentTool`、頼む文に付ける報告の形は `ChildRequest`、報告の渡し方は `ChildReport`、@ と / の読み取りは `DirectCall`、振り分けは `TeamConversation`（ここまで Agents）
 - 子は親のツール呼び出しの中で動く。その呼び出しの ID と回答の記録（`ToolCallContext`）を引き継ぐので、元に戻す・ページを読んだ後の確認・断られた確認の記憶が、子の分も親と同じ仕組みで働く（`ToolRunner`）。子の途中経過は `ToolEventRelay` で親の画面に渡る
 - ファイルのツールとウェブのツールは互いを知らない（同じ層）。「ページを読んだ」ことは下の層の `TurnRecord`（ToolKit）を通して伝わる
 - 画面は「状態」（`ChatModel`）・「表示のルール」（`ChatTranscript`・`ToolCallSummary`・`MarkdownParser`）・「見た目」（`ChatView` と部品のビュー）に分ける。表示のルールは値の型なので、画面を開かずにテストできる

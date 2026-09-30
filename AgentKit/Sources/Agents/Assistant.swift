@@ -1,6 +1,5 @@
 import AgentCore
 import AgentFiles
-import CommandTools
 import FileTools
 import Foundation
 import ToolKit
@@ -8,7 +7,8 @@ import WebTools
 
 /// The assistant the app ships: the parent agent (its instructions, file and web tools) and the
 /// team it can ask (child agents and skills from definition files; see docs/agents-and-skills.md).
-/// The app and the agent evals both build it from here, so what is evaluated is exactly what ships.
+/// The app and the agent evals both build it from here (reading the files through TeamSource), so
+/// what is evaluated is exactly what ships.
 /// Change the agent's behavior here or in the definition files (BuiltIn/), then run `make eval`.
 public enum Assistant {
     /// Short on purpose: every line is read at the start of every conversation. The working folders
@@ -63,32 +63,10 @@ public enum Assistant {
         _ definitions: Definitions, listing: Listing?, workspace: FileWorkspace, browser: WebBrowser, extra: [any AgentTool] = []
     ) -> Team {
         let own = tools(workspace: workspace, browser: browser)
-        let commands = commandTools(definitions.tools, workspace: workspace)
+        let commands = CommandToolLoader.tools(definitions.tools, workspace: workspace)
         return Team(
             definitions, listing: listing, tools: own + commands.tools + extra, parentTools: own.map(\.name),
             problems: commands.problems)
-    }
-
-    /// The commands of the definition files as tools on this workspace's folders and cards. One
-    /// whose program is not on this Mac is left out and its file reported, like a definition that
-    /// does not fit.
-    static func commandTools(
-        _ definitions: [ToolDefinition], workspace: FileWorkspace
-    ) -> (tools: [any AgentTool], problems: [DefinitionProblem]) {
-        var tools: [any AgentTool] = []
-        var problems: [DefinitionProblem] = []
-        for definition in definitions {
-            let program = definition.command.first ?? ""
-            if ProgramPath.resolve(definition.command, home: workspace.home) != nil {
-                tools.append(CommandTool(definition: definition, folders: workspace.folders, approver: workspace.approver, home: workspace.home))
-            } else {
-                problems.append(
-                    DefinitionProblem(
-                        file: definition.file,
-                        message: "command のプログラム「\(program)」が見つかりません（フルパスで書くか、PATH にある名前にしてください）"))
-            }
-        }
-        return (tools, problems)
     }
 
     /// The parent's instructions and tools: all the tools, and the two that list the team when
@@ -107,7 +85,7 @@ public enum Assistant {
     /// for running.
     @MainActor
     public static func setupsForInspection(_ definitions: Definitions, listing: Listing?) -> [AgentSetup] {
-        let (workspace, browser) = nowhere()
+        let (workspace, browser) = Nowhere.make()
         let team = team(definitions, listing: listing, workspace: workspace, browser: browser)
         let parent = parentSetup(team: team, workspace: workspace, browser: browser) { _ in
             throw AgentError.invalidRequest("確かめる用のエージェントは動かせません")
@@ -120,21 +98,8 @@ public enum Assistant {
     /// - extra: the MCP servers' tools, as for `team`.
     @MainActor
     public static func teamForInspection(_ definitions: Definitions, listing: Listing?, extra: [any AgentTool] = []) -> Team {
-        let (workspace, browser) = nowhere()
+        let (workspace, browser) = Nowhere.make()
         return team(definitions, listing: listing, workspace: workspace, browser: browser, extra: extra)
-    }
-
-    /// A workspace with no working folder (so nothing can be changed) and an empty browser, for
-    /// tools that are read, not run. Its home is the real one, so a command's "~/…" program is
-    /// found as it would be in a conversation.
-    @MainActor
-    private static func nowhere() -> (workspace: FileWorkspace, browser: WebBrowser) {
-        let nowhere = URL(fileURLWithPath: "/nonexistent")
-        let approver = RecordingApprover(approves: false)
-        let workspace = FileWorkspace(
-            home: .homeDirectory, folders: InMemoryWorkingFolders([]), approver: approver,
-            changes: FileChanges(backups: nowhere, trash: .folder(nowhere)))
-        return (workspace, WebBrowser(approver: approver))
     }
 
     /// The conversation the person talks to: the parent, which follows the working folders, with

@@ -53,7 +53,7 @@ let package = Package(
         ),
         // 2
         .target(
-            name: "Agents", dependencies: ["AgentCore", "FileTools", "WebTools", "CommandTools", "ToolKit", "AgentFiles"],
+            name: "Agents", dependencies: ["AgentCore", "FileTools", "WebTools", "CommandTools", "MCPTools", "ToolKit", "AgentFiles"],
             // The agents and skills that come with the app, in the same layout as the person's folder.
             resources: [.copy("BuiltIn")]),
         .target(name: "AgentUI", dependencies: ["AgentCore", "ToolKit", "AgentFiles"]),
@@ -76,7 +76,7 @@ let package = Package(
             name: "MCPToolsTests", dependencies: ["MCPTools", "ToolKit", "AgentFiles"],
             // The stand-in server the tests start (found from #filePath, not a resource).
             exclude: ["Support/fake_mcp_server.py"]),
-        .testTarget(name: "AgentsTests", dependencies: ["Agents", "AgentCore", "FileTools", "ToolKit", "AgentFiles"]),
+        .testTarget(name: "AgentsTests", dependencies: ["Agents", "AgentCore", "FileTools", "MCPTools", "ToolKit", "AgentFiles"]),
         .testTarget(name: "AgentUITests", dependencies: ["AgentUI", "AgentCore", "ToolKit", "AgentFiles"]),
         // Agents (the same layer as EvalKit) only for ScenarioDatasetTests, which checks the scenario
         // files against the tools the shipped agents have.
