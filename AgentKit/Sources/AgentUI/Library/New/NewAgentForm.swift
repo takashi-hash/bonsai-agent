@@ -1,63 +1,27 @@
 import AgentFiles
 import SwiftUI
 
-/// The form for a new child agent (`Agents/<name>.md`): its name, when to ask it, the tools it may
-/// use (one or more of the names a child can have), the skills it may read (only those whose tools
-/// it has: one needing a tool it lacks would keep the file from loading, so unchecking a tool
-/// drops such skills), and its instructions.
+/// The form for a new child agent (`Agents/<name>.md`). Besides the name and when to ask it: the
+/// tools it may use (one or more of the names a child can have), the skills it may read (only
+/// those whose tools it has: one needing a tool it lacks would keep the file from loading, so
+/// unchecking a tool drops such skills), and its instructions.
 struct NewAgentForm: View {
     let directory: AgentDirectory
     let onCreated: (LibraryItem) -> Void
-    @State private var name = ""
-    @State private var description = ""
     @State private var tools: Set<String> = []
     @State private var skills: Set<String> = []
     @State private var instructions = "日本語で簡潔に答える。"
 
     var body: some View {
-        DefinitionForm(kind: .agent, onCreate: create, onCreated: onCreated) {
-            VStack(alignment: .leading, spacing: 10) {
-                InfoRow(label: "名前") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextField("terms", text: $name).textFieldStyle(.roundedBorder).font(.callout.monospaced())
-                        Text("英小文字・数字・- で 32 字まで。@名前 で頼む").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                InfoRow(label: "説明") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextField("略語や用語を調べるとき", text: $description).textFieldStyle(.roundedBorder).font(.callout)
-                        HStack {
-                            Text("いつ頼むか。親の一覧の 1 行").font(.caption).foregroundStyle(.secondary)
-                            Spacer(minLength: 0)
-                            CharacterCount(text: description, limit: DefinitionLimits.descriptionCharacters)
-                        }
-                    }
-                }
-                InfoRow(label: "ツール") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        NameChecklist(items: directory.availableTools.map { NameChecklist.Item(name: $0) }, selection: $tools)
-                        Text("1 つ以上").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                InfoRow(label: "スキル") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        NameChecklist(items: skillItems, selection: $skills)
-                        Text("使うツールを全部持つものだけ読める").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                InfoRow(label: "指示文") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextEditor(text: $instructions)
-                            .font(.callout)
-                            .frame(height: 100)
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.hairline))
-                        HStack {
-                            Text("子の会話の最初に読まれる").font(.caption).foregroundStyle(.secondary)
-                            Spacer(minLength: 0)
-                            CharacterCount(text: instructions, limit: DefinitionLimits.instructionsCharacters)
-                        }
-                    }
-                }
+        DefinitionForm(directory: directory, make: definition, onCreated: onCreated) {
+            FormRow(label: "ツール", hint: "1 つ以上") {
+                NameChecklist(items: directory.availableTools.map { NameChecklist.Item(name: $0) }, selection: $tools)
+            }
+            FormRow(label: "スキル", hint: "使うツールを全部持つものだけ読める") {
+                NameChecklist(items: skillItems, selection: $skills)
+            }
+            FormRow(label: "指示文", hint: "子の会話の最初に読まれる", count: (instructions, DefinitionLimits.instructionsCharacters)) {
+                FormTextEditor(text: $instructions, height: 100)
             }
         }
         .onChange(of: tools) {
@@ -78,14 +42,10 @@ struct NewAgentForm: View {
         skill.definition.toolsMissing(from: Array(tools)).isEmpty
     }
 
-    private func create() async throws -> LibraryItem {
-        let name = name.trimmingCharacters(in: .whitespaces)
-        let definition = AgentDefinition(
-            name: name, description: description.trimmingCharacters(in: .whitespaces),
-            tools: directory.availableTools.filter(tools.contains), skills: directory.skills.map(\.name).filter(skills.contains),
-            instructions: instructions.trimmingCharacters(in: .whitespacesAndNewlines),
-            file: DefinitionKind.agent.file(named: name, in: directory.folder))
-        try await directory.create(definition)
-        return LibraryItem(kind: .agent, name: definition.name)
+    private func definition(name: String, description: String, file: URL) -> AgentDefinition {
+        AgentDefinition(
+            name: name, description: description, tools: directory.availableTools.filter(tools.contains),
+            skills: directory.skills.map(\.name).filter(skills.contains),
+            instructions: instructions.trimmingCharacters(in: .whitespacesAndNewlines), file: file)
     }
 }

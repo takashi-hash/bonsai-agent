@@ -21,7 +21,7 @@ struct ProcedureInfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            InfoHeader(kind: .procedure, name: procedure.name, description: procedure.description)
+            InfoHeader(procedure)
             Divider()
             InfoRow(label: "入力") {
                 if procedure.inputs.isEmpty {

@@ -20,7 +20,7 @@ struct ToolInfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            InfoHeader(kind: .tool, name: tool.name, description: tool.description)
+            InfoHeader(tool)
             Divider()
             InfoRow(label: "コマンド") {
                 Text(CommandSyntax.line(tool.command)).font(.callout.monospaced()).textSelection(.enabled)

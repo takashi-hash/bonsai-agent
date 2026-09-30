@@ -19,7 +19,7 @@ struct ServerInfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            InfoHeader(kind: .server, name: server.name, description: server.definition.description)
+            InfoHeader(server.definition)
             Divider()
             InfoRow(label: "起動コマンド") {
                 Text(CommandSyntax.line(server.definition.command)).font(.callout.monospaced()).textSelection(.enabled)

@@ -22,7 +22,7 @@ struct SkillInfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            InfoHeader(kind: .skill, name: skill.name, description: skill.definition.description)
+            InfoHeader(skill.definition)
             Divider()
             InfoRow(label: "使うツール") {
                 NameList(names: skill.definition.tools.map { ($0, directory.item(forTool: $0)) }, empty: "なし", select: select)

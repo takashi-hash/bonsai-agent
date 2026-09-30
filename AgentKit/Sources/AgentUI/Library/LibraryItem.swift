@@ -5,3 +5,10 @@ struct LibraryItem: Hashable {
     let kind: DefinitionKind
     let name: String
 }
+
+extension LibraryItem {
+    /// The item of this definition.
+    init(_ definition: some DefinitionFile) {
+        self.init(kind: type(of: definition).kind, name: definition.name)
+    }
+}

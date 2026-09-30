@@ -165,23 +165,23 @@ public final class AgentDirectory {
 
     /// The agents whose name or description contains `text` (any case); all of them for an empty text.
     func agents(matching text: String) -> [Agent] {
-        agents.filter { Self.matches(text, $0.name, $0.definition.description) }
+        agents.filter { Self.matches(text, $0.definition) }
     }
 
     func skills(matching text: String) -> [Skill] {
-        skills.filter { Self.matches(text, $0.name, $0.definition.description) }
+        skills.filter { Self.matches(text, $0.definition) }
     }
 
     func procedures(matching text: String) -> [ProcedureDefinition] {
-        procedures.filter { Self.matches(text, $0.name, $0.description) }
+        procedures.filter { Self.matches(text, $0) }
     }
 
     func tools(matching text: String) -> [ToolDefinition] {
-        tools.filter { Self.matches(text, $0.name, $0.description) }
+        tools.filter { Self.matches(text, $0) }
     }
 
     func servers(matching text: String) -> [Server] {
-        servers.filter { Self.matches(text, $0.name, $0.definition.description) }
+        servers.filter { Self.matches(text, $0.definition) }
     }
 
     /// The item of the definition named so, when there is one of that kind: where a name written
@@ -226,7 +226,8 @@ public final class AgentDirectory {
         !file.path.hasPrefix(folder.path)
     }
 
-    private static func matches(_ text: String, _ name: String, _ description: String) -> Bool {
-        text.isEmpty || name.localizedCaseInsensitiveContains(text) || description.localizedCaseInsensitiveContains(text)
+    private static func matches(_ text: String, _ definition: some DefinitionFile) -> Bool {
+        text.isEmpty || definition.name.localizedCaseInsensitiveContains(text)
+            || definition.description.localizedCaseInsensitiveContains(text)
     }
 }

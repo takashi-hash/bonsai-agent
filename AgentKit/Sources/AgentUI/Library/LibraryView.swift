@@ -2,9 +2,10 @@ import AgentFiles
 import SwiftUI
 
 /// The ライブラリ window: the child agents, skills, procedures, command-line tools and MCP servers,
-/// with what each one is. The list on the left shows the listed agents and skills (常時) first and
-/// folds the rest under "ほか n", lists every procedure, tool and server (the model never picks one
-/// of those from a list, so none is listed), finds any by name or description, and ends each kind
+/// with what each one is. The list on the left has one row per definition, the same for every kind
+/// (LibraryRow); it shows the listed agents and skills (常時) first and folds the rest under
+/// "ほか n" (FoldedRows), lists every procedure, tool and server (the model never picks one of
+/// those from a list, so none is listed), finds any by name or description, and ends each kind
 /// with its unusable files and its folder button (LibrarySection); the detail on the right shows
 /// the selected one (AgentInfoView, SkillInfoView, ProcedureInfoView, ToolInfoView,
 /// ServerInfoView), where 常時 is switched or a procedure is run.
@@ -27,41 +28,24 @@ public struct LibraryView: View {
     public var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                LibrarySection(
-                    kind: .agent, title: Self.title("エージェント", total: agents.agents.count, listed: agents.listedAgents.count),
-                    problems: agents.problems, folder: agents.folder, onNew: { startNew(.agent) }
-                ) {
-                    agentRows
+                LibrarySection(kind: .agent, total: agents.agents.count, listed: agents.listedAgents.count, directory: agents, creating: $creating) {
+                    rows(
+                        FoldedRows(listed: agents.listedAgents, others: agents.otherAgents, matches: isFiltering ? agents.agents(matching: filter) : nil),
+                        definition: \.definition, showsOthers: $showsOtherAgents)
                 }
-                LibrarySection(
-                    kind: .skill, title: Self.title("スキル", total: agents.skills.count, listed: agents.listedSkills.count),
-                    problems: agents.problems, folder: agents.folder, onNew: { startNew(.skill) }
-                ) {
-                    skillRows
+                LibrarySection(kind: .skill, total: agents.skills.count, listed: agents.listedSkills.count, directory: agents, creating: $creating) {
+                    rows(
+                        FoldedRows(listed: agents.listedSkills, others: agents.otherSkills, matches: isFiltering ? agents.skills(matching: filter) : nil),
+                        definition: \.definition, showsOthers: $showsOtherSkills)
                 }
-                LibrarySection(
-                    kind: .procedure, title: "定型処理  \(agents.procedures.count)", problems: agents.problems, folder: agents.folder,
-                    onNew: { startNew(.procedure) }
-                ) {
-                    ForEach(agents.procedures(matching: filter), id: \.name) { procedure in
-                        ProcedureLibraryRow(procedure: procedure).tag(LibraryItem(kind: .procedure, name: procedure.name))
-                    }
+                LibrarySection(kind: .procedure, total: agents.procedures.count, directory: agents, creating: $creating) {
+                    ForEach(agents.procedures(matching: filter), id: \.name) { row($0) }
                 }
-                LibrarySection(
-                    kind: .tool, title: "ツール  \(agents.tools.count)", problems: agents.problems, folder: agents.folder,
-                    onNew: { startNew(.tool) }
-                ) {
-                    ForEach(agents.tools(matching: filter), id: \.name) { tool in
-                        ToolLibraryRow(tool: tool).tag(LibraryItem(kind: .tool, name: tool.name))
-                    }
+                LibrarySection(kind: .tool, total: agents.tools.count, directory: agents, creating: $creating) {
+                    ForEach(agents.tools(matching: filter), id: \.name) { row($0) }
                 }
-                LibrarySection(
-                    kind: .server, title: "MCP  \(agents.servers.count)", problems: agents.problems, folder: agents.folder,
-                    onNew: { startNew(.server) }
-                ) {
-                    ForEach(agents.servers(matching: filter)) { server in
-                        ServerLibraryRow(server: server).tag(LibraryItem(kind: .server, name: server.name))
-                    }
+                LibrarySection(kind: .server, total: agents.servers.count, directory: agents, creating: $creating) {
+                    ForEach(agents.servers(matching: filter)) { row($0.definition, mark: $0.problem == nil ? nil : .problem) }
                 }
             }
             .listStyle(.sidebar)
@@ -80,57 +64,25 @@ public struct LibraryView: View {
         }
     }
 
-    private func startNew(_ kind: DefinitionKind) {
-        creating = kind
+    private var isFiltering: Bool { !filter.isEmpty }
+
+    /// One definition's row, tagged with its item so the list can select it.
+    private func row(_ definition: some DefinitionFile, mark: LibraryRow.Mark? = nil) -> some View {
+        LibraryRow(definition, mark: mark).tag(LibraryItem(definition))
     }
 
-    /// "スキル  145（常時 10）"; the listed count only when some are not listed.
-    static func title(_ label: String, total: Int, listed: Int) -> String {
-        listed < total ? "\(label)  \(total)（常時 \(listed)）" : "\(label)  \(total)"
-    }
-
-    /// The listed agents, then the others folded away; while filtering, every match in one list.
-    /// The 常時 word is shown only when some are not listed, so a small setup stays plain.
-    @ViewBuilder private var agentRows: some View {
-        let others = agents.otherAgents
-        let tagged = !others.isEmpty
-        if filter.isEmpty {
-            ForEach(agents.listedAgents) { agent in
-                AgentRow(agent: agent, isTagged: tagged).tag(LibraryItem(kind: .agent, name: agent.name))
-            }
-            if tagged {
-                FoldRow(count: others.count, isExpanded: $showsOtherAgents)
-                if showsOtherAgents {
-                    ForEach(others) { agent in
-                        AgentRow(agent: agent, isTagged: false).tag(LibraryItem(kind: .agent, name: agent.name))
-                    }
-                }
-            }
-        } else {
-            ForEach(agents.agents(matching: filter)) { agent in
-                AgentRow(agent: agent, isTagged: tagged && agents.isListed(agent)).tag(LibraryItem(kind: .agent, name: agent.name))
-            }
+    /// The rows of a kind the parent's list shows some of, as FoldedRows arranges them: the shown
+    /// ones, then "ほか n" and, once that is opened, the ones it folds.
+    @ViewBuilder private func rows<Entry: Identifiable>(
+        _ rows: FoldedRows<Entry>, definition: KeyPath<Entry, some DefinitionFile>, showsOthers: Binding<Bool>
+    ) -> some View {
+        ForEach(rows.shown) { shown in
+            row(shown.entry[keyPath: definition], mark: shown.isTagged ? .listed : nil)
         }
-    }
-
-    @ViewBuilder private var skillRows: some View {
-        let others = agents.otherSkills
-        let tagged = !others.isEmpty
-        if filter.isEmpty {
-            ForEach(agents.listedSkills) { skill in
-                SkillRow(skill: skill, isTagged: tagged).tag(LibraryItem(kind: .skill, name: skill.name))
-            }
-            if tagged {
-                FoldRow(count: others.count, isExpanded: $showsOtherSkills)
-                if showsOtherSkills {
-                    ForEach(others) { skill in
-                        SkillRow(skill: skill, isTagged: false).tag(LibraryItem(kind: .skill, name: skill.name))
-                    }
-                }
-            }
-        } else {
-            ForEach(agents.skills(matching: filter)) { skill in
-                SkillRow(skill: skill, isTagged: tagged && agents.isListed(skill)).tag(LibraryItem(kind: .skill, name: skill.name))
+        if !rows.folded.isEmpty {
+            FoldRow(count: rows.folded.count, isExpanded: showsOthers)
+            if showsOthers.wrappedValue {
+                ForEach(rows.folded) { row($0[keyPath: definition]) }
             }
         }
     }

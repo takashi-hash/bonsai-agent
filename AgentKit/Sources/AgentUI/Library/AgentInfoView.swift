@@ -13,7 +13,7 @@ struct AgentInfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            InfoHeader(kind: .agent, name: "@\(agent.name)", description: agent.definition.description)
+            InfoHeader(agent.definition)
             Divider()
             InfoRow(label: "ツール") {
                 NameList(names: agent.definition.tools.map { ($0, directory.item(forTool: $0)) }, empty: "なし", select: select)

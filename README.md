@@ -57,8 +57,8 @@ AgentKit/                              コードはすべてここ（Swift パ�
       Procedure/            定型処理の実行（ProcedureRunner: 段を 1 つずつ進め、モデルには区切った問いだけを新しい会話で頼む。子に頼む段は ChildAsk）
     AgentUI/          層2  画面（状態 ChatModel・会話の一覧 ConversationList・表示のルール ChatTranscript・全体の配置 ChatView・ページのパネル・ファイルメニューの「新しい会話」・定型処理の進み具合 ProcedureProgress・/名前 の読み取り SlashProcedure・ライブラリの状態 AgentDirectory・ライブラリで選んだものを会話へ渡す ChatRequests と ProcedureRequest）
       Sidebar/              サイドバー（会話の一覧）と作業フォルダのボタン
-      Library/              ライブラリの窓（種類ごとの節 LibrarySection と見た目 DefinitionKind+Library・中身の各 InfoView・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く・読み直し ReloadBar・何も選んでいないときの「組み合わせ方」LibraryOverview・名前のリンク NameLink）
-        New/                「新しい」のフォーム（種類ごとに 1 つ。値を組み立て、fileText を DefinitionCheck で確かめてから AgentDirectory.create で書く）
+      Library/              ライブラリの窓（一覧の行は全種類で 1 つ LibraryRow・常時を先に出して残りを畳む並べ方 FoldedRows・種類ごとの節 LibrarySection と言葉 DefinitionKind+Library・中身の各 InfoView と共通の見出し InfoHeader・常時の切り替え・定型処理の「実行」ProcedureInfoView・定義フォルダを開く・読み直し ReloadBar・何も選んでいないときの「組み合わせ方」LibraryOverview・名前のリンク NameLink）
+        New/                「新しい」のフォーム（全種類に共通の枠 DefinitionForm: 題・名前・説明・作成の流れ。行の形は FormRow、種類ごとの言葉は DefinitionKind+Form。種類ごとのフォームは自分の欄と定義の組み立てだけ。fileText を DefinitionCheck で確かめてから AgentDirectory.create で書く）
       Conversation/         会話（中央の列・メッセージの種類ごとのビュー・入力中の印・最初の画面・奥の光・定型処理のカード ProcedureRow）
       Composer/             下に浮かぶ入力欄と確認カード・`@` と `/` の候補（Suggestion）
       Markdown/             答えの Markdown の解析と描画
@@ -174,8 +174,8 @@ AgentFiles   → なし
 | コマンドを子のツールにする（Swift なし） | `Tools/<名前>.md`（書き方は docs/agents-and-skills.md の 10）。読み込みは `Sources/AgentFiles/ToolDefinition.swift`、実行は `Sources/CommandTools/`、子への配線は `Assistant.team`（親には付かない）、画面は `Library/ToolInfoView` |
 | MCP のサーバーをつなぐ | `MCP/<名前>.md`（書き方は docs/mcp.md）。クライアントは `Sources/MCPTools/`、起動と一覧は `MCPServerRegistry`（アプリでは `Composition.servers`、評価では AgentEval が 1 つ）、定義を読んでサーバーのツールを受け取り、子に配るのは `Sources/Agents/Team/TeamSource.swift`（アプリと評価が同じ入口を使う）、画面は `Library/ServerInfoView` |
 | 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildRequest`・`ChildReport`・`DirectCall`・`TeamConversation`） |
-| ライブラリのフォームを変える・定義の書き出し | フォームは `Sources/AgentUI/Library/New/`（種類ごとに 1 ファイル）、ファイルの文字列は各定義の `fileText`（AgentFiles。読み込みと往復するテストは `DefinitionFileTextTests`）、書く場所と上書きの拒否は `DefinitionWriter`、フォームの確かめは `DefinitionCheck`、読み直しは `Composition.reloadDefinitions` |
-| 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
+| ライブラリのフォームを変える・定義の書き出し | フォームは `Sources/AgentUI/Library/New/`（種類ごとに 1 ファイルで、その種類だけの欄と定義の組み立てを書く。名前・説明・作成の流れは共通の `DefinitionForm`、行の形は `FormRow`、種類ごとの例と説明の言葉は `DefinitionKind+Form`）、ファイルの文字列は各定義の `fileText`（AgentFiles。読み込みと往復するテストは `DefinitionFileTextTests`）、書く場所と上書きの拒否は `DefinitionWriter`、フォームの確かめは `DefinitionCheck`、読み直しは `Composition.reloadDefinitions` |
+| 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`・`Library/FoldedRows.swift`（ライブラリの一覧の並べ方）、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
 | 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |
 | 定型処理を足す・変える | 定義ファイルは `Procedures/<名前>.md`（アプリに入れるなら `Sources/Agents/BuiltIn/Procedures/`。書き方は docs/procedures.md）、読み込みは `Sources/AgentFiles/ProcedureDefinition.swift`、実行は `Sources/Agents/Procedure/ProcedureRunner.swift`、画面は `Sources/AgentUI/` の `ProcedureProgress`・`Conversation/ProcedureRow`・`Library/ProcedureInfoView`、評価は `"procedure"` のターン |
 | 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |

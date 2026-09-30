@@ -2,9 +2,10 @@ import AgentFiles
 import SwiftUI
 
 /// The form for a new definition of one kind, shown as a sheet over the ライブラリ window: which
-/// of the five forms, by the kind. Each form builds the definition's value from its fields; on
-/// 作成 the directory checks and writes it (AgentDirectory.create) and the new item is handed to
-/// `onCreated`, for the window to select.
+/// of the five forms, by the kind. Each form has the kind's own fields and builds the definition's
+/// value from them; what the forms share (DefinitionForm) has the name and the description, and on
+/// 作成 has the directory check and write the definition (AgentDirectory.create) and hands the new
+/// item to `onCreated`, for the window to select.
 struct NewDefinitionSheet: View {
     let kind: DefinitionKind
     let directory: AgentDirectory
