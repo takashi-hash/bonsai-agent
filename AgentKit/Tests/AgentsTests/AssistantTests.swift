@@ -10,7 +10,7 @@ import ToolKit
 @MainActor
 struct AssistantTests {
     let definitions = Definitions.load(from: [BuiltInDefinitions.folder])
-    var setups: [AgentSetup] { Assistant.setupsForInspection(definitions, listing: .byName(of: definitions)) }
+    var setups: [AgentSetup] { Assistant.setupsForInspection(definitions, listing: nil) }
 
     /// The files that come with the app load, and their tools and skills fit together (a child
     /// whose tools or skills do not fit would be missing from the setups).
@@ -54,11 +54,10 @@ struct AssistantTests {
             file: URL(fileURLWithPath: "/definitions/Agents/counter.md"))
         let definitions = Definitions(agents: [counter], tools: [tool("ghost", program: "/no/such/program"), tool("line-count", program: "/usr/bin/wc")])
 
-        let listing = Listing.byName(of: definitions)
-        let team = Assistant.teamForInspection(definitions, listing: listing)
+        let team = Assistant.teamForInspection(definitions, listing: nil)
 
         #expect(team.children.map(\.name) == ["counter"])
-        #expect(Assistant.setupsForInspection(definitions, listing: listing).last?.tools.map(\.name) == ["line-count"])
+        #expect(Assistant.setupsForInspection(definitions, listing: nil).last?.tools.map(\.name) == ["line-count"])
         #expect(
             team.problems.map(\.description)
                 == ["Tools/ghost.md: command のプログラム「/no/such/program」が見つかりません（フルパスで書くか、PATH にある名前にしてください）"])

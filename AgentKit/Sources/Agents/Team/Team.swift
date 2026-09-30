@@ -16,18 +16,23 @@ public struct Team: Sendable {
     public let parentSkills: [SkillDefinition]
     /// The skills `use_skill` lists for the parent.
     public let listedSkills: [SkillDefinition]
+    /// Which of them the parent's lists show: the person's marks, or, until they mark any, the
+    /// first by name among the children that fit and the skills the parent can use (what the
+    /// parent could not list takes no place).
+    public let listing: Listing
     /// The files that were not loaded, the definitions left out before this check, then the
     /// definitions that did not fit.
     public let problems: [DefinitionProblem]
     /// The names a child may be given in its `tools`, in the order the tools were given.
     public let toolNames: [String]
 
+    /// - listing: the person's marks for the parent's lists; nil until they mark any.
     /// - tools: every tool a child may be given.
     /// - parentTools: the names of the parent's own tools.
     /// - problems: definitions left out before this check (a tool whose program is not on this
     ///   Mac), reported with the others.
     public init(
-        _ definitions: Definitions, listing: Listing, tools: [any AgentTool], parentTools: [String],
+        _ definitions: Definitions, listing: Listing?, tools: [any AgentTool], parentTools: [String],
         problems: [DefinitionProblem] = []
     ) {
         var seen: Set<String> = []
@@ -51,13 +56,15 @@ public struct Team: Sendable {
                 problems.append(error)
             }
         }
-        let listedNames = Set(listing.agents(among: children.map(\.definition)).map(\.name))
         let parentSkills = skills.filter { Set($0.tools).isSubset(of: parentTools) }
+        let listing = listing ?? Listing.byName(agents: children.map(\.definition), skills: parentSkills)
+        let listedNames = Set(listing.agents(among: children.map(\.definition)).map(\.name))
         self.children = children
         self.listedChildren = children.filter { listedNames.contains($0.name) }
         self.skills = skills
         self.parentSkills = parentSkills
         self.listedSkills = listing.skills(among: parentSkills)
+        self.listing = listing
         self.problems = problems
     }
 

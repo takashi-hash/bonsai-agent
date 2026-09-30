@@ -5,7 +5,8 @@ import Testing
 @testable import AgentUI
 
 /// Typing "@" or "/" at the start of the input offers the agents, or the skills and procedures;
-/// the parent's lists show the marked ones, within their limits; the filter finds any by name or
+/// the parent's lists show the marked ones, within their limits (a skill only children can read
+/// takes no place there); the filter finds any by name or
 /// description; a name leads to its item only while one of that kind exists, a tool's name to its
 /// Tools/ file or its MCP server, and a tool knows which agents have it; a definition outside
 /// the person's folder is one that came with the app; a procedure chosen in the ライブラリ window
@@ -19,11 +20,11 @@ struct AgentDirectoryTests {
             skills: [])
     }
 
-    static func skill(_ name: String, description: String = "テスト用") -> AgentDirectory.Skill {
+    static func skill(_ name: String, description: String = "テスト用", readableByParent: Bool = true) -> AgentDirectory.Skill {
         AgentDirectory.Skill(
             definition: SkillDefinition(
                 name: name, description: description, tools: [], steps: "手順", file: URL(fileURLWithPath: "/definitions/Skills/\(name)/SKILL.md")),
-            readers: [], readableByParent: false)
+            readers: [], readableByParent: readableByParent)
     }
 
     static func procedure(_ name: String) -> ProcedureDefinition {
@@ -90,6 +91,20 @@ struct AgentDirectoryTests {
         #expect(directory.isListed(skills.last!))
         #expect(saved.count == 2)
         #expect(saved.last?.skills == directory.listing.skills)
+    }
+
+    /// A skill only children can read is never in the parent's list: a mark on it takes no place
+    /// and it cannot be marked, so the parent's own skills keep the whole limit.
+    @Test func aSkillOnlyChildrenReadTakesNoPlaceInTheParentsList() {
+        let childOnly = (0..<DefinitionLimits.listedSkills).map { Self.skill("a\($0)", readableByParent: false) }
+        let weather = Self.skill("weather")
+        let directory = Self.directory(skills: childOnly + [weather], listing: Listing(skills: Set(childOnly.map(\.name))))
+
+        #expect(directory.listedSkills.isEmpty)
+        directory.setListed(weather, true)
+        directory.setListed(childOnly[0], true)
+        #expect(directory.listedSkills.map(\.name) == ["weather"])
+        #expect(directory.otherSkills.count == childOnly.count)
     }
 
     @Test func theFilterFindsByNameOrDescriptionInAnyCase() {

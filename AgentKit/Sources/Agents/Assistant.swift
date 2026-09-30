@@ -57,9 +57,10 @@ public enum Assistant {
     /// The definitions checked against the tools of this workspace and browser: the parent's own,
     /// the commands of the definition files (Tools/<name>.md) and `extra` (the MCP servers' tools,
     /// which the app brings the same way). A child gets any of them by name; the parent only its own.
-    /// - listing: which of them the parent's lists show.
+    /// - listing: the person's marks for the parent's lists; nil until they mark any (Team lists
+    ///   the first by name that can be listed).
     public static func team(
-        _ definitions: Definitions, listing: Listing, workspace: FileWorkspace, browser: WebBrowser, extra: [any AgentTool] = []
+        _ definitions: Definitions, listing: Listing?, workspace: FileWorkspace, browser: WebBrowser, extra: [any AgentTool] = []
     ) -> Team {
         let own = tools(workspace: workspace, browser: browser)
         let commands = commandTools(definitions.tools, workspace: workspace)
@@ -105,7 +106,7 @@ public enum Assistant {
     /// browser: for reading names and parameters and measuring each start (checks, reports), not
     /// for running.
     @MainActor
-    public static func setupsForInspection(_ definitions: Definitions, listing: Listing) -> [AgentSetup] {
+    public static func setupsForInspection(_ definitions: Definitions, listing: Listing?) -> [AgentSetup] {
         let (workspace, browser) = nowhere()
         let team = team(definitions, listing: listing, workspace: workspace, browser: browser)
         let parent = parentSetup(team: team, workspace: workspace, browser: browser) { _ in
@@ -118,7 +119,7 @@ public enum Assistant {
     /// (the ライブラリ window shows this when it reads the files again).
     /// - extra: the MCP servers' tools, as for `team`.
     @MainActor
-    public static func teamForInspection(_ definitions: Definitions, listing: Listing, extra: [any AgentTool] = []) -> Team {
+    public static func teamForInspection(_ definitions: Definitions, listing: Listing?, extra: [any AgentTool] = []) -> Team {
         let (workspace, browser) = nowhere()
         return team(definitions, listing: listing, workspace: workspace, browser: browser, extra: extra)
     }

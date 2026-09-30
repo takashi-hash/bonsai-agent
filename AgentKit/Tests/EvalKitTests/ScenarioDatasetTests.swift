@@ -25,7 +25,7 @@ struct ScenarioDatasetTests {
     /// the tools a scenario's own definition files bring (named somewhere in their text).
     @Test func scenariosOnlyNameToolsTheAgentsHave() throws {
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder])
-        let setups = Assistant.setupsForInspection(definitions, listing: .byName(of: definitions))
+        let setups = Assistant.setupsForInspection(definitions, listing: nil)
         let builtIn = Set(setups.flatMap(\.tools).map(\.name))
         for scenario in try ScenarioLoader.loadAll(from: Self.folder) {
             let brought = (scenario.fixture?.files ?? []).filter { $0.path.hasPrefix("{definitions}/") }

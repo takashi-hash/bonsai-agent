@@ -9,10 +9,14 @@ import ToolKit
 struct TeamTests {
     let tools: [any AgentTool] = ["read_file", "search_web", "open_page"].map(NamedTool.init)
 
-    func web(tools: [String], skills: [String] = []) -> AgentDefinition {
+    func agent(_ name: String, tools: [String], skills: [String] = []) -> AgentDefinition {
         AgentDefinition(
-            name: "web", description: "ウェブ", tools: tools, skills: skills, instructions: "指示",
-            file: URL(fileURLWithPath: "/definitions/Agents/web.md"))
+            name: name, description: "ウェブ", tools: tools, skills: skills, instructions: "指示",
+            file: URL(fileURLWithPath: "/definitions/Agents/\(name).md"))
+    }
+
+    func web(tools: [String], skills: [String] = []) -> AgentDefinition {
+        agent("web", tools: tools, skills: skills)
     }
 
     func skill(_ name: String, tools: [String]) -> SkillDefinition {
@@ -26,7 +30,7 @@ struct TeamTests {
             agents: [web(tools: ["search_web", "open_page"], skills: ["weather"])],
             skills: [skill("weather", tools: ["search_web"]), skill("notes", tools: ["read_file"])])
 
-        let team = Team(definitions, listing: .byName(of: definitions), tools: tools, parentTools: ["read_file"])
+        let team = Team(definitions, listing: nil, tools: tools, parentTools: ["read_file"])
 
         #expect(team.problems.isEmpty)
         #expect(team.children.map(\.name) == ["web"])
@@ -49,7 +53,7 @@ struct TeamTests {
         let definitions = Definitions(agents: [counter])
 
         let team = Team(
-            definitions, listing: .byName(of: definitions), tools: tools + [NamedTool(name: "line-count")], parentTools: [],
+            definitions, listing: nil, tools: tools + [NamedTool(name: "line-count")], parentTools: [],
             problems: [missing])
 
         #expect(team.children.map(\.name) == ["counter"])
@@ -67,6 +71,21 @@ struct TeamTests {
         #expect(team.listedSkills.map(\.name) == ["weather"])
     }
 
+    /// Until the person marks any, the lists take the first by name among what the parent can
+    /// list: a skill only children can read, or a child that does not fit, takes no place.
+    @Test func untilThePersonMarksAnyOnlyWhatTheParentCanListTakesAPlace() {
+        let childOnly = (0..<DefinitionLimits.listedSkills).map { skill("a\($0)", tools: ["search_web"]) }
+        let unfit = (0..<DefinitionLimits.listedAgents).map { agent("a\($0)", tools: ["fly"]) }
+        let definitions = Definitions(
+            agents: unfit + [web(tools: ["search_web"])], skills: childOnly + [skill("notes", tools: ["read_file"])])
+
+        let team = Team(definitions, listing: nil, tools: tools, parentTools: ["read_file"])
+
+        #expect(team.listing == Listing(agents: ["web"], skills: ["notes"]))
+        #expect(team.listedChildren.map(\.name) == ["web"])
+        #expect(team.listedSkills.map(\.name) == ["notes"])
+    }
+
     @Test(arguments: [
         (["search_web", "fly"], [String](), "fly というツールはありません"),
         (["search_web"], ["cooking"], "cooking というスキルはありません"),
@@ -75,7 +94,7 @@ struct TeamTests {
     func aChildWhoseToolsOrSkillsDoNotFitIsLeftOut(tools: [String], skills: [String], reason: String) {
         let definitions = Definitions(agents: [web(tools: tools, skills: skills)], skills: [skill("weather", tools: ["search_web"])])
 
-        let team = Team(definitions, listing: .byName(of: definitions), tools: self.tools, parentTools: [])
+        let team = Team(definitions, listing: nil, tools: self.tools, parentTools: [])
 
         #expect(team.children.isEmpty)
         #expect(team.problems.count == 1)

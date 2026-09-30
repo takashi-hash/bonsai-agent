@@ -144,11 +144,13 @@ public final class AgentDirectory {
 
     var listedAgents: [Agent] { agents.filter { listing.agents.contains($0.name) } }
     var otherAgents: [Agent] { agents.filter { !listing.agents.contains($0.name) } }
-    var listedSkills: [Skill] { skills.filter { listing.skills.contains($0.name) } }
-    var otherSkills: [Skill] { skills.filter { !listing.skills.contains($0.name) } }
+    var listedSkills: [Skill] { skills.filter { isListed($0) } }
+    var otherSkills: [Skill] { skills.filter { !isListed($0) } }
 
     func isListed(_ agent: Agent) -> Bool { listing.agents.contains(agent.name) }
-    func isListed(_ skill: Skill) -> Bool { listing.skills.contains(skill.name) }
+    /// A skill only children can read is never in the parent's list, whatever is marked: it takes
+    /// no place there and does not count toward the limit.
+    func isListed(_ skill: Skill) -> Bool { skill.readableByParent && listing.skills.contains(skill.name) }
 
     /// Marks or unmarks an agent for the parent's list; one more only while the list has room.
     func setListed(_ agent: Agent, _ listed: Bool) {
@@ -157,8 +159,9 @@ public final class AgentDirectory {
         onListingChange(listing)
     }
 
+    /// Marks or unmarks a skill the parent can read; one more only while the list has room.
     func setListed(_ skill: Skill, _ listed: Bool) {
-        guard !listed || listedSkills.count < DefinitionLimits.listedSkills else { return }
+        guard !listed || (skill.readableByParent && listedSkills.count < DefinitionLimits.listedSkills) else { return }
         if listed { listing.skills.insert(skill.name) } else { listing.skills.remove(skill.name) }
         onListingChange(listing)
     }

@@ -2,7 +2,8 @@ import AgentFiles
 import Foundation
 import Testing
 
-/// Which definitions the parent's lists show: the marked ones within the limits, or the first by name.
+/// Which definitions the parent's lists show: the marked ones within the limits, or the first by
+/// name among the ones given (the ones the parent could list).
 struct ListingTests {
     func skill(_ name: String) -> SkillDefinition {
         SkillDefinition(name: name, description: "例", tools: [], steps: "手順", file: URL(fileURLWithPath: "/definitions/Skills/\(name)/SKILL.md"))
@@ -17,7 +18,7 @@ struct ListingTests {
     @Test func untilThePersonMarksAnyTheFirstByNameAreListed() {
         let skills = names(DefinitionLimits.listedSkills + 2).map(skill).shuffled()
 
-        let listing = Listing.byName(of: Definitions(skills: skills))
+        let listing = Listing.byName(agents: [], skills: skills)
 
         #expect(listing.skills(among: skills).map(\.name) == names(DefinitionLimits.listedSkills))
         #expect(listing.agents.isEmpty)

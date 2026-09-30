@@ -59,12 +59,13 @@ enum Composition {
     /// children that name them get. Stopped when the app quits (saveForQuit).
     static let servers = MCPServerRegistry()
 
-    /// The definitions read at the last conversation start (with which agents and skills the
-    /// parent's lists show, and the MCP servers' tools), the ones the ライブラリ window shows; the
-    /// runner takes the procedure to run and the children it may ask from here, so 実行 runs what
-    /// the person is looking at. A file saved since counts from the next conversation.
-    nonisolated private static let loaded = Mutex<(definitions: Definitions, listing: Listing, serverTools: [any AgentTool])>(
-        (Definitions(), Listing(), []))
+    /// The definitions read at the last conversation start (with the person's marks for the
+    /// parent's lists, nil until they mark any, and the MCP servers' tools), the ones the
+    /// ライブラリ window shows; the runner takes the procedure to run and the children it may ask
+    /// from here, so 実行 runs what the person is looking at. A file saved since counts from the
+    /// next conversation.
+    nonisolated private static let loaded = Mutex<(definitions: Definitions, listing: Listing?, serverTools: [any AgentTool])>(
+        (Definitions(), nil, []))
 
     /// Carries out the fixed procedures (Procedures/<name>.md, the app's own and the person's) step
     /// by step, asking the model only for the short pieces and a child agent where a step says so;
@@ -85,7 +86,8 @@ enum Composition {
 
     /// The parent agent is defined in Agents/Assistant.swift, its children, skills and procedures in
     /// definition files, read again at every conversation start, with the person's choice of which
-    /// agents and skills the parent's lists show (the first by name until they choose). It follows
+    /// agents and skills the parent's lists show (until they choose, Team lists the first by name
+    /// that can be listed). It follows
     /// the working folders as they change; the first one is created if it does not exist yet. The
     /// files as the tools reach them (reading anywhere in home, changing inside the working folders,
     /// with the approvals for changes elsewhere and the history every change goes into) are a
@@ -97,11 +99,11 @@ enum Composition {
         try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
         let workspace = FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
-        let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
+        let listing = ListingStorage.load()
         let mcp = await servers.tools(for: definitions.servers, approver: approvals)
         loaded.withLock { $0 = (definitions, listing, mcp.tools) }
         let team = Assistant.team(definitions, listing: listing, workspace: workspace, browser: browser, extra: mcp.tools)
-        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, listing: listing, differ: false)
+        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, differ: false)
         return try await Assistant.startConversation(
             host: host, team: team, workspace: workspace, browser: browser, history: record.history,
             saved: ConversationStorage.saved(for: record))
@@ -112,18 +114,17 @@ enum Composition {
     /// running conversation keeps the definitions it started with; the window says when they differ.
     static func reloadDefinitions() async {
         let definitions = Definitions.load(from: [BuiltInDefinitions.folder, agents.folder])
-        let listing = ListingStorage.load() ?? Listing.byName(of: definitions)
+        let listing = ListingStorage.load()
         let mcp = await servers.tools(for: definitions.servers, approver: approvals)
         let team = Assistant.teamForInspection(definitions, listing: listing, extra: mcp.tools)
         let differ = loaded.withLock { $0.definitions } != definitions
-        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, listing: listing, differ: differ)
+        show(definitions, team: team, servers: mcp.servers, serverProblems: mcp.problems, differ: differ)
     }
 
     /// What the ライブラリ window shows: the definitions as they fit the tools, who has what, the
     /// names a child can be given, and the files that could not be used.
     private static func show(
-        _ definitions: Definitions, team: Team, servers: [MCPServerStatus], serverProblems: [DefinitionProblem],
-        listing: Listing, differ: Bool
+        _ definitions: Definitions, team: Team, servers: [MCPServerStatus], serverProblems: [DefinitionProblem], differ: Bool
     ) {
         agents.show(
             definitions, agents: team.children.map { AgentDirectory.Agent(definition: $0.definition, skills: $0.skills) },
@@ -136,7 +137,7 @@ enum Composition {
             // Only the tools that fit (one whose program is missing is among the problems instead).
             tools: definitions.tools.filter { tool in !team.problems.contains { $0.file == tool.file } },
             servers: servers.map { AgentDirectory.Server(definition: $0.definition, tools: $0.tools, problem: $0.problem) },
-            availableTools: team.toolNames, problems: team.problems + serverProblems, listing: listing,
+            availableTools: team.toolNames, problems: team.problems + serverProblems, listing: team.listing,
             differsFromConversation: differ)
     }
 

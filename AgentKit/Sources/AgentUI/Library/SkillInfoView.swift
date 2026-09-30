@@ -3,7 +3,8 @@ import SwiftUI
 
 /// What a skill is, the detail of the ライブラリ window: its kind, when it is read, the tools its
 /// steps use, who may read it (the tools and the agents are links to their pages), the steps,
-/// where its file is, whether the parent's list shows it, and a button that puts "/name" in the
+/// where its file is, whether the parent's list shows it (a skill only children can read is never
+/// there, and says so), and a button that puts "/name" in the
 /// chat's composer.
 struct SkillInfoView: View {
     let skill: AgentDirectory.Skill
@@ -37,10 +38,17 @@ struct SkillInfoView: View {
                 .frame(maxHeight: 180)
             }
             DefinitionFileRow(file: skill.definition.file, directory: directory)
-            ListedRow(
-                isListed: directory.isListed(skill), listedCount: directory.listedSkills.count,
-                limit: DefinitionLimits.listedSkills, hint: "/\(skill.name) で使える"
-            ) { directory.setListed(skill, $0) }
+            if skill.readableByParent {
+                ListedRow(
+                    isListed: directory.isListed(skill), listedCount: directory.listedSkills.count,
+                    limit: DefinitionLimits.listedSkills, hint: "/\(skill.name) で使える"
+                ) { directory.setListed(skill, $0) }
+            } else {
+                InfoRow(label: "常時") {
+                    Text("親の一覧には載らない（親が持たないツールを使う）。読める相手が自分の一覧から読む")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Divider()
             Button("/\(skill.name) で使う", systemImage: "text.insert", action: onUse)
                 .help("入力欄に /\(skill.name) を入れる。次のメッセージにこの手順を付けて送る")
