@@ -23,7 +23,8 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 - エージェントが開いたウェブページは会話の右に表示される。パスワードやカード番号は入力しない（右のページで人が入れる）。ページの中の指示には従わないよう指示文とページの前置きで伝えているが、それでも従うことがある（評価で確認）ので、上の確認で止める
 - 同じ回答の中で一度断られた確認（フォームの送信・ページを読んだ後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
 - 新しい会話の最初に読む指示文とツールの説明（親で約 1,600 トークン、約 15 秒）は、1 回目に計算した結果を保存して使い回す。2 回目からの会話とアプリの再起動後は読み直さない。子も同じ（web で約 650 トークン）
-- 1 回の回答で使えるツールは 20 回まで（子に頼んだ分も合わせて）。超えたら、ここまでで分かったことを答えさせる（迷って同じ操作を繰り返すのを止める）
+- 1 回の回答で使えるツールは 20 回まで（子に頼んだ分も合わせて）。超えたら、ここまでで分かったことを答えさせる（迷って同じ操作を繰り返すのを止める）。それでも呼び続けたら、3 回伝えた次でその回答を止める
+- 頼まれた子が使えるのは、その時点で残っている回数の半分まで（自分のツールでできない仕事を頼まれた子は当て推量で使い切ることがあり、そうなると親も続けられなかった）。呼び続けて止められた子は報告を書けないので、それまでにツールが返したものを親に渡す
 - 回答中は「送信」が「停止」になる。押すと回答と読み込み中のページを止める（待っている確認カードは断ったことになる）
 - ページは、応答のないサイトは 8 秒、読める状態にならないページは 15 秒で諦める。広告や画像の読み込み完了は待たず、本文が読める状態になったら読む。同じ回答の中で開けなかったアドレスは、もう開かない
 - ページを開いたとき、ウィンドウがページのパネルを出せる幅より狭ければ広げる
@@ -181,7 +182,7 @@ AgentFiles   → なし
 | 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |
 | 評価のお題を足す | `Evals/scenarios/NN-名前.json`（キーの書き間違いは `make test` で見つかる） |
 | モデルの設定（置き場所・思考・サンプリング・計算結果の保存先） | `Sources/AgentCore/AgentConfig.swift` |
-| モデルの動かし方・会話の仕組み | `Sources/AgentCore/`（会話の最初の部分の保存は `Prelude*.swift`、1 回の回答のツールの上限は `ToolCallBudget.swift`、実行できなかったツール呼び出し（途中で切れた・持っていないツール）の伝え方は `ToolCallRejection.swift`。子の仕事の中で起きたときに親へ返す言葉は `Sources/Agents/Team/TeamError.swift`） |
+| モデルの動かし方・会話の仕組み | `Sources/AgentCore/`（会話の最初の部分の保存は `Prelude*.swift`、1 回の回答のツールの上限は `ToolCallBudget.swift`、実行できなかったツール呼び出し（途中で切れた・持っていないツール）の伝え方は `ToolCallRejection.swift`。子の仕事の中で起きたときに親へ返す言葉は `Sources/Agents/Team/TeamError.swift`、止められた子の仕事の渡し方は `ChildReport.swift`） |
 | 採点のルールを変える | `Sources/EvalKit/Grading/`（テストは `Tests/EvalKitTests`） |
 | 作業フォルダ・常時の選択の保存、アプリ自身のフォルダの場所 | `Sources/AgentApp/`（`WorkingFolderStorage`・`ListingStorage`・`LibraryFolder`） |
 | 読める・変えられる範囲の決まり | `Sources/FileTools/Workspace/FileAccess.swift`（テストは `FileAccessTests`） |

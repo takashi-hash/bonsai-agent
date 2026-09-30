@@ -10,7 +10,8 @@ import ToolKit
 /// pages it reads and what the person refused count for the rest of the parent's answer (see
 /// ToolRunner). After a refusal, the same child is not asked again in this answer, like a refused
 /// card is not shown again. When the child's conversation ends with an error of its own (its model
-/// called a tool the child lacks), the parent is told whose work stopped and what to do instead.
+/// called a tool the child lacks), the parent is told whose work stopped and what to do instead;
+/// when it was ended for calling tools past its calls, the parent gets what its tools had returned.
 struct AskAgentTool: AgentTool {
     /// What the model chooses from: one line each in the description.
     let listed: [ChildAgent]
@@ -40,12 +41,17 @@ struct AskAgentTool: AgentTool {
         guard turn?.remembers(refusedKey) != true else { throw TeamError.refusedBefore(name) }
         let refusalsBefore = turn?.refusals ?? 0
         var answer = ""
+        var results: [(call: String, result: String)] = []
+        var stoppedAfter: Int?
         let request = ChildRequest.forChild(task, writesFiles: child.setup.tools.contains { $0 is CreateFileTool })
         do {
             for try await event in try await start(child).send(request) {
                 if case .text(let piece) = event {
                     answer += piece
                 } else {
+                    if case .toolFinished(let call, let result, _) = event {
+                        results.append((call.shownArgument.map { "\(call.name) \($0)" } ?? call.name, result))
+                    }
                     ToolEventRelay.pass(event)
                 }
             }
@@ -53,11 +59,17 @@ struct AskAgentTool: AgentTool {
             // The parent reads an error as the result of its own call: say whose work stopped and
             // what to do, or it takes the reason for a mistake of its own, or asks the same again.
             throw TeamError.childLacksTool(name, tool: tool, has: has)
+        } catch AgentError.tooManyToolCalls(let limit) {
+            // No report was written; what its tools returned in the calls that were run is not lost.
+            stoppedAfter = limit
         } catch let error as AgentError {
             throw TeamError.childStopped(name, reason: error.description)
         }
         let refused = (turn?.refusals ?? 0) > refusalsBefore
         if refused { turn?.remember(refusedKey) }
+        if let stoppedAfter {
+            return ChildReport.unfinished(from: name, results: Array(results.prefix(stoppedAfter)), refused: refused)
+        }
         return ChildReport.forParent(from: name, answer: answer, refused: refused)
     }
 }

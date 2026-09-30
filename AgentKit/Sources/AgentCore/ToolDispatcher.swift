@@ -11,11 +11,12 @@ struct ToolDispatcher: Sendable {
         self.tools = Dictionary(uniqueKeysWithValues: tools.map { ($0.name, $0) })
     }
 
-    /// Made once per answer, so each answer has its own ToolCallBudget and TurnRecord (a child
-    /// agent's answer uses those of the answer it runs in; see ToolRunner).
+    /// Made once per answer, so each answer has its own ToolCallBudget and TurnRecord. A child
+    /// agent's answer is made inside a tool call of another answer: its budget is a share of that
+    /// answer's, and its tools use that answer's record (see ToolRunner).
     func handler(reporting continuation: AnswerStream.Continuation) -> @Sendable (ToolCall) async throws -> String {
         let tools = self.tools
-        let budget = ToolCallBudget()
+        let budget = ToolCallBudget(inside: ToolCallBudget.current)
         let turn = TurnRecord()
         return { call in
             let name = call.function.name
@@ -25,11 +26,17 @@ struct ToolDispatcher: Sendable {
                 ?? ToolInvocation(name: name, displayName: name, symbol: "questionmark", arguments: arguments.values)
             continuation.yield(.toolStarted(invocation))
             let started = Date()
-            let result = await ToolRunner.run(
-                name: name, arguments: arguments, tools: tools, callID: invocation.id, turn: turn, budget: budget,
-                relay: { continuation.yield(.inside(invocation, $0)) })
-            continuation.yield(.toolFinished(invocation, result: result, seconds: Date().timeIntervalSince(started)))
-            return result
+            do {
+                let result = try await ToolRunner.run(
+                    name: name, arguments: arguments, tools: tools, callID: invocation.id, turn: turn, budget: budget,
+                    relay: { continuation.yield(.inside(invocation, $0)) })
+                continuation.yield(.toolFinished(invocation, result: result, seconds: Date().timeIntervalSince(started)))
+                return result
+            } catch {
+                // What ends the answer ends this call too, so the chat does not show it as running.
+                continuation.yield(.toolFinished(invocation, result: "エラー: \(error)", seconds: Date().timeIntervalSince(started)))
+                throw error
+            }
         }
     }
 }
