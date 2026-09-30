@@ -61,7 +61,7 @@ public struct ServerDefinition: DefinitionFile, Equatable {
     }
 
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.
-    init(reading text: String, file: URL) throws {
+    public init(reading text: String, file: URL) throws {
         let matter = try FrontMatter(text)
         try matter.checkKeys(allowed: ["name", "description", "command", "confirm", "env"], maps: ["env"])
         var environment: [Variable] = []

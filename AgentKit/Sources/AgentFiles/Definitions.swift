@@ -80,17 +80,17 @@ public struct Definitions: Sendable, Equatable {
         for folder in folders {
             let found = DefinitionFolder.read(folder)
             problems += found.problems
-            merge(found.agents, into: &agents, name: \.name, file: \.file, problems: &problems)
-            merge(found.skills, into: &skills, name: \.name, file: \.file, problems: &problems)
-            merge(found.procedures, into: &procedures, name: \.name, file: \.file, problems: &problems)
-            merge(found.tools, into: &tools, name: \.name, file: \.file, problems: &problems)
-            merge(found.servers, into: &servers, name: \.name, file: \.file, problems: &problems)
+            merge(found.agents, into: &agents, problems: &problems)
+            merge(found.skills, into: &skills, problems: &problems)
+            merge(found.procedures, into: &procedures, problems: &problems)
+            merge(found.tools, into: &tools, problems: &problems)
+            merge(found.servers, into: &servers, problems: &problems)
         }
         for procedure in procedures.values.sorted(by: { $0.name < $1.name }) {
             if skills[procedure.name] != nil {
                 problems.append(DefinitionProblem(file: procedure.file, message: "スキル「\(procedure.name)」と同じ名前です（/名前 で区別できません）"))
                 procedures[procedure.name] = nil
-            } else if let name = procedure.steps.lazy.compactMap(Self.askedAgent).first(where: { agents[$0] == nil }) {
+            } else if let name = procedure.askedAgents.first(where: { agents[$0] == nil }) {
                 problems.append(DefinitionProblem(file: procedure.file, message: "子に頼む: 「\(name)」というエージェントはいません（Agents/\(name).md がありません）"))
                 procedures[procedure.name] = nil
             }
@@ -101,23 +101,15 @@ public struct Definitions: Sendable, Equatable {
             servers: servers.values.sorted { $0.name < $1.name }, problems: problems)
     }
 
-    /// The child a 子に頼む step names.
-    private static func askedAgent(_ step: ProcedureStep) -> String? {
-        if case .askAgent(let name, _) = step { name } else { nil }
-    }
-
     /// Two files of one folder with the same name: the first (by file name) is kept.
-    private static func merge<T>(
-        _ found: [T], into known: inout [String: T], name: KeyPath<T, String>, file: KeyPath<T, URL>,
-        problems: inout [DefinitionProblem]
-    ) {
+    private static func merge<T: DefinitionFile>(_ found: [T], into known: inout [String: T], problems: inout [DefinitionProblem]) {
         var seen: Set<String> = []
         for item in found {
-            guard seen.insert(item[keyPath: name]).inserted else {
-                problems.append(DefinitionProblem(file: item[keyPath: file], message: "name「\(item[keyPath: name])」がほかのファイルと同じです"))
+            guard seen.insert(item.name).inserted else {
+                problems.append(DefinitionProblem(file: item.file, message: "name「\(item.name)」がほかのファイルと同じです"))
                 continue
             }
-            known[item[keyPath: name]] = item
+            known[item.name] = item
         }
     }
 }

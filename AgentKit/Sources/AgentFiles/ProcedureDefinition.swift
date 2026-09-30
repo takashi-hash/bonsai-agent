@@ -40,6 +40,15 @@ public struct ProcedureDefinition: DefinitionFile, Equatable {
         self.file = file
     }
 
+    /// The children its 子に頼む steps name, each once, in step order.
+    public var askedAgents: [String] {
+        var names: [String] = []
+        for case .askAgent(let name, _) in steps where !names.contains(name) {
+            names.append(name)
+        }
+        return names
+    }
+
     /// The definition as its file is written (what `init(reading:file:)` reads): the inputs as the
     /// indented map, the steps numbered.
     public var fileText: String {
@@ -55,7 +64,7 @@ public struct ProcedureDefinition: DefinitionFile, Equatable {
     }
 
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.
-    init(reading text: String, file: URL) throws {
+    public init(reading text: String, file: URL) throws {
         let matter = try FrontMatter(text)
         try matter.checkKeys(allowed: ["name", "description", "inputs"], maps: ["inputs"])
         let name = try matter.name()

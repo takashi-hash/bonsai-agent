@@ -35,7 +35,7 @@ public struct SkillDefinition: DefinitionFile, Equatable {
     }
 
     /// Reads a file's text; throws a `DefinitionError` saying what to fix.
-    init(reading text: String, file: URL) throws {
+    public init(reading text: String, file: URL) throws {
         let matter = try FrontMatter(text)
         try matter.checkKeys(allowed: ["name", "description", "tools"])
         let name = try matter.name()

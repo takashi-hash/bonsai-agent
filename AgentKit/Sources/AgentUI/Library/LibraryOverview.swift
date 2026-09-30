@@ -32,7 +32,7 @@ struct LibraryOverview: View {
                 Text("定義でできている組み合わせ。名前を押すとその項目が開く").font(.caption).foregroundStyle(.secondary)
                 ForEach(directory.procedures, id: \.name) { procedure in
                     let from = (name: "/\(procedure.name)", item: LibraryItem(kind: .procedure, name: procedure.name))
-                    let children = Self.children(of: procedure)
+                    let children = procedure.askedAgents
                     if children.isEmpty {
                         Wire(from: from, to: ("モデルだけ", nil), directory: directory, select: select)
                     }
@@ -51,15 +51,6 @@ struct LibraryOverview: View {
             }
         }
         .infoPage()
-    }
-
-    /// The children a procedure's 子に頼む steps name, each once, in step order.
-    private static func children(of procedure: ProcedureDefinition) -> [String] {
-        var names: [String] = []
-        for case .askAgent(let name, _) in procedure.steps where !names.contains(name) {
-            names.append(name)
-        }
-        return names
     }
 
     /// One of the three rules: which kind asks which, and how the file says so.

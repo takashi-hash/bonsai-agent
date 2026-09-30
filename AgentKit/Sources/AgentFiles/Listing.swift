@@ -17,21 +17,21 @@ public struct Listing: Sendable, Equatable {
     /// marks any. Only what the parent could list is given, so nothing else takes a place.
     public static func byName(agents: [AgentDefinition], skills: [SkillDefinition]) -> Listing {
         Listing(
-            agents: Set(Self.first(DefinitionLimits.listedAgents, of: agents, \.name).map(\.name)),
-            skills: Set(Self.first(DefinitionLimits.listedSkills, of: skills, \.name).map(\.name)))
+            agents: Set(Self.first(DefinitionLimits.listedAgents, of: agents).map(\.name)),
+            skills: Set(Self.first(DefinitionLimits.listedSkills, of: skills).map(\.name)))
     }
 
     /// The listed ones among `candidates`, in name order and within the limit; a marked name that
     /// is not among them is ignored.
     public func agents(among candidates: [AgentDefinition]) -> [AgentDefinition] {
-        Self.first(DefinitionLimits.listedAgents, of: candidates.filter { agents.contains($0.name) }, \.name)
+        Self.first(DefinitionLimits.listedAgents, of: candidates.filter { agents.contains($0.name) })
     }
 
     public func skills(among candidates: [SkillDefinition]) -> [SkillDefinition] {
-        Self.first(DefinitionLimits.listedSkills, of: candidates.filter { skills.contains($0.name) }, \.name)
+        Self.first(DefinitionLimits.listedSkills, of: candidates.filter { skills.contains($0.name) })
     }
 
-    private static func first<T>(_ limit: Int, of items: [T], _ name: KeyPath<T, String>) -> [T] {
-        Array(items.sorted { $0[keyPath: name] < $1[keyPath: name] }.prefix(limit))
+    private static func first<T: DefinitionFile>(_ limit: Int, of items: [T]) -> [T] {
+        Array(items.sorted { $0.name < $1.name }.prefix(limit))
     }
 }
