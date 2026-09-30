@@ -3,7 +3,7 @@ import Agents
 import Foundation
 import ToolKit
 
-/// What a run measured, recorded next to its numbers so runs can be compared honestly.
+/// A run's name and what it ran with, recorded next to its numbers so runs can be compared honestly.
 enum RunSetup {
     static func runID(for date: Date) -> String {
         let formatter = DateFormatter()
@@ -11,25 +11,8 @@ enum RunSetup {
         return formatter.string(from: date)
     }
 
-    /// One agent's start: how many tokens its conversation starts with, and the most it may.
-    struct Start {
-        let name: String
-        let tokens: Int
-        let limit: Int
-    }
-
-    /// Measured with the real template and tokenizer (see ModelHost.startTokens).
-    static func startTokens(_ setups: [AgentSetup], host: ModelHost) async throws -> [Start] {
-        var starts: [Start] = []
-        for (index, setup) in setups.enumerated() {
-            let tokens = try await host.startTokens(tools: setup.tools, instructions: setup.instructions)
-            starts.append(Start(name: setup.name, tokens: tokens, limit: StartBudget.tokens(isParent: index == 0)))
-        }
-        return starts
-    }
-
     /// - setups: every agent, the parent first (Assistant.setupsForInspection).
-    static func describe(config: AgentConfig, options: Options, setups: [AgentSetup], starts: [Start]) -> [String: String] {
+    static func describe(config: AgentConfig, options: Options, setups: [AgentSetup], starts: [StartTokens]) -> [String: String] {
         [
             "model": config.modelDirectory.lastPathComponent,
             "thinking": "\(config.thinking)",

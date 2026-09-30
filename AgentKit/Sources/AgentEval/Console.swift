@@ -13,7 +13,7 @@ enum Console {
         print(String(format: "model loaded in %.1f s — %d scenarios × %d trials", seconds, scenarios, trials))
     }
 
-    static func startTokens(_ starts: [RunSetup.Start]) {
+    static func startTokens(_ starts: [StartTokens]) {
         print("会話の始まり（トークン）: " + starts.map { "\($0.name) \($0.tokens) / \($0.limit)" }.joined(separator: "、"))
         for start in starts where start.tokens > start.limit {
             print("  ⚠︎ \(start.name) が上限を超えています。指示文を短くするか、ツールを減らしてください")

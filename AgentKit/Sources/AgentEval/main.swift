@@ -52,7 +52,7 @@ do {
     try await host.load()
     Console.modelLoaded(seconds: Date().timeIntervalSince(loadStart), scenarios: scenarios.count, trials: options.trials)
     let setups = Assistant.setupsForInspection(builtIn, listing: nil)
-    let starts = try await RunSetup.startTokens(setups, host: host)
+    let starts = try await StartTokens.measure(setups, host: host)
     Console.startTokens(starts)
 
     let runner = ScenarioRunner(
