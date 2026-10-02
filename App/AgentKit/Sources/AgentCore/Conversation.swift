@@ -16,6 +16,7 @@ public actor Conversation: AgentConversation {
     private let toolNames: [String]
     /// The tokens one pass may write, named when a tool call was cut off there.
     private let outputLimit: Int?
+    private let today: (@Sendable () -> Date)?
     private var isAnswering = false
 
     /// - start: the computation to start from; the session computes only what comes after it.
@@ -25,6 +26,7 @@ public actor Conversation: AgentConversation {
         self.dispatcher = ToolDispatcher(tools: tools)
         self.toolNames = tools.map(\.name)
         self.outputLimit = setup.parameters.maxTokens
+        self.today = setup.today
         let messages = HistoryMessages.messages(history)
         switch start {
         case .saved(let snapshot, let tokens):
@@ -76,11 +78,14 @@ public actor Conversation: AgentConversation {
         session.toolDispatch = dispatcher.handler(reporting: continuation)
         let start = Date()
         var passes: [PassStats] = []
+        var answer = ThinkTagFilter()
+        let message = today.map { MessageDate.line(for: $0()) + "\n" + text } ?? text
         do {
-            for try await generation in session.streamDetails(to: text) {
+            for try await generation in session.streamDetails(to: message) {
                 switch generation {
                 case .chunk(let piece):
-                    continuation.yield(.text(piece))
+                    let shown = answer.feed(piece)
+                    if !shown.isEmpty { continuation.yield(.text(shown)) }
                 case .info(let info):
                     passes.append(
                         PassStats(
@@ -97,6 +102,8 @@ public actor Conversation: AgentConversation {
             // The session ends the turn on a rejected call too, after the pass.
             throw ToolCallRejection.error(error.rejection, tools: toolNames, outputLimit: outputLimit)
         }
+        let rest = answer.finish()
+        if !rest.isEmpty { continuation.yield(.text(rest)) }
         continuation.yield(.finished(TurnStats(seconds: Date().timeIntervalSince(start), passes: passes)))
     }
 }

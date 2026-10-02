@@ -12,8 +12,9 @@ import WebTools
 /// where the history of changes goes, which browser, what runs the procedures.
 @MainActor
 enum Composition {
-    /// Model settings (model folder, thinking, sampling). See AgentConfig.
-    static let host = ModelHost(config: AgentConfig())
+    /// Model settings (model folder, thinking, sampling). See AgentConfig. Every message carries
+    /// today's date (the model does not know it).
+    static let host = ModelHost(config: AgentConfig(today: { Date() }))
 
     /// Where the agent may change things without asking. The person edits the list at the top of the
     /// window; it is saved between launches.

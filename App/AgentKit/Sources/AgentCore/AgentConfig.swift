@@ -26,6 +26,10 @@ public struct AgentConfig: Sendable {
     /// Nil keeps it in memory only.
     public var preludeFolder: URL?
 
+    /// The date put in front of each message (MessageDate), or nil for none. The app gives the
+    /// clock; evaluations and the benchmark leave it out so their runs stay comparable.
+    public var today: (@Sendable () -> Date)?
+
     public init(
         modelDirectory: URL = AgentConfig.defaultModelDirectory,
         thinking: Bool = false,
@@ -33,7 +37,8 @@ public struct AgentConfig: Sendable {
         temperature: Float = 1.0,
         topP: Float = 0.95,
         topK: Int = 20,
-        preludeFolder: URL? = URL.cachesDirectory.appending(path: "BonsaiAgent/Prelude")
+        preludeFolder: URL? = URL.cachesDirectory.appending(path: "BonsaiAgent/Prelude"),
+        today: (@Sendable () -> Date)? = nil
     ) {
         self.modelDirectory = modelDirectory
         self.thinking = thinking
@@ -42,6 +47,7 @@ public struct AgentConfig: Sendable {
         self.topP = topP
         self.topK = topK
         self.preludeFolder = preludeFolder
+        self.today = today
     }
 
     /// `$BONSAI_MODEL_DIR` when set, otherwise ~/bonsai-mlx-bench/models/Ternary-Bonsai-2-27B-mlx-2bit.

@@ -1,3 +1,4 @@
+import Foundation
 import MLXLMCommon
 import ToolKit
 
@@ -8,6 +9,7 @@ struct SessionSetup: @unchecked Sendable {
     let tools: [ToolSpec]?
     let parameters: GenerateParameters
     let additionalContext: [String: any Sendable]
+    let today: (@Sendable () -> Date)?
 
     init(config: AgentConfig, instructions: String, tools: [any AgentTool]) {
         self.instructions = instructions
@@ -15,5 +17,6 @@ struct SessionSetup: @unchecked Sendable {
         self.parameters = GenerateParameters(
             maxTokens: config.maxTokens, temperature: config.temperature, topP: config.topP, topK: config.topK)
         self.additionalContext = ["enable_thinking": config.thinking]
+        self.today = config.today
     }
 }
