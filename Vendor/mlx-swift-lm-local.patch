@@ -1,6 +1,8 @@
+diff --git a/Libraries/MLXLMCommon/Chat.swift b/Libraries/MLXLMCommon/Chat.swift
+index 1f4b64d..58d51f0 100644
 --- a/Libraries/MLXLMCommon/Chat.swift
 +++ b/Libraries/MLXLMCommon/Chat.swift
-@@ -49,6 +49,18 @@
+@@ -59,6 +59,18 @@ public enum Chat {
                  guard case .calls(let calls) = storage else { return nil }
                  return calls
              }
@@ -19,9 +21,11 @@
          }
  
          public init(
+diff --git a/Libraries/MLXLMCommon/ChatSession.swift b/Libraries/MLXLMCommon/ChatSession.swift
+index f032706..db95f5d 100644
 --- a/Libraries/MLXLMCommon/ChatSession.swift
 +++ b/Libraries/MLXLMCommon/ChatSession.swift
-@@ -632,6 +632,49 @@
+@@ -632,6 +632,50 @@ public final class ChatSession {
          self.speculativeDecoding = speculativeDecoding
      }
  
@@ -68,15 +72,14 @@
 +        self.speculativeDecoding = nil
 +    }
 +    // END local addition
- 
++
      /// Initialize the `ChatSession` with a prompt cache and the model state that belongs with it.
      ///
-@@ -1594,8 +1637,47 @@
-             default:
-                 throw ChatSessionError.noCacheAvailable
+     /// This is the preferred way to start a session from a saved cache: the snapshot keeps the KV
+@@ -1595,6 +1639,45 @@ public final class ChatSession {
              }
-+        }
-+    }
+         }
+     }
 +
 +    // BEGIN local addition 2 (Bonsai Agent, see Vendor/README.md)
 +    /// Saves the KV cache with the model state and, as the metadata "tokens", the exact tokens the
@@ -96,8 +99,8 @@
 +            var metadata = metadata
 +            metadata["tokens"] = conversation.cachedTokens.map(String.init).joined(separator: ",")
 +            try savePromptCache(url: url, cache: stored.main.cache, metadata: metadata, state: stored.state)
-         }
-     }
++        }
++    }
 +    // END local addition 2
 +
 +    // BEGIN local addition 3 (Bonsai Agent, see Vendor/README.md)
@@ -119,24 +122,103 @@
  }
  
  /// Errors thrown by ``ChatSession``.
---- a/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
-+++ b/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
-@@ -232,7 +232,11 @@
-             return HarmonyToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
-         case .atem:
-             return OnyxToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
--        case .json, .lfm2, .xmlFunction, .qwen35, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
-+        // BEGIN local addition 5 (Bonsai Agent, see Vendor/README.md)
-+        case .xmlFunction, .qwen35:
-+            return ChatMLMessageAlignmentRule(tokenizer: tokenizer).map { [$0] } ?? []
-+        // END local addition 5
-+        case .json, .lfm2, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
-             .mistral,
-             .llama3:
-             return []
+diff --git a/Libraries/MLXLMCommon/FusedSignedHadamard.swift b/Libraries/MLXLMCommon/FusedSignedHadamard.swift
+new file mode 100644
+index 0000000..be83c07
+--- /dev/null
++++ b/Libraries/MLXLMCommon/FusedSignedHadamard.swift
+@@ -0,0 +1,86 @@
++// BEGIN local addition 6
++import Foundation
++import MLX
++
++/// One Metal kernel for ``SignedBlockHadamard/forward(_:signs:)``: flips the signs, transforms
++/// each block and casts back. The stock path is three launches (a fused cast·multiply, the
++/// Hadamard kernel, a cast); with about 400 rotated linears per token, decode on an M1 Max spent
++/// 5 ms of every 50 ms token in them; one launch instead of three returns 3 ms (20.1 → 21.4 tok/s).
++enum FusedSignedHadamard {
++    /// A block of N = A × 32 elements is a 32-column table of A rows: first H₃₂ along each row
++    /// (the 32 lanes of a SIMD group, exchanging with `simd_shuffle_xor`), one transpose through
++    /// threadgroup memory, then H_A along each column the same way. One barrier instead of
++    /// log₂(N). Each SIMD group holds A / G rows, G groups per block.
++    static func threads(blockSize: Int) -> Int { 32 * max(1, blockSize / 128) }
++
++    /// The body MLX wraps into a kernel. `x` is row-contiguous with the block size dividing its
++    /// last axis, `signs` one float per column (`signs_shape[0]` columns), `out` has x's type.
++    /// Templates: `T` (x and out element type), `N` (block size, 32…1024), `ScaleBits` (the bits
++    /// of the float scale, so the kernel multiplies by exactly the value the stock path uses).
++    static let source = """
++        constexpr uint B = 32;
++        constexpr uint A = uint(N) / B;
++        constexpr uint G = A >= 4 ? A / 4 : 1;
++        constexpr uint R = A / G;
++        constexpr uint RC = B / G;
++        const uint g = simdgroup_index_in_threadgroup;
++        const uint l = thread_index_in_simdgroup;
++        const uint base = threadgroup_position_in_grid.x * uint(N);
++        const uint column = base % uint(signs_shape[0]);
++        const float scale = as_type<float>(uint(ScaleBits));
++        float v[R];
++        for (uint k = 0; k < R; k++) {
++            const uint i = (g + G * k) * B + l;
++            v[k] = float(x[base + i]) * signs[column + i];
++            for (uint h = 1; h < B; h <<= 1) {
++                const float partner = simd_shuffle_xor(v[k], h);
++                v[k] = (l & h) ? partner - v[k] : v[k] + partner;
++            }
++        }
++        if (A == 1) {
++            out[base + l] = T(v[0] * scale);
++        } else {
++            threadgroup float buf[N];
++            for (uint k = 0; k < R; k++) {
++                buf[(g + G * k) * B + l] = v[k];
++            }
++            threadgroup_barrier(mem_flags::mem_threadgroup);
++            float u[RC];
++            for (uint k = 0; k < RC; k++) {
++                const uint c = g + G * k;
++                u[k] = l < A ? buf[l * B + c] : 0.0f;
++                for (uint h = 1; h < A; h <<= 1) {
++                    const float partner = simd_shuffle_xor(u[k], h);
++                    u[k] = (l & h) ? partner - u[k] : u[k] + partner;
++                }
++                if (l < A) {
++                    out[base + l * B + c] = T(u[k] * scale);
++                }
++            }
++        }
++        """
++
++    private static let kernel = MLXFast.metalKernel(
++        name: "signed_block_hadamard", inputNames: ["x", "signs"], outputNames: ["out"],
++        source: source, ensureRowContiguous: true)
++
++    /// `scale · H·(signs ⊙ x)` per block along the last axis, or nil when the kernel does not
++    /// cover the case and the caller takes the stock path: x float16 or float32 and not empty,
++    /// signs float32 with one entry per column, the block size a power of two from 32 to 1024
++    /// that divides the columns.
++    static func forward(_ x: MLXArray, signs: MLXArray, blockSize: Int, scale: Float) -> MLXArray? {
++        guard x.dtype == .float16 || x.dtype == .float32, signs.dtype == .float32,
++            signs.ndim == 1, x.ndim >= 1, x.dim(-1) == signs.dim(0), x.size > 0,
++            blockSize >= 32, blockSize <= 1024, blockSize & (blockSize - 1) == 0,
++            x.dim(-1) % blockSize == 0
++        else { return nil }
++        let blocks = x.size / blockSize
++        let threads = threads(blockSize: blockSize)
++        return kernel(
++            [x, signs],
++            template: [("T", x.dtype), ("N", blockSize), ("ScaleBits", Int(scale.bitPattern))],
++            grid: (threads * blocks, 1, 1), threadGroup: (threads, 1, 1),
++            outputShapes: [x.shape], outputDTypes: [x.dtype])[0]
++    }
++}
++// END local addition 6
+diff --git a/Libraries/MLXLMCommon/HadamardQuantized.swift b/Libraries/MLXLMCommon/HadamardQuantized.swift
+index 248820a..0f110e2 100644
 --- a/Libraries/MLXLMCommon/HadamardQuantized.swift
 +++ b/Libraries/MLXLMCommon/HadamardQuantized.swift
-@@ -36,7 +36,12 @@
+@@ -36,7 +36,12 @@ public struct SignedBlockHadamard: Sendable, Equatable {
  
      /// `R·x` along the last axis: flip signs, then transform each block.
      public func forward(_ x: MLXArray, signs: MLXArray) -> MLXArray {
@@ -150,6 +232,9 @@
      }
  
      /// `Rᵀ·x` along the last axis: transform each block, then flip signs.
+diff --git a/Libraries/MLXLMCommon/Tool/Parsers/ChatMLMessageAlignmentRule.swift b/Libraries/MLXLMCommon/Tool/Parsers/ChatMLMessageAlignmentRule.swift
+new file mode 100644
+index 0000000..e5dfd51
 --- /dev/null
 +++ b/Libraries/MLXLMCommon/Tool/Parsers/ChatMLMessageAlignmentRule.swift
 @@ -0,0 +1,122 @@
@@ -275,6 +360,26 @@
 +}
 +
 +// END local addition 5
+diff --git a/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift b/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
+index e547dea..4683c67 100644
+--- a/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
++++ b/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
+@@ -232,7 +232,11 @@ public enum ToolCallFormat: String, Hashable, Sendable, Codable, CaseIterable {
+             return HarmonyToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
+         case .atem:
+             return OnyxToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
+-        case .json, .lfm2, .xmlFunction, .qwen35, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
++        // BEGIN local addition 5 (Bonsai Agent, see Vendor/README.md)
++        case .xmlFunction, .qwen35:
++            return ChatMLMessageAlignmentRule(tokenizer: tokenizer).map { [$0] } ?? []
++        // END local addition 5
++        case .json, .lfm2, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
+             .mistral,
+             .llama3:
+             return []
+diff --git a/Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift b/Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift
+new file mode 100644
+index 0000000..35e7dfa
 --- /dev/null
 +++ b/Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift
 @@ -0,0 +1,83 @@
@@ -361,95 +466,9 @@
 +}
 +
 +// END local addition 5
---- /dev/null
-+++ b/Libraries/MLXLMCommon/FusedSignedHadamard.swift
-@@ -0,0 +1,86 @@
-+// BEGIN local addition 6
-+import Foundation
-+import MLX
-+
-+/// One Metal kernel for ``SignedBlockHadamard/forward(_:signs:)``: flips the signs, transforms
-+/// each block and casts back. The stock path is three launches (a fused cast·multiply, the
-+/// Hadamard kernel, a cast); with about 400 rotated linears per token, decode on an M1 Max spent
-+/// 5 ms of every 50 ms token in them; one launch instead of three returns 3 ms (20.1 → 21.4 tok/s).
-+enum FusedSignedHadamard {
-+    /// A block of N = A × 32 elements is a 32-column table of A rows: first H₃₂ along each row
-+    /// (the 32 lanes of a SIMD group, exchanging with `simd_shuffle_xor`), one transpose through
-+    /// threadgroup memory, then H_A along each column the same way. One barrier instead of
-+    /// log₂(N). Each SIMD group holds A / G rows, G groups per block.
-+    static func threads(blockSize: Int) -> Int { 32 * max(1, blockSize / 128) }
-+
-+    /// The body MLX wraps into a kernel. `x` is row-contiguous with the block size dividing its
-+    /// last axis, `signs` one float per column (`signs_shape[0]` columns), `out` has x's type.
-+    /// Templates: `T` (x and out element type), `N` (block size, 32…1024), `ScaleBits` (the bits
-+    /// of the float scale, so the kernel multiplies by exactly the value the stock path uses).
-+    static let source = """
-+        constexpr uint B = 32;
-+        constexpr uint A = uint(N) / B;
-+        constexpr uint G = A >= 4 ? A / 4 : 1;
-+        constexpr uint R = A / G;
-+        constexpr uint RC = B / G;
-+        const uint g = simdgroup_index_in_threadgroup;
-+        const uint l = thread_index_in_simdgroup;
-+        const uint base = threadgroup_position_in_grid.x * uint(N);
-+        const uint column = base % uint(signs_shape[0]);
-+        const float scale = as_type<float>(uint(ScaleBits));
-+        float v[R];
-+        for (uint k = 0; k < R; k++) {
-+            const uint i = (g + G * k) * B + l;
-+            v[k] = float(x[base + i]) * signs[column + i];
-+            for (uint h = 1; h < B; h <<= 1) {
-+                const float partner = simd_shuffle_xor(v[k], h);
-+                v[k] = (l & h) ? partner - v[k] : v[k] + partner;
-+            }
-+        }
-+        if (A == 1) {
-+            out[base + l] = T(v[0] * scale);
-+        } else {
-+            threadgroup float buf[N];
-+            for (uint k = 0; k < R; k++) {
-+                buf[(g + G * k) * B + l] = v[k];
-+            }
-+            threadgroup_barrier(mem_flags::mem_threadgroup);
-+            float u[RC];
-+            for (uint k = 0; k < RC; k++) {
-+                const uint c = g + G * k;
-+                u[k] = l < A ? buf[l * B + c] : 0.0f;
-+                for (uint h = 1; h < A; h <<= 1) {
-+                    const float partner = simd_shuffle_xor(u[k], h);
-+                    u[k] = (l & h) ? partner - u[k] : u[k] + partner;
-+                }
-+                if (l < A) {
-+                    out[base + l * B + c] = T(u[k] * scale);
-+                }
-+            }
-+        }
-+        """
-+
-+    private static let kernel = MLXFast.metalKernel(
-+        name: "signed_block_hadamard", inputNames: ["x", "signs"], outputNames: ["out"],
-+        source: source, ensureRowContiguous: true)
-+
-+    /// `scale · H·(signs ⊙ x)` per block along the last axis, or nil when the kernel does not
-+    /// cover the case and the caller takes the stock path: x float16 or float32 and not empty,
-+    /// signs float32 with one entry per column, the block size a power of two from 32 to 1024
-+    /// that divides the columns.
-+    static func forward(_ x: MLXArray, signs: MLXArray, blockSize: Int, scale: Float) -> MLXArray? {
-+        guard x.dtype == .float16 || x.dtype == .float32, signs.dtype == .float32,
-+            signs.ndim == 1, x.ndim >= 1, x.dim(-1) == signs.dim(0), x.size > 0,
-+            blockSize >= 32, blockSize <= 1024, blockSize & (blockSize - 1) == 0,
-+            x.dim(-1) % blockSize == 0
-+        else { return nil }
-+        let blocks = x.size / blockSize
-+        let threads = threads(blockSize: blockSize)
-+        return kernel(
-+            [x, signs],
-+            template: [("T", x.dtype), ("N", blockSize), ("ScaleBits", Int(scale.bitPattern))],
-+            grid: (threads * blocks, 1, 1), threadGroup: (threads, 1, 1),
-+            outputShapes: [x.shape], outputDTypes: [x.dtype])[0]
-+    }
-+}
-+// END local addition 6
+diff --git a/Tests/MLXLMTests/FusedSignedHadamardTests.swift b/Tests/MLXLMTests/FusedSignedHadamardTests.swift
+new file mode 100644
+index 0000000..08f8fc8
 --- /dev/null
 +++ b/Tests/MLXLMTests/FusedSignedHadamardTests.swift
 @@ -0,0 +1,44 @@

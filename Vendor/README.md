@@ -5,6 +5,8 @@ mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を�
 - 出どころ: https://github.com/ml-explore/mlx-swift-lm/pull/630 （feat(models): add Bonsai 2 27B support）
 - commit: `bac826f388b6ba6e7e6e54668196bdb643421b08`
   （作者のブランチ spokvulcan/mlx-swift-lm の `upstream/hadamard-rotated-checkpoints`）
+- 土台: 本家のリリース 3.32.3（`3b339ad6e3b3f44c8121ecff5131c7fd55e075e6`、mlx-swift 0.32.3）。上の commit を cherry-pick で載せ直してある（2026-10-02。PR のもとの土台は 3.32.3 の 7 つ前の `c6446cf`）
+- テストは `xcodebuild … -scheme mlx-swift-lm-Package test -only-testing:MLXLMTests/<Suite>` で走らせる。`swift test` は Metal のシェーダーを作れないので、GPU を使うテストが「default metallib が見つからない」で止まる
 - `.git` は消してある。上の階層を git で管理したときに、中身のない入れ子リポジトリにならないようにするため。
 
 ## 手を加えた箇所
@@ -19,7 +21,7 @@ mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を�
 - `Chat.swift` の `Message.Tool` に `toolCalls`・`toolResult` を足した（`BEGIN local addition 4`）。もとの `calls` はパッケージの中からしか読めないので、上のメッセージ列から呼び出しと結果を読み出せるようにした
 - `Tool/Parsers/ChatMLMessageAlignmentRule.swift` を足し、`ToolCallFormat.promptCacheReuseRules` で `xmlFunction`・`qwen35` がそれを返すようにした（`BEGIN local addition 5`、テストは `Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift`）。テンプレートがアシスタントのツール呼び出しを書き戻すと、モデルが生成したトークン列と一致しないことがある（引数の順序や書式）。Bonsai の Mamba 層は巻き戻せないので、それまでは会話全体の読み直し（約 17 秒、回答の 8.6%）になっていた。この規則は `<|im_start|>` ごとにメッセージを区切り、ユーザー・システム・ツールのメッセージが同じでアシスタントのメッセージだけが違うときに、キャッシュが持つ生成済みの形をそのまま残して、その後ろの描画分（ツールの結果・次のメッセージ・生成の頭）だけを足す。読み直しの原因になる差はアシスタントのメッセージの中にしかないので、その後のターンでも同じ規則で続く
 - `FusedSignedHadamard.swift` を足し、`HadamardQuantized.swift` の `SignedBlockHadamard.forward` がそれを先に試すようにした（`BEGIN local addition 6`、テストは `Tests/MLXLMTests/FusedSignedHadamardTests.swift`）。回転付きの線形層は、入力の符号反転・ブロック Hadamard 変換・型の戻しを標準の演算 3 発（融合された cast·multiply、Hadamard カーネル、cast）で行っていて、1 トークンに約 400 本あるので M1 Max では 50 ms のうち 5 ms がその発行に消えていた。Metal カーネル 1 つにまとめた（ブロックを 32 列の表として、SIMD グループ内の交換で各行を変換し、共有メモリで転置して各列を変換する。同期は 1 回）。デコードは 20.1→21.4 tok/s（M1 Max 24 コア、512 トークン入力）。float16 か float32 の入力、float32 の符号、ブロック 32〜1024 のときだけ使い、それ以外は元の 3 発に戻る。計算は同じ float32 なので、差は足す順序による丸め（half で最後の 1 bit）だけ
-- 新しい版に替えるとき: 同じ働きの API が本家に入っていればそれに替える。なければ `patch -p1 -d Vendor/mlx-swift-lm < Vendor/mlx-swift-lm-local.patch` で当て直す
+- 新しい版に替えるとき: 同じ働きの API が本家に入っていればそれに替える。なければ `patch -p1 -d Vendor/mlx-swift-lm < Vendor/mlx-swift-lm-local.patch` で当て直す。差分が大きくずれたときは、本家を clone して新しい版に PR の commit と「このフォルダの中身を PR の上にコミットしたもの」を順に cherry-pick すると 3-way でまとまる（3.32.3 はこれで衝突なし）。当て直した後は `git diff <PR を載せた commit> <local の commit>` でこのパッチを作り直す
 
 ## #630 が取り込まれた版が出たら
 
