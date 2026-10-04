@@ -65,11 +65,11 @@ struct MCPToolTests {
         let (server, tools) = try await tools(confirms: false, approver: approver)
         let addNote = try #require(tools["fake-add_note"])
 
-        let long = String(repeating: "a", count: 5_000)
+        let long = String(repeating: "a", count: 9_000)
         let result = try await addNote.call(ToolArguments(["text": .string(long), "count": .integer(1)]))
 
         let note = "…（長いので先頭だけ）"
-        #expect(result.hasPrefix("added: aaa") && result.hasSuffix(note) && result.count == 4_000 + note.count)
+        #expect(result.hasPrefix("added: aaa") && result.hasSuffix(note) && result.count == 8_000 + note.count)
         #expect(await approver.requests.isEmpty)
         await server.stop()
     }

@@ -6,8 +6,9 @@ import ToolKit
 /// passed them. Unless the server's file says `confirm: no` or the server marks the tool read-only,
 /// the person is asked first; a refusal is not asked about again in the same answer.
 public struct MCPTool: AgentTool {
-    /// How much of a result goes back to the model.
-    static let resultCharacters = 4_000
+    /// How much of a result goes back to the model. 8,000 so a whole long record (body text and
+    /// its structured data in one JSON) fits; a real one is longer than the 4,000 of a command's output.
+    static let resultCharacters = 8_000
     static let descriptionCharacters = 100
     /// How much of an argument the card shows.
     static let shownArgumentCharacters = 100
