@@ -1,11 +1,12 @@
 # Vendor/mlx-swift-lm
 
-mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 6 か所（既存 4 ファイルと新規 2 ファイル、それぞれのテスト）だけ。
+mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 6 か所（既存 4 ファイルと新規 2 ファイル、それぞれのテスト）と、PR を本家の新しい読み込み方に合わせた 1 か所だけ。
 
 - 出どころ: https://github.com/ml-explore/mlx-swift-lm/pull/630 （feat(models): add Bonsai 2 27B support）
 - commit: `bac826f388b6ba6e7e6e54668196bdb643421b08`
   （作者のブランチ spokvulcan/mlx-swift-lm の `upstream/hadamard-rotated-checkpoints`）
-- 土台: 本家のリリース 3.32.3（`3b339ad6e3b3f44c8121ecff5131c7fd55e075e6`、mlx-swift 0.32.3）。上の commit を cherry-pick で載せ直してある（2026-10-02。PR のもとの土台は 3.32.3 の 7 つ前の `c6446cf`）
+- 土台: 本家の main `3615fe461c7c8c5ff90c40c70ca30e8b46399727`（2026-10-07、リリース 3.32.3 の後。mlx-swift 0.32.3）。上の commit を cherry-pick で載せ直してある（2026-10-08。その前は 3.32.3、PR のもとの土台は `c6446cf`）
+- PR を本家に合わせた箇所: 本家の #679（チェックポイントの読み込み方の変更）で `sanitize(weights:)` が `throws` になったので、PR の `PrismHadamardQwen35`（MLXLLM と MLXVLM）の上書きとそのテスト（`HadamardQuantizedTests` の `assertRotatedQwen35`）に `throws`/`try` を付けた。PR #630 にメンテナーが同じ指摘をしている（2026-10-05）。PR が直したら要らなくなる。差分はパッチに含めてある
 - テストは `xcodebuild … -scheme mlx-swift-lm-Package test -only-testing:MLXLMTests/<Suite>` で走らせる。`swift test` は Metal のシェーダーを作れないので、GPU を使うテストが「default metallib が見つからない」で止まる
 - `.git` は消してある。上の階層を git で管理したときに、中身のない入れ子リポジトリにならないようにするため。
 

@@ -427,7 +427,7 @@ final class HadamardQuantizedTests: XCTestCase {
 
     /// Both classes substitute the same manifest modules and cast the same unpacked
     /// tensors; `visionTower` is false for the text class, whose sanitize drops the tower.
-    private func assertRotatedQwen35(_ model: Module & LanguageModel, visionTower: Bool) {
+    private func assertRotatedQwen35(_ model: Module & LanguageModel, visionTower: Bool) throws {
         XCTAssertEqual(rotatedModulePaths(in: model), Self.expectedRotatedPaths)
         let paths = Set(model.leafModules().flattened().map(\.0))
         // Layer 0 is gated-delta and layer 1 full attention; both keep their unrotated parts.
@@ -435,7 +435,7 @@ final class HadamardQuantizedTests: XCTestCase {
         XCTAssertTrue(paths.contains("language_model.model.layers.1.self_attn.q_norm"))
         XCTAssertEqual(paths.contains { $0.hasPrefix("vision_tower.") }, visionTower)
         // The pack stores its norms in float32; sanitize brings them to the activation dtype.
-        let sanitized = model.sanitize(
+        let sanitized = try model.sanitize(
             weights: Self.unpackedWeightsFixture(), metadata: ["format": "mlx"])
         Self.assertUnpackedWeightsCast(sanitized, visionTower: visionTower)
     }
@@ -445,7 +445,7 @@ final class HadamardQuantizedTests: XCTestCase {
             configuration: Data(Self.packConfig.utf8), modelType: "prism_hadamard_qwen35")
         XCTAssertTrue(model is Qwen35Model)
         XCTAssertTrue(model is PrismHadamardQwen35Model)
-        assertRotatedQwen35(model, visionTower: false)
+        try assertRotatedQwen35(model, visionTower: false)
     }
 
     func testVLMRegistryBuildsTheQwen35VisionClassWithRotatedModules() async throws {
@@ -453,7 +453,7 @@ final class HadamardQuantizedTests: XCTestCase {
             configuration: Data(Self.packConfig.utf8), modelType: "prism_hadamard_qwen35")
         XCTAssertTrue(model is Qwen35)
         XCTAssertTrue(model is PrismHadamardQwen35)
-        assertRotatedQwen35(model, visionTower: true)
+        try assertRotatedQwen35(model, visionTower: true)
     }
 
     /// What a pack stores beside its packed modules: float32 norms, taps and the small

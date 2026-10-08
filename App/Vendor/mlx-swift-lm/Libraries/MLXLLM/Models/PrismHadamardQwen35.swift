@@ -33,8 +33,8 @@ public final class PrismHadamardQwen35Model: Qwen35Model {
         try checkpoint.substituteModules(in: self)
     }
 
-    public override func sanitize(weights: [String: MLXArray]) -> [String: MLXArray] {
-        checkpoint.sanitize(super.sanitize(weights: weights))
+    public override func sanitize(weights: [String: MLXArray]) throws -> [String: MLXArray] {
+        checkpoint.sanitize(try super.sanitize(weights: weights))
     }
 }
 

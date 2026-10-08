@@ -32,9 +32,9 @@ public final class PrismHadamardQwen35: Qwen35 {
     }
 
     public override func sanitize(weights: [String: MLXArray], metadata: [String: String])
-        -> [String: MLXArray]
+        throws -> [String: MLXArray]
     {
-        checkpoint.sanitize(super.sanitize(weights: weights, metadata: metadata))
+        checkpoint.sanitize(try super.sanitize(weights: weights, metadata: metadata))
     }
 }
 

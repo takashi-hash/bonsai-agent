@@ -81,7 +81,7 @@ Evals/
   fixtures/                            お題が砂場に持ち込むファイル（MCP のサーバーのスクリプトなど。fixture の copy で参照）
   baseline.json                        合格と認めた評価結果（これと比べて悪化を検出）
 eval-results/<日時>/                   評価の結果（report.md・summary.json・results.json・traces.jsonl）
-Vendor/mlx-swift-lm/                   Bonsai 2 対応版（PR #630）を固定。手を加えた箇所（6 つ）と理由は Vendor/README.md
+Vendor/mlx-swift-lm/                   Bonsai 2 対応版（PR #630）を固定。手を加えた箇所（6 つと #679 対応）と理由は Vendor/README.md
 models/                                モデル（8.6GB）
 ```
 
