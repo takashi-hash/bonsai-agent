@@ -1,14 +1,25 @@
 # Vendor/mlx-swift-lm
 
-mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 6 か所（既存 4 ファイルと新規 2 ファイル、それぞれのテスト）と、PR を本家の新しい読み込み方に合わせた 1 か所だけ。
+mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 6 か所（既存 4 ファイルと新規 2 ファイル、それぞれのテスト）と、PR を本家の新しい読み込み方に合わせた 1 か所、mlx-swift をリリース前の main に固定した 1 か所（8）だけ。
 
 - 出どころ: https://github.com/ml-explore/mlx-swift-lm/pull/630 （feat(models): add Bonsai 2 27B support）
 - commit: `bac826f388b6ba6e7e6e54668196bdb643421b08`
   （作者のブランチ spokvulcan/mlx-swift-lm の `upstream/hadamard-rotated-checkpoints`）
-- 土台: 本家の main `3615fe461c7c8c5ff90c40c70ca30e8b46399727`（2026-10-07、リリース 3.32.3 の後。mlx-swift 0.32.3）。上の commit を cherry-pick で載せ直してある（2026-10-08。その前は 3.32.3、PR のもとの土台は `c6446cf`）
+- 土台: 本家の main `4cc55044`（2026-10-12、リリース 3.32.3 の後。#545 Qwen 3.8 対応まで）。上の commit を cherry-pick で載せ直してある（2026-10-13。#545 がモデルの登録表の同じ場所に行を足していたので、両方を残した。その前は 2026-10-08 の `3615fe4`、3.32.3、PR のもとの土台は `c6446cf`）
 - PR を本家に合わせた箇所: 本家の #679（チェックポイントの読み込み方の変更）で `sanitize(weights:)` が `throws` になったので、PR の `PrismHadamardQwen35`（MLXLLM と MLXVLM）の上書きとそのテスト（`HadamardQuantizedTests` の `assertRotatedQwen35`）に `throws`/`try` を付けた。PR #630 にメンテナーが同じ指摘をしている（2026-10-05）。PR が直したら要らなくなる。差分はパッチに含めてある
 - テストは `xcodebuild … -scheme mlx-swift-lm-Package test -only-testing:MLXLMTests/<Suite>` で走らせる。`swift test` は Metal のシェーダーを作れないので、GPU を使うテストが「default metallib が見つからない」で止まる
 - `.git` は消してある。上の階層を git で管理したときに、中身のない入れ子リポジトリにならないようにするため。
+- mlx-swift を main（`1e61d9c`、0.32.3 の後）に固定した（`Package.swift` の `BEGIN local addition 8`）。#499（evalLock と globalStreams のロックの取り合いで止まることがある）の直しを入れるため。0.32.4 が出たら `.upToNextMinor(from: "0.32.4")` に戻す
+
+## 本家の API で置き換えられるか（2026-10-13 に確かめた）
+
+本家の main の新しい API を 1 つずつ見たが、どれも置き換えにはならなかった。
+- 1（キャッシュと「それが持つトークン列」から始める初期化）: #641 の `fork(history:)` は、セッションの持つキャッシュを写して別の会話を始める。ただ、写す元のセッションが「どのトークン列を持っているか」を知っている必要があり、それを知るのは会話を 1 回答えたセッションだけ。保存したキャッシュ（指示文の分・会話の分）から作ったセッションは知らない（`init(promptCache:)` は記録なしの続き書きになる）。答えた後のセッションを写しても、Bonsai の Mamba 層は巻き戻せないので、指示文の後ろだけを使うことはできない
+- 2（キャッシュをトークン列と一緒に保存）: `saveCache(to:)` は今もトークン列を保存しない
+- 3（`history()`）・4（`toolCalls`・`toolResult`）: セッションのメッセージ列を外から読む手段は今もない。`Chat.Message.Tool.calls` は `package` のまま
+- 5（`ChatMLMessageAlignmentRule`）: `promptCacheReuseRules` は `.qwen35` に今も何も返さない。#663 は考える部分（reasoning）の書き戻しの直しで、ツール呼び出しの書き戻しのずれは扱わない
+- 6（回転の前処理のカーネル）: 本家には回転付きの層そのものがまだない（PR #630 の中）
+- #644（読み込み前に、使い回せたトークン数を知らせる `PrefillParameters.prefix`）は置き換えではないが、長い入力を読む間の進み具合を画面に出すときに使える
 
 ## 手を加えた箇所
 

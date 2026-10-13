@@ -5,6 +5,7 @@ import MLX
 import MLXLLM
 import MLXNN
 import MLXOptimizers
+import MLXScriptedLM
 import XCTest
 
 @testable import MLXLMCommon
@@ -604,7 +605,7 @@ public class ChatSessionTests: XCTestCase {
     func testChangingInstructionsUpdatesRetainedConversation() async throws {
         let (recordedMessages, continuation) = AsyncStream<[RecordedMessage]>.makeStream()
         let processor = TestInputProcessor(
-            tokenizer: TestTokenizer(),
+            tokenizer: PseudoWordTokenizer(),
             configuration: ModelConfiguration(id: "test"),
             messageGenerator: RecordingMessageGenerator(continuation: continuation))
         let session = ChatSession(
@@ -633,7 +634,7 @@ public class ChatSessionTests: XCTestCase {
     func testEmptyGenerationRollsBackIncompleteTurn() async throws {
         let (recordedMessages, continuation) = AsyncStream<[RecordedMessage]>.makeStream()
         let processor = TestInputProcessor(
-            tokenizer: TestTokenizer(),
+            tokenizer: PseudoWordTokenizer(),
             configuration: ModelConfiguration(id: "test"),
             messageGenerator: RecordingMessageGenerator(continuation: continuation))
         let session = ChatSession(
@@ -660,7 +661,7 @@ public class ChatSessionTests: XCTestCase {
     func testInterruptedGenerationRollsBackIncompleteTurn() async throws {
         let (recordedMessages, continuation) = AsyncStream<[RecordedMessage]>.makeStream()
         let processor = TestInputProcessor(
-            tokenizer: TestTokenizer(),
+            tokenizer: PseudoWordTokenizer(),
             configuration: ModelConfiguration(id: "test"),
             messageGenerator: RecordingMessageGenerator(continuation: continuation))
         let session = ChatSession(
@@ -708,7 +709,7 @@ public class ChatSessionTests: XCTestCase {
     func testStructuredContinuationRendersCompleteTranscriptAcrossToolTurns() async throws {
         let (recordedMessages, continuation) = AsyncStream<[RecordedMessage]>.makeStream()
         let processor = TestInputProcessor(
-            tokenizer: TestTokenizer(),
+            tokenizer: PseudoWordTokenizer(),
             configuration: ModelConfiguration(id: "test"),
             messageGenerator: RecordingMessageGenerator(continuation: continuation))
         let history: [Chat.Message] = (0 ..< 8).flatMap { index in
@@ -922,6 +923,39 @@ public class ChatSessionTests: XCTestCase {
             completionInfo?.promptTokenCount,
             fullSecondPromptLength - expectedCommonPrefixLength)
         XCTAssertLessThan(completionInfo?.promptTokenCount ?? .max, fullSecondPromptLength)
+    }
+
+    /// A template that re-renders the cached tail rewinds the cache before the
+    /// turn is prefilled, so the prefix announced up front is what remains: the
+    /// figure the turn's completion info attributes to the cache once it ends.
+    func testPrefillPrefixAnnouncesTheReusedCache() async throws {
+        let (renderedLengths, continuation) = AsyncStream<Int>.makeStream()
+        var lengthIterator = renderedLengths.makeAsyncIterator()
+        let tokenizer = PrefixPreservingTokenizer(
+            renderedLengthContinuation: continuation,
+            rewritesCachedTailOnContinuation: true)
+        let processor = TestInputProcessor(
+            tokenizer: tokenizer,
+            configuration: ModelConfiguration(id: "test"),
+            messageGenerator: DefaultMessageGenerator())
+        let session = ChatSession(
+            model(processor: processor),
+            generateParameters: GenerateParameters(maxTokens: 3))
+        let (prefixes, prefixContinuation) = AsyncStream<Int>.makeStream()
+        var prefixIterator = prefixes.makeAsyncIterator()
+        session.generateParameters.prefill.prefix = { prefixContinuation.yield($0) }
+
+        let first = try await collectGeneration(session.streamDetails(to: "first"))
+        let firstPrefix = await prefixIterator.next()
+        let firstRenderedLength = await lengthIterator.next()
+
+        let second = try await collectGeneration(session.streamDetails(to: "second"))
+        let secondPrefix = await prefixIterator.next()
+
+        XCTAssertEqual(firstPrefix, 0)
+        XCTAssertEqual(firstPrefix, first.info.cachedPromptTokenCount)
+        XCTAssertEqual(secondPrefix, try XCTUnwrap(firstRenderedLength) - 1)
+        XCTAssertEqual(secondPrefix, second.info.cachedPromptTokenCount)
     }
 
     func testHistoricalMediaReusesSuffixButNewMediaRebuildsCache() async throws {
