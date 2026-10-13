@@ -112,7 +112,7 @@ public struct ChatView: View {
     }
 
     private var conversation: some View {
-        TranscriptView(messages: model.messages, isAnswering: model.isAnswering, canUndo: model.canUndo) { model.undo($0) }
+        TranscriptView(messages: model.messages, isAnswering: model.isAnswering, reading: model.reading, canUndo: model.canUndo) { model.undo($0) }
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(
                     model: model, approvals: approvals, folders: folders,

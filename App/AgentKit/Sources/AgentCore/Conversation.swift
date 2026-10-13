@@ -76,6 +76,10 @@ public actor Conversation: AgentConversation {
         defer { isAnswering = false }
 
         session.toolDispatch = dispatcher.handler(reporting: continuation)
+        // Called by the library between the chunks it reads, so a long read can show how far it is.
+        session.generateParameters.prefill.progress = { done, total in
+            continuation.yield(.reading(done: done, of: total))
+        }
         let start = Date()
         var passes: [PassStats] = []
         var answer = ThinkTagFilter()

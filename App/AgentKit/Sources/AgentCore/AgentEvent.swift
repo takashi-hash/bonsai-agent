@@ -1,5 +1,9 @@
 /// What a conversation reports while it answers one message.
 public enum AgentEvent: Sendable {
+    /// The model is reading what it was given before it writes (the message, or a tool's result):
+    /// `done` of `of` new tokens. A long read reports after each chunk the library reads (512 tokens,
+    /// about 4.5 s on Bonsai 2); every read ends with `done == of`, a short one with only that.
+    case reading(done: Int, of: Int)
     /// The next piece of the answer text.
     case text(String)
     /// The model called a tool, which is about to run (it may wait for the person's approval).

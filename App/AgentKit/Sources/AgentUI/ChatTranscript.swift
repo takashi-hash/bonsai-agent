@@ -91,6 +91,8 @@ struct ChatTranscript: Equatable, Sendable, Codable {
             finishTool(call, result: result)
         case .inside:
             break  // the child's answer reaches the chat as the parent's tool result
+        case .reading:
+            break  // shown by ChatModel while it lasts, not kept in the chat
         case .finished(let stats):
             if let index = messages.lastIndex(where: { $0.kind == .assistant }) {
                 messages[index].detail = ElapsedTime.text(stats.seconds)

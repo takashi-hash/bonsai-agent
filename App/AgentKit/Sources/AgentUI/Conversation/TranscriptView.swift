@@ -6,6 +6,8 @@ import SwiftUI
 struct TranscriptView: View {
     let messages: [ChatTranscript.Message]
     let isAnswering: Bool
+    /// How far a long read has come, shown with the typing dots.
+    var reading: ReadingProgress?
     let canUndo: Bool
     let onUndo: (UUID) -> Void
 
@@ -29,7 +31,7 @@ struct TranscriptView: View {
                         ) { onUndo(message.id) }
                     }
                     if isAnswering, messages.last?.kind != .assistant {
-                        TypingIndicator()
+                        TypingIndicator(reading: reading)
                     }
                     Color.clear.frame(height: 1).id(Self.end)
                 }

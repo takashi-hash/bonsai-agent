@@ -36,6 +36,8 @@ final class ChatModel {
     private(set) var isRunningProcedure = false
     /// How many tokens the model holds of this conversation; nil until its first answer.
     private(set) var contextTokens: Int?
+    /// How far a long read of the message (or of a tool's result) has come; nil otherwise.
+    private(set) var reading: ReadingProgress?
     var input = ""
 
     let conversations: ConversationList
@@ -183,6 +185,11 @@ final class ChatModel {
             var failure: (any Error)?
             do {
                 for try await event in conversation.send(message) {
+                    if case .reading(let done, let total) = event {
+                        reading = ReadingProgress.after(done: done, of: total)
+                        continue
+                    }
+                    reading = nil
                     if case .text(let piece) = event {
                         pending += piece
                         guard ContinuousClock.now - shown >= Self.redrawInterval else { continue }
@@ -212,6 +219,7 @@ final class ChatModel {
                 transcript.stopRunningTools()
                 transcript.addNotice("止めました")
             }
+            reading = nil
             await save(history: conversation.history())
             isAnswering = false
             answering = nil

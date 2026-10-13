@@ -196,6 +196,22 @@ struct ChatModelTests {
         #expect(model.messages.last?.text == "止めました")
     }
 
+    /// A long read shows how far it has come until the answer moves on; it is not kept in the chat.
+    @Test func showsHowFarALongReadHasComeWhileItRuns() async throws {
+        let model = ChatModel { _ in ScriptedConversation(events: [.reading(done: 1_024, of: 4_096)], hangs: true) }
+        await model.begin()
+        model.input = "この資料を読んで"
+        let answer = model.send()
+        for _ in 0..<1_000 where model.reading == nil {
+            await Task.yield()
+        }
+        #expect(model.reading != nil)
+        model.stop()
+        await answer?.value
+        #expect(model.reading == nil)
+        #expect(model.messages.map(\.kind) == [.user, .notice(isError: false)])
+    }
+
     /// Text is shown in batches: what came since the last one is still shown when the answer is stopped.
     @Test func stopKeepsTheTextThatWasNotShownYet() async throws {
         let sent = SentMessages()
