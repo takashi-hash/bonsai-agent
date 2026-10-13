@@ -36,7 +36,7 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 ## フォルダ
 
 ```
-BonsaiAgent.xcodeproj / BonsaiAgent/   アプリの殻（@main の 1 ファイルだけ。終了時の保存のため AgentApp の AppDelegate をつなぐ）
+BonsaiAgent.xcodeproj / BonsaiAgent/   アプリの殻（@main の 1 ファイルと、アイコン AppIcon.icon。@main は終了時の保存のため AgentApp の AppDelegate をつなぐ）
 AgentKit/                              コードはすべてここ（Swift パッケージ）
   Package.swift                        モジュールと依存の定義。依存の向きのチェックもここ
   Sources/
