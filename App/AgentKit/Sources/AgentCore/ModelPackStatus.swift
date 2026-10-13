@@ -40,16 +40,17 @@ public enum ModelPackStatus: Sendable, Equatable {
         case .otherModel(let type):
             "このフォルダは別のモデルです（\(type)）"
         case .incomplete(let shortfalls):
+            // In words for people; the file names stay in brackets for whoever helps them.
             shortfalls.map { shortfall in
                 switch shortfall {
                 case .absent(let name):
-                    "\(name) がありません"
+                    "モデルのファイルが足りません（\(name)）"
                 case .wrongSize(let name, let have, let need) where have < need:
-                    "\(name) が途中までしかありません（\(have.formatted(.byteCount(style: .file))) / \(need.formatted(.byteCount(style: .file)))）"
+                    "モデルのファイルが途中までしかありません（\(name)、\(have.formatted(.byteCount(style: .file))) / \(need.formatted(.byteCount(style: .file)))）"
                 case .wrongSize(let name, _, _):
-                    "\(name) の大きさが違います"
+                    "モデルのファイルの大きさが違います（\(name)）"
                 }
-            }.joined(separator: "、")
+            }.joined(separator: "。")
         }
     }
 

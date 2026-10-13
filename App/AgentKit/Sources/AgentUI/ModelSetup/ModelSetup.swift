@@ -29,6 +29,8 @@ public final class ModelSetup {
     private(set) var activity: Activity = .idle
     /// Why the folder the person chose cannot be used; nil when nothing was refused.
     private(set) var refusal: String?
+    /// This Mac's memory.
+    let memory: UInt64
 
     private let download: ModelDownload
     private let use: @Sendable (URL?) async -> Void
@@ -36,17 +38,55 @@ public final class ModelSetup {
     /// The last look found a ready pack with this date on its weights; a second look with the
     /// same date means the copy is finished.
     private var lastReady: (folder: URL, modified: Date?)?
+    /// When the running download had fetched how much, to tell how long the rest takes.
+    private var downloadStart: (at: ContinuousClock.Instant, done: Int64)?
 
     /// - models: the standard Models folder.
     /// - folder: the folder the app loads from now.
     /// - use: makes the app load from a folder from now on, and remembers it; nil is the standard place.
-    public init(pack: ModelPack, models: URL, folder: URL, use: @escaping @Sendable (URL?) async -> Void) {
+    /// - memory: this Mac's memory (tests give another).
+    public init(
+        pack: ModelPack, models: URL, folder: URL, memory: UInt64 = ProcessInfo.processInfo.physicalMemory,
+        use: @escaping @Sendable (URL?) async -> Void
+    ) {
         self.pack = pack
         self.standardFolder = pack.folder(in: models)
         self.folder = folder
         self.status = ModelPackStatus.check(folder, for: pack)
         self.download = ModelDownload(pack: pack, models: models)
+        self.memory = memory
         self.use = use
+    }
+
+    /// The Mac has less memory than the model needs: it would download 8.6 GB and then not run.
+    var lacksMemory: Bool { memory < pack.minimumMemory }
+
+    /// The folder the person chose is not there (a drive not plugged in, or moved): the model is
+    /// probably fine, so the screen asks for the drive instead of offering a download.
+    var chosenFolderIsGone: Bool {
+        folder != standardFolder && !FileManager.default.fileExists(atPath: folder.path)
+    }
+
+    /// Stops using the chosen folder; the model is then looked for in the standard place.
+    func useStandardPlace() async {
+        await use(nil)
+        folder = standardFolder
+        status = ModelPackStatus.check(folder, for: pack)
+        lastReady = nil
+    }
+
+    /// The disk space the rest of the download needs, and what is free (nil when unknown).
+    var neededBytes: Int64 { download.neededBytes }
+    var freeBytes: Int64? { download.freeBytes }
+    var hasRoom: Bool { download.missingSpace == nil }
+
+    /// How long the rest of the running download takes at the speed so far; nil in its first seconds.
+    var remainingTime: Duration? {
+        guard case .downloading(let done, let total) = activity, let start = downloadStart else { return nil }
+        let elapsed = ContinuousClock.now - start.at
+        let fetched = done - start.done
+        guard elapsed >= .seconds(5), fetched > 0 else { return nil }
+        return elapsed * (Double(total - done) / Double(fetched))
     }
 
     /// The standard Models folder, where a copy from another Mac goes.
@@ -58,9 +98,10 @@ public final class ModelSetup {
     /// Downloads the pack into the standard place, then loads from there. Stopping keeps what came,
     /// so the next download continues.
     func startDownload(onReady: @escaping @MainActor () -> Void) {
-        guard downloading == nil else { return }
+        guard downloading == nil, !lacksMemory else { return }
         refusal = nil
         activity = .downloading(done: pack.size - download.remainingBytes, of: pack.size)
+        downloadStart = (.now, pack.size - download.remainingBytes)
         let download = download
         downloading = Task {
             do {

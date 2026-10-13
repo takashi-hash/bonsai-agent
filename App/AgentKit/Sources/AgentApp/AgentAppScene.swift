@@ -24,6 +24,9 @@ public struct AgentAppScene: Scene {
             }
         }
         .commands {
+            CommandGroup(after: .appInfo) {
+                ModelFolderCommand { ModelFolderStorage.folder }
+            }
             CommandGroup(replacing: .newItem) {
                 NewConversationCommand()
             }

@@ -6,6 +6,7 @@ import Testing
 /// Fetching a pack, checking its files and putting them where the model is loaded from. The
 /// network is stood in for by a fetch that writes the bytes it is told to.
 struct ModelDownloadTests {
+    /// The notice comes along, though a folder is ready without it.
     @Test func checkedFilesEndUpInThePacksFolder() async throws {
         let models = TinyPack.models()
         let download = ModelDownload(pack: TinyPack.pack, models: models, fetch: Self.serving(TinyPack.contents))
@@ -13,8 +14,9 @@ struct ModelDownloadTests {
         try await download.run { phase in phases.withLock { $0.append(phase) } }
 
         #expect(ModelPackStatus.check(download.destination, for: TinyPack.pack) == .ready)
+        #expect(FileManager.default.fileExists(atPath: download.destination.appending(path: "NOTICE").path))
         #expect(!FileManager.default.fileExists(atPath: download.staging.path))
-        #expect(phases.withLock { $0 }.suffix(2) == [.downloading(done: 31, of: 31), .verifying])
+        #expect(phases.withLock { $0 }.suffix(2) == [.downloading(done: 42, of: 42), .verifying])
     }
 
     /// A file whose contents are not the published ones is removed (the next try fetches it again)

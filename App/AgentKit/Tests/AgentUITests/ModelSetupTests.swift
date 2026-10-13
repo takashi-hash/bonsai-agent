@@ -31,4 +31,27 @@ struct ModelSetupTests {
         #expect(chosen.withLock { $0 } == [elsewhere])
         #expect(ready == 1)
     }
+
+    /// A chosen folder that is gone (its drive not plugged in) is asked for, not downloaded again;
+    /// the person can go back to the standard place.
+    @Test func aGoneChosenFolderIsAskedForUntilThePersonGoesBack() async {
+        let pack = ModelPack(name: "tiny-pack", modelType: "tiny", repository: "test/tiny-pack", revision: "main", files: [])
+        let models = FileManager.default.temporaryDirectory.appending(path: "setup-test-\(UUID().uuidString)")
+        let setup = ModelSetup(pack: pack, models: models, folder: URL(filePath: "/Volumes/外したSSD/tiny-pack")) { _ in }
+        #expect(setup.chosenFolderIsGone)
+        await setup.useStandardPlace()
+        #expect(!setup.chosenFolderIsGone)
+    }
+
+    /// A Mac with too little memory is told so and cannot start a download it could not use.
+    @Test func tooLittleMemoryStopsTheDownload() {
+        let pack = ModelPack(
+            name: "tiny-pack", modelType: "tiny", repository: "test/tiny-pack", revision: "main", files: [],
+            minimumMemory: 16 << 30)
+        let models = FileManager.default.temporaryDirectory.appending(path: "setup-test-\(UUID().uuidString)")
+        let setup = ModelSetup(pack: pack, models: models, folder: pack.folder(in: models), memory: 8 << 30) { _ in }
+        #expect(setup.lacksMemory)
+        setup.startDownload {}
+        #expect(setup.activity == .idle)
+    }
 }

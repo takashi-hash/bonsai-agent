@@ -181,6 +181,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bonsai Agent";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -204,6 +205,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bonsai Agent";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

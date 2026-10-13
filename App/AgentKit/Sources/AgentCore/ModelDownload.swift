@@ -42,23 +42,41 @@ public struct ModelDownload: Sendable {
 
     /// The bytes still to download: the pack, less what an earlier try left in the staging folder.
     public var remainingBytes: Int64 {
-        pack.files.reduce(0) { total, file in
+        pack.downloads.reduce(0) { total, file in
             let have = Int64((try? staging.appending(path: file.name).resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
             return total + max(file.size - have, 0)
         }
     }
 
+    /// The disk space the rest of the download needs, the reserve included.
+    public var neededBytes: Int64 { remainingBytes + Self.reserve }
+
+    /// The space free on the disk the models go to; nil when it cannot be read.
+    public var freeBytes: Int64? {
+        // The Models folder may not exist yet: ask the nearest folder that does.
+        var folder = models
+        while !FileManager.default.fileExists(atPath: folder.path), folder.pathComponents.count > 1 {
+            folder = folder.deletingLastPathComponent()
+        }
+        return (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage
+    }
+
+    /// How many bytes the disk is short of for the rest of the download; nil when there is room
+    /// (or the free space cannot be read: the download then tries).
+    public var missingSpace: Int64? {
+        guard let free = freeBytes, free < neededBytes else { return nil }
+        return neededBytes - free
+    }
+
     public func run(report: @escaping @Sendable (Phase) -> Void) async throws {
+        if let missingSpace { throw ModelDownloadError.notEnoughSpace(needed: missingSpace) }
         try Self.makeModelsFolder(models)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let needed = remainingBytes + Self.reserve
-        if let free = freeSpace(), free < needed {
-            throw ModelDownloadError.notEnoughSpace(needed: needed - free)
-        }
 
         let lastReport = OSAllocatedUnfairLock(initialState: ContinuousClock.now - Self.reportInterval)
         var done: Int64 = 0
-        for file in pack.files {
+        for file in pack.downloads {
             let before = done
             let total = pack.size
             try await fetch(pack.source(of: file), staging.appending(path: file.name), file.size) { bytes in
@@ -73,7 +91,7 @@ public struct ModelDownload: Sendable {
         }
 
         report(.verifying)
-        for file in pack.files {
+        for file in pack.downloads {
             try Task.checkCancellation()
             let fetched = staging.appending(path: file.name)
             guard try FileDigest.sha256(of: fetched) == file.sha256 else {
@@ -84,7 +102,7 @@ public struct ModelDownload: Sendable {
 
         // Only the pack's own files are replaced; anything else in its folder stays.
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        for file in pack.files {
+        for file in pack.downloads {
             let target = destination.appending(path: file.name)
             if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
             try FileManager.default.moveItem(at: staging.appending(path: file.name), to: target)
@@ -94,11 +112,6 @@ public struct ModelDownload: Sendable {
         if (try? FileManager.default.contentsOfDirectory(atPath: downloads.path))?.isEmpty == true {
             try? FileManager.default.removeItem(at: downloads)
         }
-    }
-
-    private func freeSpace() -> Int64? {
-        (try? models.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage
     }
 
     /// Makes the Models folder, kept out of Time Machine: models can be downloaded again, so it need
