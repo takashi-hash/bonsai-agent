@@ -43,6 +43,7 @@ let package = Package(
             name: "AgentCore",
             dependencies: [
                 "ToolKit",
+                "AgentFiles",
                 .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "Tokenizers", package: "swift-transformers"),

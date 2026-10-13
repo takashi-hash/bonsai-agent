@@ -78,14 +78,15 @@ struct ChatModelTests {
         #expect(model.canSend)
     }
 
+    /// A missing model asks for it (ModelSetupView); any other failure is shown as it is.
     @Test func aFailedStartIsShown() async throws {
-        let model = ChatModel { _ in throw AgentError.modelNotFound("/nowhere") }
+        let missing = ChatModel { _ in throw AgentError.modelNotReady(.missing, folder: URL(filePath: "/nowhere")) }
+        await missing.begin()
+        #expect(missing.status == .needsModel)
+
+        let model = ChatModel { _ in throw AgentError.invalidRequest("設定が壊れています") }
         await model.begin()
-        guard case .failed(let message) = model.status else {
-            Issue.record("expected failed, got \(model.status)")
-            return
-        }
-        #expect(message.contains("/nowhere"))
+        #expect(model.status == .failed("設定が壊れています"))
     }
 
     @Test func newConversationClearsAndStartsAgain() async throws {

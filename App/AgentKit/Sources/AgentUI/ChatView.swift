@@ -37,12 +37,14 @@ public struct ChatView: View {
     private let agents: AgentDirectory
     private let requests: ChatRequests
     private let attachments: FileAttachments
+    private let modelSetup: ModelSetup?
 
     public init(
         folders: WorkingFolderList, approvals: ApprovalCenter, undo: any ChangeUndoing, page: WebPage,
         agents: AgentDirectory, requests: ChatRequests, conversations: ConversationList, attachments: FileAttachments,
         compaction: Compaction? = nil,
         procedures: (any ProcedureRunning)? = nil,
+        modelSetup: ModelSetup? = nil,
         start: @escaping @Sendable (ConversationRecord) async throws -> any AgentConversation
     ) {
         _model = State(
@@ -54,6 +56,7 @@ public struct ChatView: View {
         self.agents = agents
         self.requests = requests
         self.attachments = attachments
+        self.modelSetup = modelSetup
     }
 
     public var body: some View {
@@ -123,7 +126,10 @@ public struct ChatView: View {
                 FileAttachmentTarget(
                     attachments: attachments, model: model, composerFocused: $composerFocused, isDropTarget: $isDropTarget))
             .overlay {
-                if model.messages.isEmpty {
+                if model.status == .needsModel, let modelSetup {
+                    // Over the conversation too: a conversation opened from the sidebar has messages.
+                    ModelSetupView(setup: modelSetup) { Task { await model.begin() } }
+                } else if model.messages.isEmpty {
                     ConversationPlaceholder(status: model.status, onRetry: { Task { await model.begin() } }) { suggestion in
                         model.input = suggestion
                         model.send()

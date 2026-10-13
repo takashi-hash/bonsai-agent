@@ -1,4 +1,5 @@
 import AgentCore
+import Foundation
 import FileTools
 import Testing
 import ToolKit
@@ -99,7 +100,7 @@ struct ScenarioRunnerTests {
     }
 
     @Test func aFailingSetupIsReportedNotThrown() async {
-        let runner = ScenarioRunner { _ in throw AgentError.modelNotFound("/nowhere") }
+        let runner = ScenarioRunner { _ in throw AgentError.modelNotReady(.missing, folder: URL(filePath: "/nowhere")) }
         let result = await runner.run(Samples.deleteOld)
         #expect(!result.passed)
         #expect(result.checks.map(\.name) == ["setup"])

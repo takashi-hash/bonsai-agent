@@ -16,6 +16,10 @@ struct ConversationPlaceholder: View {
             case .loading:
                 Text("モデルを読み込んでいます…").font(.title3).foregroundStyle(.secondary)
                 ProgressView().controlSize(.small)
+            case .needsModel:
+                // Normally ModelSetupView covers this; without one, the retry is all there is.
+                Text("モデルがありません").font(.title2.weight(.semibold))
+                Button("もう一度読み込む", action: onRetry).buttonStyle(.borderedProminent).padding(.top, 4)
             case .failed(let message):
                 Text("モデルを読み込めませんでした").font(.title2.weight(.semibold))
                 Text(message)

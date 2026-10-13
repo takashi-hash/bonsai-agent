@@ -14,7 +14,18 @@ import WebTools
 enum Composition {
     /// Model settings (model folder, thinking, sampling). See AgentConfig. Every message carries
     /// today's date (the model does not know it).
-    static let host = ModelHost(config: AgentConfig(today: { Date() }))
+    static let host = ModelHost(config: AgentConfig(modelDirectory: ModelFolderStorage.folder, today: { Date() }))
+
+    /// The screen that puts the model in place when its folder does not hold it (download, copy from
+    /// another Mac, choose a folder); the chosen folder is remembered and the model loaded from it.
+    static let modelSetup = ModelSetup(pack: .bonsai2, models: ModelFolderStorage.models, folder: ModelFolderStorage.folder) {
+        chosen in await useModel(chosen)
+    }
+
+    private static func useModel(_ chosen: URL?) async {
+        ModelFolderStorage.save(chosen)
+        await host.useModel(at: ModelFolderStorage.folder)
+    }
 
     /// Where the agent may change things without asking. The person edits the list at the top of the
     /// window; it is saved between launches.

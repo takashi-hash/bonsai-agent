@@ -18,6 +18,9 @@ final class ChatModel {
     enum Status: Equatable {
         case loading
         case ready
+        /// The model's folder does not hold a pack the app can load: ModelSetupView shows how to
+        /// put it there.
+        case needsModel
         case failed(String)
     }
 
@@ -113,6 +116,8 @@ final class ChatModel {
             conversation = started
             conversations.session = started
             status = .ready
+        } catch AgentError.modelNotReady {
+            status = .needsModel
         } catch {
             status = .failed("\(error)")
         }

@@ -82,7 +82,7 @@ Evals/
   baseline.json                        合格と認めた評価結果（これと比べて悪化を検出）
 eval-results/<日時>/                   評価の結果（report.md・summary.json・results.json・traces.jsonl）
 Vendor/mlx-swift-lm/                   Bonsai 2 対応版（PR #630）を固定。手を加えた箇所（6 つと #679 対応、mlx-swift の固定）と理由は Vendor/README.md
-models/                                モデル（8.6GB）
+docs/model-setup.md                    モデルの置き場所・何があれば使えるか・ないときの入れ方・ほかの Mac への持っていき方
 ```
 
 ## 依存のルール
@@ -108,7 +108,7 @@ BonsaiBench  → EvalKit, AgentCore, ToolKit
 Agents       → AgentCore, FileTools, WebTools, CommandTools, MCPTools, ToolKit, AgentFiles  （親と子に指示文とツールを組み合わせる）
 AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
 EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures, AgentFiles（お題の定義フォルダの置き場所）
-AgentCore    → ToolKit ＋ MLX・トークナイザー
+AgentCore    → ToolKit, AgentFiles（ライブラリのフォルダの場所。モデルの標準の置き場所がその中）＋ MLX・トークナイザー
 FileTools    → ToolKit
 CommandTools → ToolKit, AgentFiles
 MCPTools     → ToolKit, AgentFiles
@@ -228,7 +228,7 @@ make run            アプリをビルドして起動
 - 初めて Xcode で開くと、mlx-swift の CudaBuild プラグインの許可を求められる。許可する（make は自動で飛ばす）
 - 実行（Run）は Release 構成にしてある。ブレークポイントで止めたいときはスキームの Run を Debug に替える
 - ビルドし直した直後の最初の起動だけ、GPU の準備で最初の数ターンが合計十数秒遅くなることがある。速さは 2 回目の起動で測る
-- モデルの場所は `~/bonsai-mlx-bench/models/Ternary-Bonsai-2-27B-mlx-2bit`（環境変数 `BONSAI_MODEL_DIR` で変更）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
+- モデルの場所は `~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2-27B-mlx-2bit`。画面で選んだフォルダがあればそちら、環境変数 `BONSAI_MODEL_DIR` があれば何よりそちら（docs/model-setup.md）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
 - アプリのサンドボックスは切ってある。読める・変えられる範囲はコード（`FileAccess`）で守っている
 - 削除はゴミ箱へ移すだけ。書き換える前の内容は `~/Library/Application Support/BonsaiAgent/History` に残る（今は自動では消さない）。評価では本物のゴミ箱や履歴ではなく使い捨てのフォルダを使う
 - 会話の最初の部分の計算結果は `~/Library/Caches/BonsaiAgent/Prelude` にエージェントごとに 1 つ（定型処理の問いの会話も 1 つ）約 200MB で、新しい 5 つまで残る（メモリには直近に使った 2 つ）。消しても次の会話で作り直すだけ

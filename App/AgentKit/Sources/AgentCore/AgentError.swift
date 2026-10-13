@@ -1,5 +1,8 @@
+public import Foundation
+
 public enum AgentError: Error, CustomStringConvertible {
-    case modelNotFound(String)
+    /// The model's folder does not hold a pack the app can load (docs/model-setup.md).
+    case modelNotReady(ModelPackStatus, folder: URL)
     case busy
     case rejectedToolCall(String)
     /// The model called a tool the conversation does not have, which ends the answer; `has` are
@@ -12,8 +15,8 @@ public enum AgentError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .modelNotFound(let path):
-            "モデルが見つかりません: \(path)（AgentConfig.modelDirectory か環境変数 BONSAI_MODEL_DIR を確認）"
+        case .modelNotReady(let status, let folder):
+            "モデルを読み込めません: \(status.summary)（\(folder.path)。置き場所は docs/model-setup.md）"
         case .busy:
             "前の回答が終わる前に次のメッセージは送れません"
         case .rejectedToolCall(let detail):

@@ -17,7 +17,8 @@ public struct AgentAppScene: Scene {
                 folders: Composition.workingFolders, approvals: Composition.approvals, undo: Composition.changes,
                 page: Composition.browser.page, agents: Composition.agents, requests: Composition.requests,
                 conversations: Composition.conversations,
-                attachments: Composition.attachments, compaction: Composition.compaction, procedures: Composition.procedures
+                attachments: Composition.attachments, compaction: Composition.compaction, procedures: Composition.procedures,
+                modelSetup: Composition.modelSetup
             ) { record in
                 try await Composition.startConversation(for: record)
             }

@@ -1,10 +1,11 @@
+public import Foundation
 import MLXLMCommon
 public import ToolKit
 
 /// Owns the loaded model and hands out conversations. Create one per app and keep it: loading reads
 /// the 8.6 GB pack and warms up the GPU (see ModelLoader), which should happen only once.
 public actor ModelHost {
-    public let config: AgentConfig
+    public private(set) var config: AgentConfig
     private var container: ModelContainer?
     private var loading: Task<ModelContainer, Error>?
     private let preludes: PreludeStore
@@ -12,6 +13,13 @@ public actor ModelHost {
     public init(config: AgentConfig = AgentConfig()) {
         self.config = config
         self.preludes = PreludeStore(folder: config.preludeFolder)
+    }
+
+    /// Loads the model from `folder` from now on (the person chose another folder, or the pack was
+    /// just put in place). Does nothing once a model is loaded: the next launch uses the new folder.
+    public func useModel(at folder: URL) {
+        guard container == nil, loading == nil else { return }
+        config.modelDirectory = folder
     }
 
     /// Loads the model and warms it up. Safe to call many times; only the first call does work.

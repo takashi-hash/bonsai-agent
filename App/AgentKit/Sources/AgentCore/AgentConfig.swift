@@ -1,4 +1,5 @@
 public import Foundation
+import AgentFiles
 
 /// Everything that decides how the model runs. Change settings here, not at call sites.
 /// What the model is told (instructions) belongs to each agent, not here.
@@ -50,12 +51,21 @@ public struct AgentConfig: Sendable {
         self.today = today
     }
 
-    /// `$BONSAI_MODEL_DIR` when set, otherwise ~/bonsai-mlx-bench/models/Ternary-Bonsai-2-27B-mlx-2bit.
+    /// `$BONSAI_MODEL_DIR` when set (development: the benchmark, the evals, test copies of the app),
+    /// otherwise the pack's folder in the library's Models folder (docs/model-setup.md).
     public static var defaultModelDirectory: URL {
-        if let path = ProcessInfo.processInfo.environment["BONSAI_MODEL_DIR"], !path.isEmpty {
-            return URL(fileURLWithPath: path)
-        }
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "bonsai-mlx-bench/models/Ternary-Bonsai-2-27B-mlx-2bit")
+        modelDirectoryFromEnvironment
+            ?? ModelPack.bonsai2.folder(in: standardModels(inLibrary: Definitions.defaultFolder(inHome: .homeDirectory)))
+    }
+
+    /// `$BONSAI_MODEL_DIR`, which comes before any other choice of model folder; nil when not set.
+    public static var modelDirectoryFromEnvironment: URL? {
+        guard let path = ProcessInfo.processInfo.environment["BONSAI_MODEL_DIR"], !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+    }
+
+    /// The Models folder of a library (~/Library/Application Support/BonsaiAgent/Models for the app's own).
+    public static func standardModels(inLibrary library: URL) -> URL {
+        library.appending(path: "Models", directoryHint: .isDirectory)
     }
 }
