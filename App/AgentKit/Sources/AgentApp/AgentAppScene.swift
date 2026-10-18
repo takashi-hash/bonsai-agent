@@ -26,9 +26,13 @@ public struct AgentAppScene: Scene {
         .commands {
             CommandGroup(after: .appInfo) {
                 ModelFolderCommand { ModelFolderStorage.folder }
+                EraseDataCommand()
             }
             CommandGroup(replacing: .newItem) {
                 NewConversationCommand()
+            }
+            CommandGroup(after: .help) {
+                UninstallHelpCommand()
             }
             CommandGroup(after: .windowList) {
                 LibraryWindow.Command()
@@ -37,5 +41,13 @@ public struct AgentAppScene: Scene {
         Window("ライブラリ", id: LibraryWindow.id) {
             LibraryView(agents: Composition.agents, requests: Composition.requests)
         }
+        Window("アプリのデータを消す", id: EraseDataView.windowID) {
+            EraseDataView(eraser: Composition.eraser, conversations: Composition.conversations)
+        }
+        .windowResizability(.contentSize)
+        Window("アンインストールのしかた", id: UninstallHelpView.windowID) {
+            UninstallHelpView(places: Composition.eraser.locations)
+        }
+        .windowResizability(.contentSize)
     }
 }

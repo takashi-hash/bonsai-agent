@@ -76,6 +76,8 @@ public struct ChatView: View {
         .frame(minWidth: 960, minHeight: 600)
         .focusedSceneValue(\.newConversation, newConversation)
         .task { await model.begin() }
+        // Told to the list both windows share, so the erase window knows the chat is busy.
+        .onChange(of: model.canStop, initial: true) { _, working in model.conversations.isWorking = working }
         .onChange(of: model.status) {
             if model.status == .ready { composerFocused = true }
         }

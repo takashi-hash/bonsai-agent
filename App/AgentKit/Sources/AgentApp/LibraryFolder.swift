@@ -1,3 +1,4 @@
+import AgentCore
 import AgentFiles
 import Foundation
 
@@ -7,9 +8,18 @@ import Foundation
 /// ~/Library/Application Support/BonsaiAgent.
 enum LibraryFolder {
     static var url: URL {
-        if let path = ProcessInfo.processInfo.environment["BONSAI_LIBRARY"], !path.isEmpty {
-            return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-        }
-        return Definitions.defaultFolder(inHome: .homeDirectory)
+        chosen ?? Definitions.defaultFolder(inHome: .homeDirectory)
+    }
+
+    /// Where the computed starts of conversations are kept: the system's caches, or inside the
+    /// library of a copy that has its own (so erasing a copy's data leaves the app's alone).
+    static var prelude: URL {
+        chosen.map { $0.appending(path: "Caches/Prelude", directoryHint: .isDirectory) } ?? AgentConfig.standardPreludeFolder
+    }
+
+    /// `$BONSAI_LIBRARY`, or nil when not set.
+    private static var chosen: URL? {
+        guard let path = ProcessInfo.processInfo.environment["BONSAI_LIBRARY"], !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
     }
 }

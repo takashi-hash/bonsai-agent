@@ -14,7 +14,7 @@ import WebTools
 enum Composition {
     /// Model settings (model folder, thinking, sampling). See AgentConfig. Every message carries
     /// today's date (the model does not know it).
-    static let host = ModelHost(config: AgentConfig(modelDirectory: ModelFolderStorage.folder, today: { Date() }))
+    static let host = ModelHost(config: AgentConfig(modelDirectory: ModelFolderStorage.folder, preludeFolder: LibraryFolder.prelude, today: { Date() }))
 
     /// The screen that puts the model in place when its folder does not hold it (download, copy from
     /// another Mac, choose a folder); the chosen folder is remembered and the model loaded from it.
@@ -42,9 +42,29 @@ enum Composition {
     /// edited files are kept in the library's History (the ones earlier runs left are removed first:
     /// they can no longer be put back), deleted things go to the Trash.
     static let changes: FileChanges = {
-        let history = LibraryFolder.url.appending(path: "History")
-        FileChanges.removeEarlierCopies(in: history)
-        return FileChanges(backups: history, trash: .system)
+        FileChanges.removeEarlierCopies(in: historyFolder)
+        return FileChanges(backups: historyFolder, trash: .system)
+    }()
+
+    /// Where the copies of edited files go.
+    static let historyFolder = LibraryFolder.url.appending(path: "History")
+
+    /// "アプリのデータを消す…" (docs/uninstall.md): every place the app keeps something, and the
+    /// system's ways of removing the browser's data, the network cache and the settings.
+    static let eraser: AppDataEraser = {
+        let bundleID = Bundle.main.bundleIdentifier ?? "local.BonsaiAgent"
+        let system = URL.libraryDirectory
+        return AppDataEraser(
+            places: .init(
+                library: LibraryFolder.url, modelFolder: { ModelFolderStorage.folder }, models: ModelFolderStorage.models, pack: .bonsai2,
+                conversations: ConversationStorage.folder, history: historyFolder, prelude: LibraryFolder.prelude,
+                siteData: system.appending(path: "WebKit/\(bundleID)"), networkCache: system.appending(path: "Caches/\(bundleID)"),
+                settings: system.appending(path: "Preferences/\(bundleID).plist")),
+            system: .init(
+                removeSiteData: { await WebBrowser.removeSiteData() },
+                removeNetworkCache: { URLCache.shared.removeAllCachedResponses() },
+                removeSettings: { UserDefaults.standard.removePersistentDomain(forName: bundleID) },
+                trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }))
     }()
 
     /// The conversations, shown in the sidebar; the chat moves between them. Saved as they change
@@ -167,7 +187,8 @@ enum Composition {
     /// which every launch has anyway.
     static func saveForQuit() async {
         await servers.stopAll()
-        guard let session = conversations.session, !conversations.current.isEmpty else { return }
+        // After "アプリのデータを消す" nothing is written back.
+        guard !eraser.hasErased, let session = conversations.session, !conversations.current.isEmpty else { return }
         await ConversationStorage.saveComputation(of: session, id: conversations.current.id)
     }
 }

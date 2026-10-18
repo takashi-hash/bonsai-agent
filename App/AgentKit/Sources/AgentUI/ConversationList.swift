@@ -14,6 +14,9 @@ public final class ConversationList {
     private(set) var currentID: UUID
     /// The model's side of the current record while the chat has it open.
     public internal(set) var session: (any AgentConversation)?
+    /// The chat is answering, carrying out a procedure or handing the conversation over: the app's
+    /// data must not be erased under it (EraseDataView waits).
+    public internal(set) var isWorking = false
     private let onChange: @MainActor (ConversationChange) -> Void
 
     /// - records: the saved conversations; an empty list gets a new one.

@@ -29,6 +29,12 @@ public final class WebBrowser {
         self.loader = PageLoader(page: page, timeouts: timeouts)
     }
 
+    /// Removes what sites left in the browser: cookies (and with them logins), caches and stored
+    /// data. For "アプリのデータを消す" (docs/uninstall.md).
+    public static func removeSiteData() async {
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
     /// Opens `address` (staying on it when it is the page already open) and reads the page. An
     /// address that failed earlier in the same answer is not tried again.
     func open(_ address: String) async throws -> PageSnapshot {

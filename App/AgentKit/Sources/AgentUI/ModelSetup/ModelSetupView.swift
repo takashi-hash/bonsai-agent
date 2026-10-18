@@ -177,7 +177,6 @@ struct ModelSetupView: View {
 
     /// "~/Library/Application Support/BonsaiAgent/Models"
     static func shown(_ folder: URL) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return folder.path.hasPrefix(home + "/") ? "~" + folder.path.dropFirst(home.count) : folder.path
+        (folder.path as NSString).abbreviatingWithTildeInPath
     }
 }

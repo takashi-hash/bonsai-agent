@@ -38,7 +38,7 @@ public struct AgentConfig: Sendable {
         temperature: Float = 1.0,
         topP: Float = 0.95,
         topK: Int = 20,
-        preludeFolder: URL? = URL.cachesDirectory.appending(path: "BonsaiAgent/Prelude"),
+        preludeFolder: URL? = AgentConfig.standardPreludeFolder,
         today: (@Sendable () -> Date)? = nil
     ) {
         self.modelDirectory = modelDirectory
@@ -63,6 +63,9 @@ public struct AgentConfig: Sendable {
         guard let path = ProcessInfo.processInfo.environment["BONSAI_MODEL_DIR"], !path.isEmpty else { return nil }
         return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
     }
+
+    /// Where the app keeps the computed starts of conversations: ~/Library/Caches/BonsaiAgent/Prelude.
+    public static let standardPreludeFolder = URL.cachesDirectory.appending(path: "BonsaiAgent/Prelude", directoryHint: .isDirectory)
 
     /// The Models folder of a library (~/Library/Application Support/BonsaiAgent/Models for the app's own).
     public static func standardModels(inLibrary library: URL) -> URL {
