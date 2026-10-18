@@ -38,9 +38,14 @@ enum Composition {
     /// The agent's web browser, inside the app (none of Safari's logins). The window shows its page.
     static let browser = WebBrowser(approver: approvals)
 
-    /// Every change the agent makes, so the person can take it back: copies of edited files are kept
-    /// in the library's History, deleted things go to the Trash.
-    static let changes = FileChanges(backups: LibraryFolder.url.appending(path: "History"), trash: .system)
+    /// Every change the agent makes, so the person can take it back while the app runs: copies of
+    /// edited files are kept in the library's History (the ones earlier runs left are removed first:
+    /// they can no longer be put back), deleted things go to the Trash.
+    static let changes: FileChanges = {
+        let history = LibraryFolder.url.appending(path: "History")
+        FileChanges.removeEarlierCopies(in: history)
+        return FileChanges(backups: history, trash: .system)
+    }()
 
     /// The conversations, shown in the sidebar; the chat moves between them. Saved as they change
     /// (ConversationStorage), the one shown last opening again at launch.

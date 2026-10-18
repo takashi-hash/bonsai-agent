@@ -230,6 +230,6 @@ make run            アプリをビルドして起動
 - ビルドし直した直後の最初の起動だけ、GPU の準備で最初の数ターンが合計十数秒遅くなることがある。速さは 2 回目の起動で測る
 - モデルの場所は `~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2-27B-mlx-2bit`。画面で選んだフォルダがあればそちら、環境変数 `BONSAI_MODEL_DIR` があれば何よりそちら（docs/model-setup.md）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
 - アプリのサンドボックスは切ってある。読める・変えられる範囲はコード（`FileAccess`）で守っている
-- 削除はゴミ箱へ移すだけ。書き換える前の内容は `~/Library/Application Support/BonsaiAgent/History` に残る（今は自動では消さない）。評価では本物のゴミ箱や履歴ではなく使い捨てのフォルダを使う
+- 削除はゴミ箱へ移すだけ。書き換える前の内容は `~/Library/Application Support/BonsaiAgent/History` に写しておき、「元に戻す」で戻す。何を変えたかはアプリが動いている間しか覚えていないので、元に戻せるのはその間だけ。次に起動したとき、前の回の写しは消す（戻せない写しに、ファイルの中身を残し続けないため）。評価では本物のゴミ箱や履歴ではなく使い捨てのフォルダを使う
 - 会話の最初の部分の計算結果は `~/Library/Caches/BonsaiAgent/Prelude` にエージェントごとに 1 つ（定型処理の問いの会話も 1 つ）約 200MB で、新しい 5 つまで残る（メモリには直近に使った 2 つ）。消しても次の会話で作り直すだけ
 - macOS の決まりで、デスクトップ・書類・ダウンロードに初めて触れるときは OS の「アクセスを許可しますか」が 1 回出る

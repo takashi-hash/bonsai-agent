@@ -29,6 +29,30 @@ public actor FileChanges: ChangeUndoing {
     /// Everything changed so far, oldest first.
     public var all: [Change] { records.map(\.change) }
 
+    /// Removes the copies of edited files that earlier runs left in `folder`. What was changed is
+    /// remembered only while the app runs, so after a restart those copies can no longer be put
+    /// back; they would only pile up, holding whatever the files held. Removes only the names
+    /// `copyName` gives, so nothing else in the folder is touched. Call it before the
+    /// run's first change.
+    public static func removeEarlierCopies(in folder: URL) {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where isCopyName(name) {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+    }
+
+    /// A copy is named "<UUID>-<the file's name>": unique, and still telling what it was.
+    static func copyName(of name: String) -> String {
+        "\(UUID().uuidString)-\(name)"
+    }
+
+    /// Whether `name` is one `copyName` gave.
+    static func isCopyName(_ name: String) -> Bool {
+        let uuidLength = 36
+        return name.count > uuidLength + 1 && UUID(uuidString: String(name.prefix(uuidLength))) != nil
+            && name.dropFirst(uuidLength).first == "-"
+    }
+
     func createFile(_ url: URL, write: @Sendable (URL) async throws -> Void) async throws {
         try makeFolders(above: url)
         try await write(url)
@@ -106,7 +130,7 @@ public actor FileChanges: ChangeUndoing {
     /// Copies the file into the backups folder, so its content can always be recovered.
     private func keepCopy(of url: URL) throws -> URL {
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        let copy = backups.appending(path: "\(UUID().uuidString)-\(url.lastPathComponent)")
+        let copy = backups.appending(path: Self.copyName(of: url.lastPathComponent))
         try FileManager.default.copyItem(at: url, to: copy)
         return copy
     }

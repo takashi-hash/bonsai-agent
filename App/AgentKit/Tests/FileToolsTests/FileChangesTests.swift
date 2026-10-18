@@ -18,6 +18,22 @@ struct FileChangesTests {
         #expect(await test.workspace.changes.canUndo(callID: second))
     }
 
+    /// After a restart the copies of edited files cannot be put back any more: they are removed,
+    /// and nothing else in the folder is.
+    @Test func copiesFromEarlierRunsAreRemovedAndNothingElse() async throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
+        try test.write("memo.md", "前の内容")
+        _ = try await EditFileTool(workspace: test.workspace).call(
+            args(["path": .string("memo.md"), "replace": .string("前の"), "with": .string("新しい")]))
+        let history = test.base.appending(path: "history")
+        try Data("自分で置いたもの".utf8).write(to: history.appending(path: "keep.txt"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: history.path).count == 2)
+
+        FileChanges.removeEarlierCopies(in: history)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: history.path) == ["keep.txt"])
+    }
+
     @Test func undoNeverOverwritesWhatIsInTheWay() async throws {
         let test = try TestWorkspace()
         defer { test.remove() }
