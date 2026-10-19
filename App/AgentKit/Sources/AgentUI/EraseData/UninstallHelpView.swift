@@ -17,7 +17,7 @@ public struct UninstallHelpView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("アンインストールのしかた").font(.title2.weight(.semibold))
-            Text("1. メニューの［Bonsai Agent］＞［アプリのデータを消す…］で「すべて」を選んで消します（会話・モデル・定義ファイル・設定）。")
+            Text("1. ［Bonsai Agent］＞［設定…］の「データ」で［アプリのデータを消す…］を押し、「すべて」を選んで消します（会話・モデル・定義ファイル・設定）。")
             Button("アプリのデータを消す…") { openWindow(id: EraseDataView.windowID) }
                 .padding(.leading, 18)
             Text("2. アプリを終了し、アプリケーションフォルダから Bonsai Agent をゴミ箱に入れます。")
@@ -25,7 +25,7 @@ public struct UninstallHelpView: View {
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(places, id: \.self) { place in
-                    Text((place.path as NSString).abbreviatingWithTildeInPath).font(.callout.monospaced()).textSelection(.enabled)
+                    Text(place.tildePath).font(.callout.monospaced()).textSelection(.enabled)
                 }
             }
             .padding(10)

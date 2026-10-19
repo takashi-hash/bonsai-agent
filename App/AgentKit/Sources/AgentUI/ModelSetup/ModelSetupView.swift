@@ -21,7 +21,7 @@ struct ModelSetupView: View {
                     download
                 }
                 option(symbol: "laptopcomputer.and.arrow.down", title: "別の Mac からコピーする") {
-                    Text("別の Mac では、メニューの［Bonsai Agent］＞［モデルのフォルダを表示］で「\(setup.pack.name)」フォルダが出ます。それを USB メモリなどで運び、［置き場所を開く］で開くフォルダに入れてください。入れ終わると自動で始まります。")
+                    Text("別の Mac では、［Bonsai Agent］＞［設定…］の「モデル」で［Finder で表示］を押すと「\(setup.pack.name)」フォルダが出ます。それを USB メモリなどで運び、［置き場所を開く］で開くフォルダに入れてください。入れ終わると自動で始まります。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     Button("置き場所を開く") { openModels() }
@@ -67,7 +67,7 @@ struct ModelSetupView: View {
     private var goneFolder: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("モデルのフォルダが見つかりません").font(.title2.weight(.semibold))
-            Text("選んであったフォルダ「\(Self.shown(setup.folder))」がありません。外付けのドライブに置いているときは、つないでください。つなぐと自動で始まります。")
+            Text("選んであったフォルダ「\(setup.folder.tildePath)」がありません。外付けのドライブに置いているときは、つないでください。つなぐと自動で始まります。")
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
             Button("このフォルダを使うのをやめる") { Task { await setup.useStandardPlace() } }
@@ -173,10 +173,5 @@ struct ModelSetupView: View {
     /// "12分", "1時間 7分" (rounded up, so never 0).
     static func duration(_ duration: Duration) -> String {
         duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2, fractionalPart: .hide(rounded: .up)))
-    }
-
-    /// "~/Library/Application Support/BonsaiAgent/Models"
-    static func shown(_ folder: URL) -> String {
-        (folder.path as NSString).abbreviatingWithTildeInPath
     }
 }

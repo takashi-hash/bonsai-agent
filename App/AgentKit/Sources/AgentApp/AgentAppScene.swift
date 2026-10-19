@@ -24,10 +24,6 @@ public struct AgentAppScene: Scene {
             }
         }
         .commands {
-            CommandGroup(after: .appInfo) {
-                ModelFolderCommand { ModelFolderStorage.folder }
-                EraseDataCommand()
-            }
             CommandGroup(replacing: .newItem) {
                 NewConversationCommand()
             }
@@ -45,6 +41,9 @@ public struct AgentAppScene: Scene {
             EraseDataView(eraser: Composition.eraser, conversations: Composition.conversations)
         }
         .windowResizability(.contentSize)
+        Settings {
+            SettingsView(modelSetup: Composition.modelSetup)
+        }
         Window("アンインストールのしかた", id: UninstallHelpView.windowID) {
             UninstallHelpView(places: Composition.eraser.locations)
         }

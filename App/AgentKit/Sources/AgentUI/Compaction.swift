@@ -8,11 +8,21 @@ public struct Compaction: Sendable {
     /// 32k, memory grows about 90 KB a token, and the file written at quit grows with it.
     public static let defaultLimit = 20_000
 
-    public let limit: Int
+    /// Where the person's choice of limit is kept (the settings window's 会話を整理する長さ).
+    public static let limitKey = "compactAt"
+
     public let compactor: any ConversationCompacting
+    private let currentLimit: @Sendable () -> Int
 
     public init(limit: Int = defaultLimit, compactor: any ConversationCompacting) {
-        self.limit = limit
+        self.init(limit: { limit }, compactor: compactor)
+    }
+
+    /// - limit: read each time it is needed, so a change in the settings counts from the next answer.
+    public init(limit: @escaping @Sendable () -> Int, compactor: any ConversationCompacting) {
+        self.currentLimit = limit
         self.compactor = compactor
     }
+
+    public var limit: Int { currentLimit() }
 }

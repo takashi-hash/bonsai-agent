@@ -16,7 +16,7 @@ struct DefinitionFileRow: View {
                     Button("自分のフォルダに写して編集…") { Task { await copyAndReveal() } }
                         .help("\(directory.folder.path) に写して Finder で表示する。写したものが新しい会話から使われる")
                 } else {
-                    Text((file.path as NSString).abbreviatingWithTildeInPath).font(.callout).lineLimit(2).truncationMode(.middle)
+                    Text(file.tildePath).font(.callout).lineLimit(2).truncationMode(.middle)
                     Button("Finder で表示") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
                 }
                 if let failure {

@@ -80,9 +80,10 @@ enum Composition {
 
     /// A conversation past this many tokens is summed up by the model and started over from the
     /// summary (Compaction, AssistantCompactor). The default comes from the measurements in
-    /// docs/conversations.md; `defaults write … compactAt N` sets another one (for trying it out).
+    /// docs/conversations.md; the settings window sets another one (`defaults write … compactAt N`
+    /// too, for trying one out). Read at each answer, so a change counts at once.
     static let compaction = Compaction(
-        limit: UserDefaults.standard.object(forKey: "compactAt") as? Int ?? Compaction.defaultLimit, compactor: AssistantCompactor())
+        limit: { UserDefaults.standard.object(forKey: Compaction.limitKey) as? Int ?? Compaction.defaultLimit }, compactor: AssistantCompactor())
 
     /// The person's own agents, skills and procedures: the library's Agents/<name>.md,
     /// Skills/<name>/SKILL.md and Procedures/<name>.md (a file here replaces the app's own one with

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The window of "アプリのデータを消す…" (docs/uninstall.md 3.1): the person picks how much, sees
+/// The window the settings' "アプリのデータを消す…" opens (docs/uninstall.md 3.1): the person picks how much, sees
 /// every place with its size and whether it is removed for good or moved to the Trash, and only
 /// then removes it. "やめる" is the default button; nothing starts while the chat is working. The
 /// app quits afterwards.
@@ -84,7 +84,7 @@ public struct EraseDataView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name)
-                        Text(Self.shown(item.location)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(item.location.tildePath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
                     Text(Self.bytes(item.bytes)).monospacedDigit().foregroundStyle(.secondary)
@@ -137,10 +137,5 @@ public struct EraseDataView: View {
 
     static func bytes(_ size: Int64) -> String {
         size.formatted(.byteCount(style: .file))
-    }
-
-    /// "~/Library/Application Support/BonsaiAgent/Conversations"
-    static func shown(_ url: URL) -> String {
-        (url.path as NSString).abbreviatingWithTildeInPath
     }
 }

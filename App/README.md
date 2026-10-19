@@ -183,6 +183,7 @@ AgentFiles   → なし
 | 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |
 | 評価のお題を足す | `Evals/scenarios/NN-名前.json`（キーの書き間違いは `make test` で見つかる） |
 | モデルの設定（置き場所・思考・サンプリング・計算結果の保存先） | `Sources/AgentCore/AgentConfig.swift` |
+| 設定の画面（⌘,: モデルの場所・会話を整理する長さ・データを消す） | `Sources/AgentUI/Settings/SettingsView.swift`（つなぐのは `Sources/AgentApp/AgentAppScene.swift`） |
 | モデルの動かし方・会話の仕組み | `Sources/AgentCore/`（会話の最初の部分の保存は `Prelude*.swift`、1 回の回答のツールの上限は `ToolCallBudget.swift`、実行できなかったツール呼び出し（途中で切れた・持っていないツール）の伝え方は `ToolCallRejection.swift`。子の仕事の中で起きたときに親へ返す言葉は `Sources/Agents/Team/TeamError.swift`） |
 | 採点のルールを変える | `Sources/EvalKit/Grading/`（テストは `Tests/EvalKitTests`） |
 | 作業フォルダ・常時の選択の保存、アプリ自身のフォルダの場所 | `Sources/AgentApp/`（`WorkingFolderStorage`・`ListingStorage`・`LibraryFolder`） |

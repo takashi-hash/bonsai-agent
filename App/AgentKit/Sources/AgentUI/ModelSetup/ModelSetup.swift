@@ -89,6 +89,18 @@ public final class ModelSetup {
         return elapsed * (Double(total - done) / Double(fetched))
     }
 
+    /// Looks at the folder again (the settings window shows it whenever it opens).
+    func refreshStatus() {
+        status = ModelPackStatus.check(folder, for: pack)
+    }
+
+    /// The bytes of the pack's files in the folder the app loads from.
+    var installedBytes: Int64 {
+        pack.downloads.reduce(0) { total, file in
+            total + Int64((try? folder.appending(path: file.name).resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+    }
+
     /// The standard Models folder, where a copy from another Mac goes.
     var models: URL { standardFolder.deletingLastPathComponent() }
 

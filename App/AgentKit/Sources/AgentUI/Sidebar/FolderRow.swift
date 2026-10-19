@@ -47,6 +47,6 @@ struct FolderRow: View {
     }
 
     private var parent: String {
-        (folder.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        folder.deletingLastPathComponent().tildePath
     }
 }

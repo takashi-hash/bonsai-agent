@@ -34,7 +34,7 @@
 
 ### 3.1 アプリの中に「アプリのデータを消す…」を置く
 
-アプリのメニュー（［Bonsai Agent］）に置く。開くと、消す範囲を 3 つから選び、何をどれだけ消すかの一覧を見てから実行する。
+設定の画面（［Bonsai Agent］＞［設定…］、⌘,）の「データ」に置く。Mac でデータを消したい人が最初に探すのは設定の画面なので（Safari の「Web サイトのデータを削除」も設定にある）。開くと、消す範囲を 3 つから選び、何をどれだけ消すかの一覧を見てから実行する。
 
 1. **モデルだけ**（8.0 GB）: ディスクを空けたいとき。次に起動すると、モデルの案内の画面が出る
 2. **会話と一時データ**: 会話・書き換え前の写し・キャッシュ・ブラウザのデータ。定義ファイルと設定、モデルは残す。個人情報を Mac から消したいときや、この Mac を人に渡す前
@@ -63,7 +63,7 @@
 ## 4. 部品
 
 - AgentApp: `AppDataEraser`（2. の場所を知っていて、範囲ごとに一覧を作り、消す。ライブラリのフォルダは `LibraryFolder`、モデルは `ModelFolderStorage`（選んだフォルダからはパックのファイルだけを消す）、定義のフォルダ名は `DefinitionKind`、設定は `UserDefaults.removePersistentDomain`、ブラウザは `WebBrowser.removeSiteData`（`WKWebsiteDataStore`）、通信のキャッシュは `URLCache`）。消した後は、終了のときに会話の計算結果を書き戻さない（`Composition.saveForQuit`）。テストは `Tests/AgentAppTests`
-- AgentUI: `EraseDataView`（範囲を選び、一覧を見せ、確かめる画面。別のウインドウ）と `EraseDataCommand`（メニューの項目）、範囲と一覧の型（`DataScope`・`DataItem`・`ErasureResult`）、AgentApp が満たす `AppDataErasing`
+- AgentUI: `EraseDataView`（範囲を選び、一覧を見せ、確かめる画面。別のウインドウ）（設定の画面の「データ」から開く）、範囲と一覧の型（`DataScope`・`DataItem`・`ErasureResult`）、AgentApp が満たす `AppDataErasing`
 - 消す処理は、会話が回答中・定型処理が実行中・会話の整理中のときは始めない（チャットが `ConversationList.isWorking` で伝え、消すボタンが押せなくなる）
 
 ## 5. 確かめ方
