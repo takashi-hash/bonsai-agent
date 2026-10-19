@@ -40,6 +40,9 @@ final class AppDataEraser: AppDataErasing {
     private let system: System
     /// Set once something was removed: the app then quits without saving the conversation again.
     private(set) var hasErased = false
+    /// The settings were removed: the system writes window positions into them as the app quits, so
+    /// `finish` removes them once more then.
+    private var erasedSettings = false
 
     init(places: Places, system: System) {
         self.places = places
@@ -56,7 +59,8 @@ final class AppDataEraser: AppDataErasing {
     func items(in scope: DataScope) -> [DataItem] {
         var items: [DataItem] = []
         if scope != .conversations {
-            let modelBytes = modelFiles.reduce(0) { $0 + Self.size(of: $1) } + Self.size(of: staging)
+            let modelBytes = (modelFolderIsOurs ? Self.size(of: places.modelFolder()) : modelFiles.reduce(0) { $0 + Self.size(of: $1) })
+                + Self.size(of: staging)
             if modelBytes > 0 { items.append(DataItem(name: "モデル", location: places.modelFolder(), bytes: modelBytes, disposal: .delete)) }
         }
         if scope != .model {
@@ -86,18 +90,28 @@ final class AppDataEraser: AppDataErasing {
         for item in items {
             switch item.location {
             case places.modelFolder():
-                // Only the pack's files: a folder the person chose may hold other things.
-                for file in modelFiles { try FileManager.default.removeItem(at: file) }
+                if modelFolderIsOurs {
+                    // The standard place is the app's: all of the pack's folder goes (README, its runtime).
+                    try FileManager.default.removeItem(at: places.modelFolder())
+                } else {
+                    // Only the pack's files: a folder the person chose may hold other things.
+                    for file in modelFiles { try FileManager.default.removeItem(at: file) }
+                }
                 try? FileManager.default.removeItem(at: staging)
                 Self.removeIfEmpty(staging.deletingLastPathComponent())
                 Self.removeIfEmpty(places.modelFolder())
                 Self.removeIfEmpty(places.models)
             case places.siteData:
                 await system.removeSiteData()
+                // The data store keeps some files of its own (its search history among them). The app
+                // quits right after, so the folder can go too.
+                try? FileManager.default.removeItem(at: places.siteData)
             case places.networkCache:
                 system.removeNetworkCache()
+                try? FileManager.default.removeItem(at: places.networkCache)
             case places.settings:
                 system.removeSettings()
+                erasedSettings = true
             default:
                 if item.disposal == .trash {
                     try system.trash(item.location)
@@ -110,6 +124,11 @@ final class AppDataEraser: AppDataErasing {
         return ErasureResult(freedBytes: items.filter { $0.disposal == .delete }.reduce(0) { $0 + $1.bytes }, keptFiles: keptFiles)
     }
 
+    /// Called as the app quits: removes again what the system wrote back after `erase`.
+    func finish() {
+        if erasedSettings { system.removeSettings() }
+    }
+
     /// What the person put in the app's folder themselves: everything there the app does not make.
     var keptFiles: [String] {
         var made = Set(DefinitionKind.allCases.map(\.folder) + [places.models, places.conversations, places.history].map(\.lastPathComponent))
@@ -120,6 +139,11 @@ final class AppDataEraser: AppDataErasing {
         }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: places.library.path)) ?? []
         return names.filter { !$0.hasPrefix(".") && !made.contains($0) }.sorted()
+    }
+
+    /// Whether the model is in the standard place (the app's own folder) rather than one the person chose.
+    private var modelFolderIsOurs: Bool {
+        places.modelFolder().standardizedFileURL == places.pack.folder(in: places.models).standardizedFileURL
     }
 
     /// The pack's files in the model's folder, those that are there.

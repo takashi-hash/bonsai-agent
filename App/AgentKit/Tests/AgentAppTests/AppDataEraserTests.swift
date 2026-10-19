@@ -19,7 +19,7 @@ struct AppDataEraserTests {
         let test = TestPlaces()
         for path in [
             "library/Conversations/会話.json", "library/History/A1B2C3D4-0000-0000-0000-000000000000-memo.md",
-            "library/Models/tiny-pack/weights.bin", "library/Agents/reader.md", "library/設計メモ.md",
+            "library/Models/tiny-pack/weights.bin", "library/Models/tiny-pack/README.md", "library/Agents/reader.md", "library/設計メモ.md",
             "WebKit/cookies", "NetCache/Cache.db", "settings.plist",
         ] { try test.put(path) }
         let calls = Calls()
@@ -31,7 +31,9 @@ struct AppDataEraserTests {
         let result = try await eraser.erase(.everything)
 
         #expect(result.keptFiles == ["設計メモ.md"])
+        // The standard model folder goes whole (its README too); the WebKit and cache folders too.
         #expect(test.contents("library") == ["設計メモ.md"])
+        #expect(!test.contents("").contains("WebKit") && !test.contents("").contains("NetCache"))
         #expect(test.contents("trash") == ["Agents"])
         #expect(calls.made == ["site data", "network cache", "settings"])
         #expect(eraser.hasErased)

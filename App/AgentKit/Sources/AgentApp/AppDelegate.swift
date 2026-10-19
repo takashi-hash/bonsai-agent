@@ -10,4 +10,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return .terminateLater
     }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Composition.eraser.finish() }
+    }
 }

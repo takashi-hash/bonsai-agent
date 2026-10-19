@@ -69,7 +69,7 @@ public struct EraseDataView: View {
                 Spacer()
                 Button("やめる") { dismissWindow(id: Self.windowID) }
                     .keyboardShortcut(.defaultAction)
-                Button("消す", role: .destructive) { erase() }
+                Button(role: .destructive) { erase() } label: { Text("消す").foregroundStyle(.red) }
                     .disabled(erasing || conversations.isWorking || items.isEmpty)
             }
         }
