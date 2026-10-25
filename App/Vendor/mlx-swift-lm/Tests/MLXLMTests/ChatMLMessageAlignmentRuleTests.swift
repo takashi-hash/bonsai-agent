@@ -29,7 +29,7 @@ struct ChatMLMessageAlignmentRuleTests {
     }
 
     private func cache(_ tokens: [Int]) -> PromptCacheState {
-        PromptCacheState(cachedTokens: tokens, processedTokenCount: tokens.count, mainCacheIsAligned: true, isTrimmable: false)
+        PromptCacheState(cachedTokens: tokens, processedTokenCount: tokens.count, mainCacheIsAligned: true, maxTrimCount: 0)
     }
 
     @Test func `splices the tool result after the generated call`() {

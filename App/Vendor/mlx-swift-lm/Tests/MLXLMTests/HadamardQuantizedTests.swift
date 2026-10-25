@@ -44,9 +44,13 @@ final class HadamardQuantizedTests: XCTestCase {
         }
     }
 
-    /// The validation the `PrismHadamardQwen35` classes run.
-    private static func validateForQwen35(_ manifest: HadamardQuantizedManifest) throws {
-        try manifest.validate(baseModelType: "qwen3_5", tensorNamespace: "mlx-vlm-qwen3_5")
+    /// The policy the `PrismHadamardQwen35` classes create.
+    private static func qwen35Policy(_ manifest: HadamardQuantizedManifest) throws
+        -> HadamardQuantizedCheckpointPolicy
+    {
+        try HadamardQuantizedCheckpointPolicy(
+            manifest: manifest, baseModelType: "qwen3_5", tensorNamespace: "mlx-vlm-qwen3_5",
+            pathPrefix: "language_model.")
     }
 
     // MARK: - Rotation
@@ -170,14 +174,22 @@ final class HadamardQuantizedTests: XCTestCase {
         }
     }
 
-    private static let tinyManifest = HadamardQuantizedManifest(
-        baseModelType: "tiny", tensorNamespace: "tiny",
-        modules: [
-            .init(path: "model.embed_tokens", block: 32, embedding: true),
-            .init(path: "model.layers.0.gate_proj", block: 32),
-            .init(path: "lm_head", block: 32),
-        ],
-        quantization: .init(groupSize: 32, bits: 2))
+    /// A policy over ``TinyWrapper`` for `modules`.
+    private static func tinyPolicy(_ modules: [HadamardQuantizedModule]) throws
+        -> HadamardQuantizedCheckpointPolicy
+    {
+        try HadamardQuantizedCheckpointPolicy(
+            manifest: HadamardQuantizedManifest(
+                baseModelType: "tiny", tensorNamespace: "tiny", modules: modules,
+                quantization: .init(groupSize: 32, bits: 2)),
+            baseModelType: "tiny", tensorNamespace: "tiny", pathPrefix: "language_model.")
+    }
+
+    private static let tinyModules: [HadamardQuantizedModule] = [
+        .init(path: "model.embed_tokens", block: 32, embedding: true),
+        .init(path: "model.layers.0.gate_proj", block: 32),
+        .init(path: "lm_head", block: 32),
+    ]
 
     /// Packed arrays for one rotated module, keyed the way a checkpoint stores them.
     private static func packedWeights(
@@ -193,8 +205,7 @@ final class HadamardQuantizedTests: XCTestCase {
 
     func testSubstitutionReplacesManifestModulesOnly() throws {
         let wrapper = TinyWrapper()
-        try substituteHadamardQuantizedModules(
-            in: wrapper, manifest: Self.tinyManifest, pathPrefix: "language_model.")
+        try Self.tinyPolicy(Self.tinyModules).substituteModules(in: wrapper)
 
         let inner = wrapper.languageModel.model
         XCTAssertTrue(inner.embedTokens is HadamardQuantizedEmbedding)
@@ -216,8 +227,7 @@ final class HadamardQuantizedTests: XCTestCase {
 
     func testSubstitutedModulesSurviveTheLoaderQuantizePassAndLoadWeights() throws {
         let wrapper = TinyWrapper()
-        try substituteHadamardQuantizedModules(
-            in: wrapper, manifest: Self.tinyManifest, pathPrefix: "language_model.")
+        try Self.tinyPolicy(Self.tinyModules).substituteModules(in: wrapper)
         let gateBefore = wrapper.languageModel.model.layers[0].gate
 
         var weights = [
@@ -227,22 +237,22 @@ final class HadamardQuantizedTests: XCTestCase {
                 path: "language_model.model.layers.0.gate_proj", rows: 32, columns: 64, phase: 1),
             Self.packedWeights(path: "language_model.lm_head", rows: 16, columns: 64, phase: 2),
         ].reduce(into: [String: MLXArray]()) { $0.merge($1) { $1 } }
-        // An ordinary quantized module beside the rotated ones, as the vision tower or
-        // an unrotated projection would be.
+        // An ordinary quantized layer beside the rotated ones.
         let (upWeight, upScales, upBiases) = quantized(
             Self.values([32, 64], phase: 3).asType(.float16), groupSize: 32, bits: 2)
         weights["language_model.model.layers.0.up_proj.weight"] = upWeight
         weights["language_model.model.layers.0.up_proj.scales"] = upScales
         weights["language_model.model.layers.0.up_proj.biases"] = upBiases
 
-        // The loader's pass: quantize whatever ships scales, skipping what is already quantized.
-        quantize(model: wrapper) { path, _ in
-            weights["\(path).scales"] != nil ? (groupSize: 32, bits: 2, mode: .affine) : nil
-        }
+        try applyCheckpoint(
+            ModelCheckpoint(
+                weights: weights,
+                perLayerQuantization: .init(
+                    quantization: .init(groupSize: 32, bits: 2), perLayerQuantization: [:])),
+            to: wrapper)
+
         XCTAssertTrue(wrapper.languageModel.model.layers[0].gate === gateBefore)
         XCTAssertTrue(type(of: wrapper.languageModel.model.layers[0].up) == QuantizedLinear.self)
-
-        try wrapper.update(parameters: ModuleParameters.unflattened(weights), verify: [.all])
 
         let gate = try XCTUnwrap(
             wrapper.languageModel.model.layers[0].gate as? HadamardQuantizedLinear)
@@ -257,24 +267,67 @@ final class HadamardQuantizedTests: XCTestCase {
         XCTAssertEqual(wrapper.languageModel.model.embedTokens(ids).shape, [1, 3, 64])
     }
 
-    func testSubstitutionRejectsUnknownAndUnsubstitutablePaths() {
-        let missing = HadamardQuantizedManifest(
-            modules: [.init(path: "model.layers.9.gate_proj", block: 32)],
-            quantization: .init(groupSize: 32, bits: 2))
+    func testSubstitutionRejectsUnknownAndUnsubstitutablePaths() throws {
         assertThrows(.moduleNotFound("language_model.model.layers.9.gate_proj")) {
-            try substituteHadamardQuantizedModules(
-                in: TinyWrapper(), manifest: missing, pathPrefix: "language_model.")
+            try Self.tinyPolicy([.init(path: "model.layers.9.gate_proj", block: 32)])
+                .substituteModules(in: TinyWrapper())
         }
-
-        let wrongKind = HadamardQuantizedManifest(
-            modules: [.init(path: "model.embed_tokens", block: 32, embedding: false)],
-            quantization: .init(groupSize: 32, bits: 2))
         assertThrows(
             .moduleNotSubstitutable("language_model.model.embed_tokens", found: "Embedding")
         ) {
-            try substituteHadamardQuantizedModules(
-                in: TinyWrapper(), manifest: wrongKind, pathPrefix: "language_model.")
+            try Self.tinyPolicy([.init(path: "model.embed_tokens", block: 32, embedding: false)])
+                .substituteModules(in: TinyWrapper())
         }
+    }
+
+    func testPolicyRejectsDuplicatePathsAndBlocksThatDoNotDivideTheWidth() throws {
+        assertThrows(.duplicateModule("lm_head")) {
+            _ = try Self.tinyPolicy([
+                .init(path: "lm_head", block: 32), .init(path: "lm_head", block: 32),
+            ])
+        }
+        let gate = "language_model.model.layers.0.gate_proj"
+        for block in [128, 48, 0] {
+            assertThrows(.unsupportedBlockSize(gate, block: block, width: 64)) {
+                try Self.tinyPolicy([.init(path: "model.layers.0.gate_proj", block: block)])
+                    .substituteModules(in: TinyWrapper())
+            }
+        }
+    }
+
+    func testPrepareRejectsSignsOutsidePlusMinusOne() throws {
+        let policy = try Self.tinyPolicy(Self.tinyModules)
+        let gate = "language_model.model.layers.0.gate_proj"
+        var weights = Self.packedWeights(path: gate, rows: 32, columns: 64, phase: 1)
+        XCTAssertNoThrow(try policy.prepare(ModelCheckpoint(weights: weights)))
+
+        weights["\(gate).signs"] = MLXArray((0 ..< 64).map { $0 == 5 ? Float(0.5) : 1 })
+        assertThrows(.invalidSigns(gate)) {
+            _ = try policy.prepare(ModelCheckpoint(weights: weights))
+        }
+    }
+
+    // MARK: - Upstream fusions
+
+    /// The fused and trimmed paths that rewrite quantized layers must leave rotated ones alone:
+    /// dropping the rotation decodes fluent nonsense instead of failing.
+    func testUpstreamFusionsLeaveRotatedLayersAlone() {
+        let (weight, scales, biases) = quantized(Self.values([64, 64]), groupSize: 64, bits: 4)
+        func plain() -> QuantizedLinear {
+            QuantizedLinear(
+                weight: weight, bias: nil, scales: scales, biases: biases, groupSize: 64, bits: 4)
+        }
+        let rotated = HadamardQuantizedLinear(
+            weight: weight, scales: scales, biases: biases, signs: Self.signs(64), groupSize: 64,
+            bits: 4, rotation: SignedBlockHadamard(blockSize: 32))
+
+        XCTAssertNotNil(fuseQuantizedLinearProjections([plain(), plain()]))
+        XCTAssertNil(fuseQuantizedLinearProjections([plain(), rotated]))
+
+        let hidden = Self.values([1, 200, 64])
+        XCTAssertLessThan(
+            quantizedVocabularyProjectionInput(hidden, projection: plain()).dim(1), 200)
+        XCTAssertEqual(quantizedVocabularyProjectionInput(hidden, projection: rotated).dim(1), 200)
     }
 
     // MARK: - Manifest
@@ -316,6 +369,9 @@ final class HadamardQuantizedTests: XCTestCase {
                 "head_dim": 32,
                 "vocab_size": 512,
                 "full_attention_interval": 2,
+                "layer_types": [
+                    "linear_attention", "full_attention", "linear_attention", "full_attention"
+                ],
                 "linear_num_value_heads": 4,
                 "linear_num_key_heads": 2,
                 "linear_key_head_dim": 32,
@@ -363,7 +419,10 @@ final class HadamardQuantizedTests: XCTestCase {
             manifest.modules[0],
             .init(path: "model.embed_tokens", block: 32, embedding: true, dtype: "float16"))
         XCTAssertEqual(manifest.modules[5].embedding, false)
-        XCTAssertNoThrow(try Self.validateForQwen35(manifest))
+
+        let policy = try Self.qwen35Policy(manifest)
+        XCTAssertEqual(policy.activationDType, .float16)
+        XCTAssertEqual(policy.pathPrefix, "language_model.")
     }
 
     func testManifestValidationRejectsWhatTheLoaderCannotHonor() throws {
@@ -372,32 +431,34 @@ final class HadamardQuantizedTests: XCTestCase {
 
         var schema = base
         schema.schemaVersion = 1
-        assertThrows(.unsupportedSchemaVersion(1)) { try Self.validateForQwen35(schema) }
+        assertThrows(.unsupportedSchemaVersion(1)) { _ = try Self.qwen35Policy(schema) }
 
         assertThrows(.unsupportedBaseModelType("qwen3_5", expected: "llama")) {
-            try base.validate(baseModelType: "llama", tensorNamespace: "mlx-vlm-qwen3_5")
+            _ = try HadamardQuantizedCheckpointPolicy(
+                manifest: base, baseModelType: "llama", tensorNamespace: "mlx-vlm-qwen3_5")
         }
         assertThrows(.unsupportedTensorNamespace("mlx-vlm-qwen3_5", expected: "mlx-lm-qwen3_5")) {
-            try base.validate(baseModelType: "qwen3_5", tensorNamespace: "mlx-lm-qwen3_5")
+            _ = try HadamardQuantizedCheckpointPolicy(
+                manifest: base, baseModelType: "qwen3_5", tensorNamespace: "mlx-lm-qwen3_5")
         }
 
         var layout = base
         layout.gdnActivationLayout = "tiled"
-        assertThrows(.unsupportedActivationLayout("tiled")) { try Self.validateForQwen35(layout) }
+        assertThrows(.unsupportedActivationLayout("tiled")) { _ = try Self.qwen35Policy(layout) }
 
         var empty = base
         empty.modules = []
-        assertThrows(.emptyManifest) { try Self.validateForQwen35(empty) }
+        assertThrows(.emptyManifest) { _ = try Self.qwen35Policy(empty) }
 
         var mixed = base
         mixed.modules[2].dtype = "bfloat16"
         assertThrows(.mixedActivationDTypes(["bfloat16", "float16"])) {
-            try Self.validateForQwen35(mixed)
+            _ = try Self.qwen35Policy(mixed)
         }
 
         var wide = base
         for i in wide.modules.indices { wide.modules[i].dtype = "float32" }
-        assertThrows(.unsupportedActivationDType("float32")) { try Self.validateForQwen35(wide) }
+        assertThrows(.unsupportedActivationDType("float32")) { _ = try Self.qwen35Policy(wide) }
     }
 
     // MARK: - Factories
@@ -425,8 +486,8 @@ final class HadamardQuantizedTests: XCTestCase {
         "language_model.model.layers.1.self_attn.o_proj",
     ]
 
-    /// Both classes substitute the same manifest modules and cast the same unpacked
-    /// tensors; `visionTower` is false for the text class, whose sanitize drops the tower.
+    /// Both classes substitute the same manifest modules and cast the same unpacked tensors;
+    /// `visionTower` is false for the text class, whose checkpoint drops the tower.
     private func assertRotatedQwen35(_ model: Module & LanguageModel, visionTower: Bool) throws {
         XCTAssertEqual(rotatedModulePaths(in: model), Self.expectedRotatedPaths)
         let paths = Set(model.leafModules().flattened().map(\.0))
@@ -434,10 +495,10 @@ final class HadamardQuantizedTests: XCTestCase {
         XCTAssertTrue(paths.contains("language_model.model.layers.0.linear_attn.in_proj_a"))
         XCTAssertTrue(paths.contains("language_model.model.layers.1.self_attn.q_norm"))
         XCTAssertEqual(paths.contains { $0.hasPrefix("vision_tower.") }, visionTower)
-        // The pack stores its norms in float32; sanitize brings them to the activation dtype.
-        let sanitized = try model.sanitize(
-            weights: Self.unpackedWeightsFixture(), metadata: ["format": "mlx"])
-        Self.assertUnpackedWeightsCast(sanitized, visionTower: visionTower)
+        // The pack stores its norms in float32; the checkpoint hook brings them to float16.
+        let prepared = try model.prepareCheckpoint(
+            ModelCheckpoint(weights: Self.unpackedWeightsFixture(), metadata: ["format": "mlx"]))
+        Self.assertUnpackedWeightsCast(prepared.weights, visionTower: visionTower)
     }
 
     func testLLMRegistryBuildsTheQwen35TextClassWithRotatedModules() async throws {
@@ -512,5 +573,62 @@ final class HadamardQuantizedTests: XCTestCase {
                     error as? HadamardQuantizedCheckpointError, .unsupportedSchemaVersion(1))
             }
         }
+    }
+
+    // MARK: - On-demand vision
+
+    /// The VLM class inherits `Qwen35`'s on-demand vision tower: a load reads only the language
+    /// model, and the first image reads the tower through the same `prepareCheckpoint`.
+    func testVLMReadsTheVisionTowerOnlyForMedia() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        // The pack's layout: packed rotated modules beside float32 norms and vision tower.
+        let config = Data(Self.packConfig.utf8)
+        let source = try await VLMTypeRegistry.shared.createModel(
+            configuration: config, modelType: "prism_hadamard_qwen35")
+        var weights = Dictionary(uniqueKeysWithValues: source.parameters().flattened())
+        for key in weights.keys where key.hasSuffix(".signs") {
+            weights[key] = Self.signs(weights[key]!.dim(0))
+        }
+        XCTAssertEqual(weights["vision_tower.patch_embed.proj.weight"]?.dtype, .float32)
+        try save(
+            arrays: weights, metadata: ["format": "mlx"],
+            url: directory.appendingPathComponent("model.safetensors"))
+
+        let created = try await VLMTypeRegistry.shared.createModel(
+            configuration: config, modelType: "prism_hadamard_qwen35")
+        let model = try XCTUnwrap(created as? PrismHadamardQwen35)
+        let base = try JSONDecoder.json5().decode(BaseConfiguration.self, from: config)
+        try await loadWeights(
+            modelDirectory: directory, model: model,
+            perLayerQuantization: base.perLayerQuantization)
+
+        let loaded = Dictionary(uniqueKeysWithValues: model.parameters().flattened())
+        XCTAssertFalse(model.onDemandComponents[0].isLoaded)
+        XCTAssertFalse(loaded.keys.contains { $0.hasPrefix("vision_tower") })
+        XCTAssertEqual(rotatedModulePaths(in: model), Self.expectedRotatedPaths)
+        let gateSigns = "language_model.model.layers.0.mlp.gate_proj.signs"
+        assertClose(try XCTUnwrap(loaded[gateSigns]), Self.signs(64))
+        XCTAssertEqual(loaded["language_model.model.norm.weight"]?.dtype, .float16)
+        XCTAssertEqual(loaded["language_model.model.layers.0.linear_attn.A_log"]?.dtype, .float32)
+
+        // No image tokens in the prompt, so the merge fails after the tower loads.
+        let input = LMInput(
+            text: .init(tokens: MLXArray([1] as [Int32])),
+            image: .init(pixels: MLXArray.zeros([4, 3 * 2 * 16 * 16]), frames: [THW(1, 2, 2)]))
+        XCTAssertThrowsError(
+            try model.prepare(
+                input, cache: model.newCache(parameters: nil), state: nil, prefill: .init()))
+        XCTAssertTrue(model.onDemandComponents[0].isLoaded)
+        XCTAssertFalse(model.parameters().flattened().contains { $0.0.hasPrefix("vision_tower") })
+
+        // The deferred tower went through the subclass hook, as an eager load would.
+        let vision = try model.onDemandComponents[0].loadModule().parameters().flattened()
+            .filter { $0.1.dtype.isFloatingPoint }
+        XCTAssertFalse(vision.isEmpty)
+        XCTAssertEqual(Set(vision.map(\.1.dtype)), [.float16])
     }
 }

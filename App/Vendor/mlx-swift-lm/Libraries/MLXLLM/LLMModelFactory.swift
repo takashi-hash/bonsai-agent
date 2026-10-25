@@ -105,6 +105,7 @@ public enum LLMTypeRegistry {
         "olmoe": create(OlmoEConfiguration.self, OlmoEModel.init),
         "olmo2": create(Olmo2Configuration.self, Olmo2Model.init),
         "olmo3": create(Olmo3Configuration.self, Olmo3Model.init),
+        "mellum": create(MellumConfiguration.self, MellumModel.init),
         "bailing_moe": create(BailingMoeConfiguration.self, BailingMoeModel.init),
         "lfm2_moe": create(LFM2MoEConfiguration.self, LFM2MoEModel.init),
         "nanochat": create(NanoChatConfiguration.self, NanoChatModel.init),
@@ -199,7 +200,8 @@ public class LLMRegistry: AbstractModelRegistry, @unchecked Sendable {
 
     static public let bonsai2_27B_ternary_2bit = ModelConfiguration(
         id: "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit",
-        defaultPrompt: "What is the difference between a fruit and a vegetable?"
+        defaultPrompt: "What is the difference between a fruit and a vegetable?",
+        extraEOSTokens: ["<|im_end|>"]
     )
 
     static public let gemma3_1B_qat_4bit = ModelConfiguration(
@@ -384,6 +386,11 @@ public class LLMRegistry: AbstractModelRegistry, @unchecked Sendable {
         id: "mlx-community/Qwen3.8-27B-8bit",
         defaultPrompt: "Why is the sky blue?",
         extraEOSTokens: ["<|im_end|>"]
+    )
+
+    static public let mellum2_1_12b_a2_5b_thinking_6bit = ModelConfiguration(
+        id: "mlx-community/Mellum2.1-12B-A2.5B-Thinking-6bit",
+        defaultPrompt: "Write a Swift function that checks whether a string is a palindrome."
     )
 
     static public let openelm270m4bit = ModelConfiguration(
@@ -581,6 +588,7 @@ public class LLMRegistry: AbstractModelRegistry, @unchecked Sendable {
             qwen3_6_27b_4bit,
             qwen3_8_27b_4bit,
             qwen3_8_27b_8bit,
+            mellum2_1_12b_a2_5b_thinking_6bit,
             smolLM_135M_4bit,
             deepseek_r1_4bit,
             mimo_7b_sft_4bit,

@@ -1,19 +1,18 @@
 # Vendor/mlx-swift-lm
 
-mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 6 か所（既存 4 ファイルと新規 2 ファイル、それぞれのテスト）と、PR を本家の新しい読み込み方に合わせた 1 か所、mlx-swift をリリース前の main に固定した 1 か所（8）だけ。
+mlx-swift-lm に Bonsai 2 27B 対応を足した版を置いている。手を加えたのは下の「手を加えた箇所」の 6 か所（既存 4 ファイルと新規 2 ファイル、それぞれのテスト）と、mlx-swift をリリース前の main に固定した 1 か所（8）だけ。
 
 - 出どころ: https://github.com/ml-explore/mlx-swift-lm/pull/630 （feat(models): add Bonsai 2 27B support）
-- commit: `bac826f388b6ba6e7e6e54668196bdb643421b08`
-  （作者のブランチ spokvulcan/mlx-swift-lm の `upstream/hadamard-rotated-checkpoints`）
-- 土台: 本家の main `4cc55044`（2026-10-12、リリース 3.32.3 の後。#545 Qwen 3.8 対応まで）。上の commit を cherry-pick で載せ直してある（2026-10-13。#545 がモデルの登録表の同じ場所に行を足していたので、両方を残した。その前は 2026-10-08 の `3615fe4`、3.32.3、PR のもとの土台は `c6446cf`）
-- PR を本家に合わせた箇所: 本家の #679（チェックポイントの読み込み方の変更）で `sanitize(weights:)` が `throws` になったので、PR の `PrismHadamardQwen35`（MLXLLM と MLXVLM）の上書きとそのテスト（`HadamardQuantizedTests` の `assertRotatedQwen35`）に `throws`/`try` を付けた。PR #630 にメンテナーが同じ指摘をしている（2026-10-05）。PR が直したら要らなくなる。差分はパッチに含めてある
+- commit: `a3596e4d3c8484a010c811021426d26dff1f365a`
+  （作者のブランチ spokvulcan/mlx-swift-lm の `upstream/hadamard-rotated-checkpoints`。2026-10-13 に本家 main の上に作り直された版。本家 #679 に `prepareCheckpoint` の上書きで対応し、`HadamardQuantizedCheckpointPolicy` が ±1 以外の符号と幅を割り切れないブロックを拒むようになった。vision tower は本家 #580/#545 の遅延読み込みをそのまま受ける。その前は `bac826f`）
+- 土台: 本家の main `991266a`（2026-10-24、リリース 3.32.3 の後。#710 prefill のチャンクごとのキャッシュ解放まで）。上の commit を cherry-pick で載せ直してある（2026-10-26、衝突なし。その前は 2026-10-12 の `4cc55044`、2026-10-08 の `3615fe4`、3.32.3）
 - テストは `xcodebuild … -scheme mlx-swift-lm-Package test -only-testing:MLXLMTests/<Suite>` で走らせる。`swift test` は Metal のシェーダーを作れないので、GPU を使うテストが「default metallib が見つからない」で止まる
 - `.git` は消してある。上の階層を git で管理したときに、中身のない入れ子リポジトリにならないようにするため。
 - mlx-swift を main（`1e61d9c`、0.32.3 の後）に固定した（`Package.swift` の `BEGIN local addition 8`）。#499（evalLock と globalStreams のロックの取り合いで止まることがある）の直しを入れるため。0.32.4 が出たら `.upToNextMinor(from: "0.32.4")` に戻す
 
-## 本家の API で置き換えられるか（2026-10-13 に確かめた）
+## 本家の API で置き換えられるか（2026-10-13 に確かめ、2026-10-26 に再確認）
 
-本家の main の新しい API を 1 つずつ見たが、どれも置き換えにはならなかった。
+本家の main の新しい API を 1 つずつ見たが、どれも置き換えにはならなかった。2026-10-26 の 19 コミット（#714 `observe()`/`GenerationTransformer`、#710、#619 ストリーミングのデトークナイザ、#622/#701 KVCache の登録表）にも置き換えになるものはない。保存したキャッシュの型名（`KVCacheSimple`・`MambaCache`）は登録表でも同じ名前なので、保存済みの指示文のキャッシュと会話のキャッシュはそのまま読める。
 - 1（キャッシュと「それが持つトークン列」から始める初期化）: #641 の `fork(history:)` は、セッションの持つキャッシュを写して別の会話を始める。ただ、写す元のセッションが「どのトークン列を持っているか」を知っている必要があり、それを知るのは会話を 1 回答えたセッションだけ。保存したキャッシュ（指示文の分・会話の分）から作ったセッションは知らない（`init(promptCache:)` は記録なしの続き書きになる）。答えた後のセッションを写しても、Bonsai の Mamba 層は巻き戻せないので、指示文の後ろだけを使うことはできない
 - 2（キャッシュをトークン列と一緒に保存）: `saveCache(to:)` は今もトークン列を保存しない
 - 3（`history()`）・4（`toolCalls`・`toolResult`）: セッションのメッセージ列を外から読む手段は今もない。`Chat.Message.Tool.calls` は `package` のまま

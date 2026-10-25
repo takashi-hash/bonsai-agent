@@ -6,14 +6,10 @@ import MLXNN
 
 // MARK: - Rotation
 
-/// A signed, blockwise Walsh–Hadamard rotation of an array's last axis.
+/// A signed, blockwise Walsh–Hadamard rotation `R = H·S / √n` of an array's last axis.
 ///
-/// Rotated checkpoints fold `R = H·S / √n` into every quantized weight, where `H` is
-/// the Sylvester Walsh–Hadamard matrix of order `n` (the block size) and `S` is a
-/// diagonal of ±1 signs. Activations take the same rotation before the packed matmul,
-/// and embedding rows take the inverse after lookup; a loader that skips either step
-/// decodes the checkpoint to plausible garbage rather than failing. The transform runs
-/// in float32 and returns the input's dtype, matching the reference runtime.
+/// `H` is the Sylvester Hadamard matrix of order `n`, the block size, and `S` is a diagonal of
+/// ±1 signs. The transform runs in float32 and returns the input's dtype, like the reference.
 public struct SignedBlockHadamard: Sendable, Equatable {
 
     /// Elements per Hadamard block along the last axis. A power of two.
@@ -28,8 +24,8 @@ public struct SignedBlockHadamard: Sendable, Equatable {
         self.scale = 1 / Float(blockSize).squareRoot()
     }
 
-    /// Whether `blockSize` is a positive power of two, the only order Sylvester's
-    /// construction defines.
+    /// Whether `blockSize` is a positive power of two, the only order Sylvester's construction
+    /// defines.
     public static func isValidBlockSize(_ blockSize: Int) -> Bool {
         blockSize > 0 && blockSize & (blockSize - 1) == 0
     }
@@ -60,9 +56,8 @@ public struct SignedBlockHadamard: Sendable, Equatable {
 
 /// A `QuantizedLinear` whose weights were quantized in a rotated input basis.
 ///
-/// `weight`, `scales` and `biases` are ordinary affine-quantized arrays. `signs` is the
-/// rotation's ±1 vector, one entry per input feature. The forward pass rotates the input
-/// with ``SignedBlockHadamard/forward(_:signs:)`` and then runs the packed matmul.
+/// The forward pass rotates the input with ``SignedBlockHadamard/forward(_:signs:)`` before the
+/// packed matmul. `signs` loads from the checkpoint like any other parameter.
 open class HadamardQuantizedLinear: QuantizedLinear {
 
     /// The rotation folded into `weight`.
@@ -85,8 +80,7 @@ open class HadamardQuantizedLinear: QuantizedLinear {
         freeze()
     }
 
-    /// A placeholder shaped like the checkpoint's arrays, standing in for `linear` until
-    /// the loader updates its parameters.
+    /// A placeholder shaped like the checkpoint's arrays, which the loader fills.
     public convenience init(
         replacing linear: Linear, groupSize: Int, bits: Int, mode: QuantizationMode = .affine,
         rotation: SignedBlockHadamard
@@ -109,9 +103,8 @@ open class HadamardQuantizedLinear: QuantizedLinear {
 
 /// A `QuantizedEmbedding` whose rows were quantized in a rotated basis.
 ///
-/// Lookup dequantizes the rows and applies ``SignedBlockHadamard/inverse(_:signs:)``;
-/// ``asLinear(_:)`` rotates the input forward and runs the packed matmul, so a tied
-/// head shares the table the way an unrotated `QuantizedEmbedding` does.
+/// Lookup un-rotates the dequantized rows. ``asLinear(_:)`` rotates its input before the packed
+/// matmul, so a tied head shares the table as it would an unrotated `QuantizedEmbedding`.
 open class HadamardQuantizedEmbedding: QuantizedEmbedding {
 
     /// The rotation's ±1 signs, one per embedding dimension.
@@ -120,9 +113,9 @@ open class HadamardQuantizedEmbedding: QuantizedEmbedding {
     /// The rotation folded into `weight`.
     public let rotation: SignedBlockHadamard
 
-    /// A placeholder shaped like the checkpoint's arrays, standing in for `embedding`
-    /// until the loader updates its parameters. The table is quantized lazily, as the
-    /// loader's own quantize pass does for an unrotated embedding, and never evaluated.
+    /// A placeholder shaped like the checkpoint's arrays, which the loader fills.
+    ///
+    /// The table quantizes lazily and is never evaluated, as in the loader's own quantize pass.
     public init(
         replacing embedding: Embedding, groupSize: Int, bits: Int,
         mode: QuantizationMode = .affine, rotation: SignedBlockHadamard
@@ -153,12 +146,10 @@ public struct HadamardQuantizedModule: Codable, Sendable, Equatable {
     /// The Hadamard block size folded into this module's weights.
     public var block: Int
 
-    /// Whether the module is an embedding table (inverse rotation after lookup) rather
-    /// than a linear layer (forward rotation before the matmul).
+    /// Whether the module is an embedding table rather than a linear layer.
     public var embedding: Bool
 
-    /// The activation dtype the module was packed for (`"float16"`), when the entry
-    /// declares one.
+    /// The activation dtype the module was packed for, such as `"float16"`.
     public var dtype: String?
 
     /// Creates a manifest entry.
@@ -178,12 +169,11 @@ public struct HadamardQuantizedModule: Codable, Sendable, Equatable {
     }
 }
 
-/// A rotated checkpoint's declaration in `config.json`: which modules carry a folded
-/// rotation and the quantization they share.
+/// A rotated checkpoint's manifest in `config.json`: the modules that carry a folded rotation
+/// and the quantization they share.
 ///
-/// The keys mirror the pack format PrismML ships (`schema_version`, `base_model_type`,
-/// `tensor_namespace`, `gdn_activation_layout`, `modules`, `quantization`). The base
-/// model's own configuration sits beside them in the same file.
+/// The keys follow the pack format PrismML ships. The base model's configuration sits beside
+/// them in the same file.
 public struct HadamardQuantizedManifest: Codable, Sendable {
 
     /// The manifest schema this implementation reads.
@@ -231,14 +221,7 @@ public struct HadamardQuantizedManifest: Codable, Sendable {
         self.quantization = quantization
     }
 
-    /// Rejects a manifest this implementation cannot load faithfully.
-    ///
-    /// - Parameters:
-    ///   - expectedType: the architecture the caller is about to instantiate.
-    ///   - expectedNamespace: the tensor naming the caller's module paths assume.
-    public func validate(
-        baseModelType expectedType: String, tensorNamespace expectedNamespace: String
-    )
+    func validate(baseModelType expectedType: String, tensorNamespace expectedNamespace: String)
         throws
     {
         guard schemaVersion == Self.supportedSchemaVersion else {
@@ -258,16 +241,15 @@ public struct HadamardQuantizedManifest: Codable, Sendable {
         guard !modules.isEmpty else {
             throw HadamardQuantizedCheckpointError.emptyManifest
         }
+        var paths = Set<String>()
+        for module in modules where !paths.insert(module.path).inserted {
+            throw HadamardQuantizedCheckpointError.duplicateModule(module.path)
+        }
         _ = try activationDType()
     }
 
-    /// The activation dtype the packed modules declare, or `nil` when no entry declares
-    /// one.
-    ///
-    /// Every declaring entry must agree, and only the half-precision types are accepted:
-    /// the rotation is computed in float32 and cast back, and the packed matmul runs in
-    /// the activation dtype.
-    public func activationDType() throws -> DType? {
+    /// The one half-precision dtype the declaring entries agree on, or `nil` if none declares one.
+    func activationDType() throws -> DType? {
         let declared = Set(modules.compactMap(\.dtype))
         guard let name = declared.first else { return nil }
         guard declared.count == 1 else {
@@ -279,160 +261,83 @@ public struct HadamardQuantizedManifest: Codable, Sendable {
         default: throw HadamardQuantizedCheckpointError.unsupportedActivationDType(name)
         }
     }
-
-    /// Casts the checkpoint's unpacked floating-point tensors to `dtype`.
-    ///
-    /// A pack may store its norms, convolution taps and small projections in float32
-    /// while its packed modules run in float16. MLX promotes a float16 activation through
-    /// a float32 norm to float32, so left alone the residual stream would silently switch
-    /// dtype after the first layer. This applies the cast mlx-vlm's converter applies when
-    /// it writes a checkpoint: every floating tensor except the packed modules' own
-    /// (`weight`, `scales`, `biases`, `signs`) and `A_log`, which the gated-delta
-    /// recurrence reads in float32.
-    ///
-    /// - Parameters:
-    ///   - weights: the checkpoint's tensors, keyed as the model names them.
-    ///   - dtype: the activation dtype, normally ``activationDType()``.
-    ///   - pathPrefix: what the model prepends to the manifest's paths.
-    public func castingUnpackedWeights(
-        _ weights: [String: MLXArray], to dtype: DType, pathPrefix: String = ""
-    ) -> [String: MLXArray] {
-        let packed = Set(modules.map { pathPrefix + $0.path })
-        var cast = weights
-        for (key, value) in weights
-        where value.dtype.isFloatingPoint && value.dtype != dtype && !key.hasSuffix("A_log")
-            && !packed.contains(Self.modulePath(of: key))
-        {
-            cast[key] = value.asType(dtype)
-        }
-        return cast
-    }
-
-    private static func modulePath(of key: String) -> String {
-        guard let dot = key.lastIndex(of: ".") else { return key }
-        return String(key[..<dot])
-    }
 }
 
 /// Why a rotated checkpoint cannot be loaded.
-public enum HadamardQuantizedCheckpointError: Error, CustomStringConvertible, Equatable {
+public enum HadamardQuantizedCheckpointError: LocalizedError, Equatable {
     case unsupportedSchemaVersion(Int)
     case unsupportedBaseModelType(String?, expected: String)
     case unsupportedTensorNamespace(String?, expected: String)
     case unsupportedActivationLayout(String)
     case emptyManifest
+    case duplicateModule(String)
     case mixedActivationDTypes([String])
     case unsupportedActivationDType(String)
     case moduleNotFound(String)
     case moduleNotSubstitutable(String, found: String)
-    case unsupportedBlockSize(String, block: Int)
+    case unsupportedBlockSize(String, block: Int, width: Int)
+    case invalidSigns(String)
 
-    public var description: String {
+    public var errorDescription: String? {
         switch self {
         case .unsupportedSchemaVersion(let version):
             "Rotated checkpoint schema_version \(version) is not supported "
-                + "(expected \(HadamardQuantizedManifest.supportedSchemaVersion))"
+                + "(expected \(HadamardQuantizedManifest.supportedSchemaVersion))."
         case .unsupportedBaseModelType(let type, let expected):
-            "Rotated checkpoint base_model_type \(type ?? "nil") is not \(expected)"
+            "Rotated checkpoint base_model_type \(type ?? "nil") is not \(expected)."
         case .unsupportedTensorNamespace(let namespace, let expected):
-            "Rotated checkpoint tensor_namespace \(namespace ?? "nil") is not \(expected)"
+            "Rotated checkpoint tensor_namespace \(namespace ?? "nil") is not \(expected)."
         case .unsupportedActivationLayout(let layout):
             "Rotated checkpoint gdn_activation_layout \(layout) needs a permutation "
-                + "this loader does not apply"
-        case .unsupportedBlockSize(let path, let block):
-            "Rotated checkpoint module \(path) declares block \(block); "
-                + "only a positive power of two is supported"
+                + "this loader does not apply."
         case .emptyManifest:
-            "Rotated checkpoint declares no modules"
+            "Rotated checkpoint declares no modules."
+        case .duplicateModule(let path):
+            "Rotated checkpoint lists module \(path) more than once."
         case .mixedActivationDTypes(let names):
             "Rotated checkpoint modules disagree on their activation dtype: "
-                + names.joined(separator: ", ")
+                + names.joined(separator: ", ") + "."
         case .unsupportedActivationDType(let name):
             "Rotated checkpoint activation dtype \(name) is not supported "
-                + "(expected float16 or bfloat16)"
+                + "(expected float16 or bfloat16)."
         case .moduleNotFound(let path):
-            "Rotated checkpoint names a module the model does not have: \(path)"
+            "Rotated checkpoint names a module the model does not have: \(path)."
         case .moduleNotSubstitutable(let path, let found):
-            "Rotated checkpoint module \(path) is a \(found), not a plain Linear or Embedding"
+            "Rotated checkpoint module \(path) is a \(found), not a plain Linear or Embedding."
+        case .unsupportedBlockSize(let path, let block, let width):
+            "Rotated checkpoint module \(path) declares block \(block) for input width \(width); "
+                + "a block must be a power of two that divides the width."
+        case .invalidSigns(let path):
+            "Rotated checkpoint module \(path) has signs other than -1 and +1."
         }
     }
 }
 
-// MARK: - Substitution
+// MARK: - Checkpoint policy
 
-/// Replaces every manifest module of `model` with its rotated, pre-quantized layer.
+/// How a model loads a rotated checkpoint: its validated manifest, applied to the model's layers
+/// before the weights load and to the tensors in ``BaseLanguageModel/prepareCheckpoint(_:)``.
 ///
-/// Call this after constructing the model and before loading weights. The replacements
-/// are placeholders shaped like the checkpoint's arrays; the loader's quantization pass
-/// leaves them alone because they already conform to `Quantized`, and its parameter
-/// update fills them in.
-///
-/// - Parameters:
-///   - model: the model whose modules to replace.
-///   - manifest: the checkpoint's manifest.
-///   - pathPrefix: what to prepend to each manifest path, such as `"language_model."`
-///     when the manifest names modules relative to a wrapped language model.
-public func substituteHadamardQuantizedModules(
-    in model: Module, manifest: HadamardQuantizedManifest, pathPrefix: String = ""
-) throws {
-    let modulesByPath = Dictionary(uniqueKeysWithValues: model.leafModules().flattened())
-    let quantization = manifest.quantization
-    var updates = [(String, Module)]()
-    for entry in manifest.modules {
-        let path = pathPrefix + entry.path
-        guard let module = modulesByPath[path] else {
-            throw HadamardQuantizedCheckpointError.moduleNotFound(path)
-        }
-        guard SignedBlockHadamard.isValidBlockSize(entry.block) else {
-            throw HadamardQuantizedCheckpointError.unsupportedBlockSize(path, block: entry.block)
-        }
-        let rotation = SignedBlockHadamard(blockSize: entry.block)
-        let replacement: Module
-        switch module {
-        case let embedding as Embedding where entry.embedding && type(of: module) == Embedding.self:
-            replacement = HadamardQuantizedEmbedding(
-                replacing: embedding, groupSize: quantization.groupSize, bits: quantization.bits,
-                mode: quantization.mode, rotation: rotation)
-        case let linear as Linear where !entry.embedding && type(of: module) == Linear.self:
-            replacement = HadamardQuantizedLinear(
-                replacing: linear, groupSize: quantization.groupSize, bits: quantization.bits,
-                mode: quantization.mode, rotation: rotation)
-        default:
-            throw HadamardQuantizedCheckpointError.moduleNotSubstitutable(
-                path, found: "\(type(of: module))")
-        }
-        updates.append((path, replacement))
-    }
-
-    model.update(modules: ModuleChildren.unflattened(updates))
-}
-
-// MARK: - Checkpoint
-
-/// A rotated checkpoint's manifest, validated against the base model that loads it.
-///
-/// A model class built from such a checkpoint creates one of these before `super.init`
-/// (the manifest is rejected before any weights are allocated), calls
-/// ``substituteModules(in:)`` once the base model exists, and routes its `sanitize`
-/// through ``sanitize(_:)``. The `PrismHadamardQwen35` classes in MLXLLM and MLXVLM are
-/// the pattern.
-public struct HadamardQuantizedCheckpoint: Sendable {
+/// Create the policy before `super.init`, so a manifest the loader cannot honor fails before the
+/// model allocates anything. Call ``substituteModules(in:)`` once the base model exists, and pass
+/// the base model's prepared checkpoint through ``prepare(_:)``. The `PrismHadamardQwen35`
+/// classes in MLXLLM and MLXVLM follow this pattern.
+public struct HadamardQuantizedCheckpointPolicy: Sendable {
 
     /// The checkpoint's manifest.
     public let manifest: HadamardQuantizedManifest
 
-    /// What the model prepends to the manifest's paths.
+    /// What the model prepends to the manifest's paths, such as `"language_model."`.
     public let pathPrefix: String
 
-    /// The activation dtype the packed modules declare; `nil` leaves the unpacked
-    /// tensors as stored.
+    /// The activation dtype the packed modules declare; `nil` leaves unpacked tensors as stored.
     public let activationDType: DType?
 
     /// Validates `manifest` for a model of `baseModelType` whose module paths follow
     /// `tensorNamespace`.
     ///
-    /// - Throws: `HadamardQuantizedCheckpointError` when the manifest is not one this
-    ///   loader can honor.
+    /// - Throws: ``HadamardQuantizedCheckpointError`` when the manifest is not one this loader
+    ///   can honor.
     public init(
         manifest: HadamardQuantizedManifest, baseModelType: String, tensorNamespace: String,
         pathPrefix: String = ""
@@ -443,17 +348,94 @@ public struct HadamardQuantizedCheckpoint: Sendable {
         self.activationDType = try manifest.activationDType()
     }
 
-    /// Replaces the manifest modules of `model` with rotated placeholders; see
-    /// ``substituteHadamardQuantizedModules(in:manifest:pathPrefix:)``.
+    /// Replaces each manifest module of `model` with a rotated placeholder that the loader fills.
+    ///
+    /// Call it before the weights load. The loader's quantize pass skips the placeholders, which
+    /// already conform to `Quantized`.
+    ///
+    /// - Throws: ``HadamardQuantizedCheckpointError`` when a manifest module is missing, is not a
+    ///   plain `Linear` or `Embedding` of the declared kind, or has a block that does not divide
+    ///   its input width.
     public func substituteModules(in model: Module) throws {
-        try substituteHadamardQuantizedModules(
-            in: model, manifest: manifest, pathPrefix: pathPrefix)
+        let modules = Dictionary(uniqueKeysWithValues: model.leafModules().flattened())
+        let quantization = manifest.quantization
+        var replacements = [(String, Module)]()
+        for entry in manifest.modules {
+            let path = pathPrefix + entry.path
+            guard let module = modules[path] else {
+                throw HadamardQuantizedCheckpointError.moduleNotFound(path)
+            }
+            let replacement: Module
+            switch module {
+            case let embedding as Embedding
+            where entry.embedding && type(of: module) == Embedding.self:
+                replacement = HadamardQuantizedEmbedding(
+                    replacing: embedding, groupSize: quantization.groupSize,
+                    bits: quantization.bits, mode: quantization.mode,
+                    rotation: try Self.rotation(entry, at: path, width: embedding.shape.1))
+            case let linear as Linear where !entry.embedding && type(of: module) == Linear.self:
+                replacement = HadamardQuantizedLinear(
+                    replacing: linear, groupSize: quantization.groupSize,
+                    bits: quantization.bits, mode: quantization.mode,
+                    rotation: try Self.rotation(entry, at: path, width: linear.shape.1))
+            default:
+                throw HadamardQuantizedCheckpointError.moduleNotSubstitutable(
+                    path, found: "\(type(of: module))")
+            }
+            replacements.append((path, replacement))
+        }
+        model.update(modules: ModuleChildren.unflattened(replacements))
     }
 
-    /// Casts the checkpoint's unpacked floating-point tensors to the activation dtype;
-    /// see `HadamardQuantizedManifest.castingUnpackedWeights(_:to:pathPrefix:)`.
-    public func sanitize(_ weights: [String: MLXArray]) -> [String: MLXArray] {
-        guard let activationDType else { return weights }
-        return manifest.castingUnpackedWeights(weights, to: activationDType, pathPrefix: pathPrefix)
+    /// Checks the checkpoint's sign vectors and casts its unpacked floating-point tensors to the
+    /// activation dtype.
+    ///
+    /// A pack can store norms and small projections in float32 beside float16 packed modules,
+    /// which would promote the residual stream to float32. Like mlx-vlm's converter, the cast
+    /// skips the packed modules' own tensors and `A_log`, which the recurrence reads in float32.
+    ///
+    /// - Throws: ``HadamardQuantizedCheckpointError/invalidSigns(_:)`` when a sign vector holds a
+    ///   value other than -1 or +1.
+    public func prepare(_ checkpoint: ModelCheckpoint) throws -> ModelCheckpoint {
+        let packed = Set(manifest.modules.map { pathPrefix + $0.path })
+        try Self.validateSigns(in: checkpoint.weights, packed: packed)
+        guard let activationDType else { return checkpoint }
+
+        var prepared = checkpoint
+        for (key, value) in checkpoint.weights
+        where value.dtype.isFloatingPoint && value.dtype != activationDType
+            && !key.hasSuffix("A_log") && !packed.contains(Self.modulePath(of: key))
+        {
+            prepared.weights[key] = value.asType(activationDType)
+        }
+        return prepared
+    }
+
+    private static func rotation(_ entry: HadamardQuantizedModule, at path: String, width: Int)
+        throws -> SignedBlockHadamard
+    {
+        guard SignedBlockHadamard.isValidBlockSize(entry.block), width % entry.block == 0 else {
+            throw HadamardQuantizedCheckpointError.unsupportedBlockSize(
+                path, block: entry.block, width: width)
+        }
+        return SignedBlockHadamard(blockSize: entry.block)
+    }
+
+    private static func validateSigns(in weights: [String: MLXArray], packed: Set<String>) throws {
+        let signs = packed.sorted().compactMap { path in
+            weights[path + ".signs"].map { (path: path, values: $0) }
+        }
+        guard !signs.isEmpty else { return }
+
+        func isValid(_ values: MLXArray) -> MLXArray { (abs(values) .== 1).all() }
+        if stacked(signs.map { isValid($0.values) }).all().item(Bool.self) { return }
+        if let invalid = signs.first(where: { !isValid($0.values).item(Bool.self) }) {
+            throw HadamardQuantizedCheckpointError.invalidSigns(invalid.path)
+        }
+    }
+
+    private static func modulePath(of key: String) -> String {
+        guard let dot = key.lastIndex(of: ".") else { return key }
+        return String(key[..<dot])
     }
 }

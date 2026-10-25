@@ -1664,6 +1664,19 @@ public struct SpeculativeTokenIterator: TokenIteratorProtocol {
 extension SpeculativeTokenIterator: GenerationFinalizingTokenIterator {
     mutating func finalizeGeneration() {
         defer { processor?.finalizeGeneration() }
+        // A round that accepted every draft left the last one for the next round to feed
+        // (`draftY` carries it). Feed it now if it was returned, so both caches end together.
+        if draftCommittedPendingTokenCount < mainCommittedPendingTokenCount,
+            pendingIndex >= mainCommittedPendingTokenCount,
+            passthroughReason == nil, !Task.isCancelled
+        {
+            let lastDraft = LMInput.Text(tokens: draftY.tokens[0 ..< 1])
+            _ = draftModel(lastDraft[text: .newAxis], cache: draftCache, state: nil)
+            eval(draftCache)
+            draftCacheStorage.commitProcessedTokens(1)
+            draftCommittedPendingTokenCount += 1
+        }
+
         // Trim through the storages so the model-wide processed-token timeline
         // rewinds with the caches; `ChatSession` reconciles its ledger against
         // that timeline, not against per-entry offsets.
@@ -2310,6 +2323,23 @@ func generateTaskRecordingTokens<TOKEN: TokenIteratorProtocol>(
             toolCallPolicy: toolCallPolicy
         )
     )
+}
+
+/// Records the same token ledger with a composed output handler.
+func generateTaskRecordingTokens<Handler: TokenLoopHandler>(
+    promptTokenCount: Int,
+    modelConfiguration: ModelConfiguration,
+    tokenizer: Tokenizer,
+    iterator: consuming any TokenIteratorProtocol,
+    handler: consuming Handler
+) -> (AsyncStream<Handler.Output>, Task<[Int], Never>) {
+    generateLoopTask(
+        promptTokenCount: promptTokenCount,
+        modelConfiguration: modelConfiguration,
+        tokenizer: tokenizer,
+        iterator: iterator,
+        tokenCollector: RecordingGeneratedTokens(),
+        handler: handler)
 }
 
 /// Generates raw token IDs asynchronously using the provided language model input, parameters, and context.
