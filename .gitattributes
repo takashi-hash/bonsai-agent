@@ -1,0 +1,2 @@
+# The vendored inference library is not this project's code: keep it out of the language stats.
+App/Vendor/** linguist-vendored
