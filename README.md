@@ -171,7 +171,7 @@ App/
   BonsaiAgent.xcodeproj, BonsaiAgent/   アプリの殻（@main とアイコンだけ）
   AgentKit/                             コードはすべてここ（Swift パッケージ）
   Evals/                                エージェントの評価のお題（39 題）
-  Vendor/mlx-swift-lm/                  Bonsai 2 対応の mlx-swift-lm（MIT）
+  Vendor/mlx-swift-lm/                  mlx-swift-lm 3.33.0（MIT）に 6 か所の追加
   docs/                                 設計メモ
 ```
 
@@ -202,11 +202,11 @@ AgentKit は 4 つの層に分け、**下の層にしか依存できない決ま
 | 生成の速さ（入力 512 トークン） | 21.4 tok/s | 13.5 tok/s |
 | 入力を読む速さ | — | 136〜150 tok/s（512〜2,048 トークン） |
 | 使ったメモリ（ピーク） | 9.4〜12.3 GB（入力 2k〜32k トークン） | 9.2 GB（2,048 トークン） |
-| 確かめたこと | 開発・エージェントの評価（基準: 28 題 × 3 回で 84 回中 82 回合格）・速度の計測 | clone からのビルド、単体テスト 262 件すべて合格、モデルのダウンロード（約 6 分）と読み込み、会話・ファイル・ウェブ・構成例の 3 つの流れ、速度の計測（`make bench`） |
+| 確かめたこと | 開発・エージェントの評価（基準: 28 題 × 3 回で 84 回中 82 回合格）・速度の計測 | clone からのビルド、単体テスト 262 件すべて合格、モデルのダウンロード（約 6 分）と読み込み、会話・ファイル・ウェブ・構成例の 3 つの流れ、速度の計測（`make bench`）、エージェントの評価 39 題すべて合格（mlx-swift-lm 3.33.0 で） |
 
 - 生成の速さはおもにメモリの帯域で決まるため、帯域の広い M1 Max（約 400 GB/s）のほうが無印の M5（約 150 GB/s）より速い
 - 会話の続きは、保存した計算結果を使うので最初の文字まで約 0.5 秒、ツールを 1 回使う回答は約 5.6 秒（M5）
-- 2 台目の数字は `make bench` と `BonsaiBench raw` の実測（2026-11-23）。開発機の数字は [App/Vendor/README.md](App/Vendor/README.md) と [App/docs/model-setup.md](App/docs/model-setup.md) の計測
+- 2 台目の数字は `make bench` と `BonsaiBench raw` の実測（2026-11-23）。評価は 2026-11-24。開発機の数字は [App/Vendor/README.md](App/Vendor/README.md) と [App/docs/model-setup.md](App/docs/model-setup.md) の計測
 
 ## 動かすには
 
@@ -224,7 +224,7 @@ make run        # Release でビルドして起動（初回は依存の取得と
 ## クレジット・ライセンス
 
 - このリポジトリのコード: [MIT License](LICENSE)
-- `App/Vendor/mlx-swift-lm`: ml-explore の [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm)（MIT）に、[PR #630](https://github.com/ml-explore/mlx-swift-lm/pull/630)（Bonsai 2 27B 対応）とこのアプリのための追加を載せたもの
+- `App/Vendor/mlx-swift-lm`: ml-explore の [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm)（MIT）のリリース 3.33.0（[PR #630](https://github.com/ml-explore/mlx-swift-lm/pull/630) の Bonsai 2 27B 対応入り）に、このアプリのための追加を載せたもの
 - モデル: Bonsai 2 27B は Prism ML のモデルです（Apache License 2.0、Qwen3.8-27B をもとにしたもの）。リポジトリには含めず、アプリが [Hugging Face](https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-mlx-2bit) から取ります。Created using Bonsai by Prism ML.
 
 ---
@@ -235,7 +235,7 @@ make run        # Release でビルドして起動（初回は依存の取得と
 
 - **Does real work**: reads, searches and edits files (text, Word, PDF, OCR), browses the web in an in-app browser, delegates to child agents, runs step-by-step procedures, and uses command-line and MCP tools defined in Markdown files.
 - **Safe by construction**: free to change files only inside working folders, and every change can be undone; form submissions and edits after reading a web page always ask first.
-- **Made fast on-device**: saved prompt prefixes remove a ~14 s start per conversation, a cache-reuse rule avoids ~17 s full re-reads after tool calls on non-rewindable Mamba layers, and a fused Metal kernel for the Hadamard rotation lifts decoding from 20.1 to 21.4 tok/s (M1 Max). These changes live in a vendored fork of mlx-swift-lm.
+- **Made fast on-device**: saved prompt prefixes remove a ~14 s start per conversation, a cache-reuse rule avoids ~17 s full re-reads after tool calls on non-rewindable Mamba layers, and a fused Metal kernel for the Hadamard rotation lifts decoding from 20.1 to 21.4 tok/s (M1 Max). These changes are six local additions on top of a vendored copy of mlx-swift-lm 3.33.0, the first release with Bonsai 2 support.
 - **Engineered to last**: a four-layer Swift package whose dependency rules are enforced by `Package.swift` itself, 262 unit tests that run without the model, and a 39-scenario agent evaluation (including prompt injection) graded against a baseline.
 
 - **Extensible without Swift**: one parent agent delegates to child agents that run in their own conversations and report back only a summary; skills load step-by-step instructions on demand. [examples/](examples/) has a working set — a child agent using an MCP server (stdio JSON-RPC), a child using a command-line tool, and a skill — verified in the app.

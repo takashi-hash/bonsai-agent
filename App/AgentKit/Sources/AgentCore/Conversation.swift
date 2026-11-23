@@ -96,6 +96,10 @@ public actor Conversation: AgentConversation {
                             cachedPromptTokens: info.cachedPromptTokenCount,
                             newPromptTokens: info.promptTokenCount,
                             generatedTokens: info.generationTokenCount))
+                case .reasoning:
+                    break  // thinking (AgentConfig.thinking) is not shown, as ThinkTagFilter did before
+                case .steering:
+                    break  // this session is never steered
                 case .toolCall:
                     break  // the session runs it through the dispatcher and reports it there
                 case .rejectedToolCall(let rejection):

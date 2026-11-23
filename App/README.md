@@ -81,7 +81,7 @@ Evals/
   fixtures/                            お題が砂場に持ち込むファイル（MCP のサーバーのスクリプトなど。fixture の copy で参照）
   baseline.json                        合格と認めた評価結果（これと比べて悪化を検出）
 eval-results/<日時>/                   評価の結果（report.md・summary.json・results.json・traces.jsonl）
-Vendor/mlx-swift-lm/                   Bonsai 2 対応版（PR #630）を固定。手を加えた箇所（6 つと mlx-swift の固定）と理由は Vendor/README.md
+Vendor/mlx-swift-lm/                   本家 3.33.0（Bonsai 2 対応の PR #630 入り）を固定。手を加えた 6 か所と理由は Vendor/README.md
 docs/model-setup.md                    モデルの置き場所・何があれば使えるか・ないときの入れ方・ほかの Mac への持っていき方
 docs/uninstall.md                      アンインストール: アプリが残すもの・「アプリのデータを消す」の範囲と消し方・ヘルプの手順
 ```

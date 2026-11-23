@@ -1,8 +1,8 @@
 diff --git a/Libraries/MLXLMCommon/Chat.swift b/Libraries/MLXLMCommon/Chat.swift
-index 1ddce44..c7f92f1 100644
+index 097a6fa..8402350 100644
 --- a/Libraries/MLXLMCommon/Chat.swift
 +++ b/Libraries/MLXLMCommon/Chat.swift
-@@ -62,6 +62,18 @@ public enum Chat {
+@@ -66,6 +66,18 @@ public enum Chat {
                  guard case .calls(let calls) = storage else { return nil }
                  return calls
              }
@@ -22,10 +22,10 @@ index 1ddce44..c7f92f1 100644
  
          public init(
 diff --git a/Libraries/MLXLMCommon/ChatSession.swift b/Libraries/MLXLMCommon/ChatSession.swift
-index 11bf7bc..d312f2f 100644
+index 272e29c..f0a9790 100644
 --- a/Libraries/MLXLMCommon/ChatSession.swift
 +++ b/Libraries/MLXLMCommon/ChatSession.swift
-@@ -689,6 +689,50 @@ public final class ChatSession {
+@@ -764,6 +764,52 @@ public final class ChatSession {
          self.speculativeDecoding = speculativeDecoding
      }
  
@@ -55,6 +55,8 @@ index 11bf7bc..d312f2f 100644
 +    ) {
 +        self.model = model
 +        self.instructions = instructions
++        // As in the raw cache initializers: each response uses the cache on another thread.
++        eval(promptCache.cache)
 +        self.cache = .init(
 +            .kvcache(
 +                .init(
@@ -76,7 +78,7 @@ index 11bf7bc..d312f2f 100644
      /// Initialize the `ChatSession` with a prompt cache and the model state that belongs with it.
      ///
      /// This is the preferred way to start a session from a saved cache: the snapshot keeps the KV
-@@ -1802,6 +1846,45 @@ public final class ChatSession {
+@@ -2221,6 +2267,45 @@ public final class ChatSession {
              }
          }
      }
@@ -234,7 +236,7 @@ index 79f83de..957b475 100644
      /// `Rᵀ·x` along the last axis: transform each block, then flip signs.
 diff --git a/Libraries/MLXLMCommon/Tool/Parsers/ChatMLMessageAlignmentRule.swift b/Libraries/MLXLMCommon/Tool/Parsers/ChatMLMessageAlignmentRule.swift
 new file mode 100644
-index 0000000..e5dfd51
+index 0000000..135396b
 --- /dev/null
 +++ b/Libraries/MLXLMCommon/Tool/Parsers/ChatMLMessageAlignmentRule.swift
 @@ -0,0 +1,122 @@
@@ -334,7 +336,7 @@ index 0000000..e5dfd51
 +        let represented = ledger + render[suffixStart...]
 +        let draftCanContinue =
 +            !turn.usesSpeculativeDecoding
-+            || (cache.hasDraftCache && cache.draftCacheIsAligned)
++            || cache.speculativeReuseCapability.canContinueWithoutRebuild
 +        return draftCanContinue
 +            ? .appendSuffix(suffixStart: suffixStart, representedTokens: represented)
 +            : .appendSuffixToMain(suffixStart: suffixStart, representedTokens: represented)
@@ -361,10 +363,10 @@ index 0000000..e5dfd51
 +
 +// END local addition 5
 diff --git a/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift b/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
-index d16d01b..fca6795 100644
+index cbdeca8..c4b7afd 100644
 --- a/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
 +++ b/Libraries/MLXLMCommon/Tool/ToolCallFormat.swift
-@@ -242,7 +242,11 @@ public enum ToolCallFormat: String, Hashable, Sendable, Codable, CaseIterable {
+@@ -255,7 +255,11 @@ public enum ToolCallFormat: String, Hashable, Sendable, Codable, CaseIterable {
              return HarmonyToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
          case .atem:
              return OnyxToolRestartRule(tokenizer: tokenizer).map { [$0] } ?? []
@@ -374,25 +376,9 @@ index d16d01b..fca6795 100644
 +            return ChatMLMessageAlignmentRule(tokenizer: tokenizer).map { [$0] } ?? []
 +        // END local addition 5
 +        case .json, .lfm2, .glm4, .gemma, .gemma4, .kimiK2, .minimaxM2,
-             .mistral,
+             .miniCPM5, .mistral,
              .llama3:
              return []
-diff --git a/Package.swift b/Package.swift
-index db9ad67..a64d77b 100644
---- a/Package.swift
-+++ b/Package.swift
-@@ -64,7 +64,10 @@ let package = Package(
-         .default(enabledTraits: ["FoundationModelsIntegration"]),
-     ],
-     dependencies: [
--        .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.32.3")),
-+        // BEGIN local addition 8 (Bonsai Agent, see Vendor/README.md): mlx-swift main after 0.32.3
-+        // (lock-inversion fix #499). Back to .upToNextMinor(from: "0.32.4") once that is released.
-+        .package(url: "https://github.com/ml-explore/mlx-swift", revision: "1e61d9c29255443b54c712bb8c226554127e960b"),
-+        // END local addition 8
-         // 602.0.0 floor: swift.org publishes signed prebuilt swift-syntax artifacts only for
-         // >= 602 tags on current toolchains; a 600.x/601.x resolution falls back to the full
-         // source compile of swift-syntax.
 diff --git a/Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift b/Tests/MLXLMTests/ChatMLMessageAlignmentRuleTests.swift
 new file mode 100644
 index 0000000..a7eb615

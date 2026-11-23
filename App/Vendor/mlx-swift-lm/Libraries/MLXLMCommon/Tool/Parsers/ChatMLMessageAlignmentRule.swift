@@ -94,7 +94,7 @@ struct ChatMLMessageAlignmentRule: PromptCacheReuseRule {
         let represented = ledger + render[suffixStart...]
         let draftCanContinue =
             !turn.usesSpeculativeDecoding
-            || (cache.hasDraftCache && cache.draftCacheIsAligned)
+            || cache.speculativeReuseCapability.canContinueWithoutRebuild
         return draftCanContinue
             ? .appendSuffix(suffixStart: suffixStart, representedTokens: represented)
             : .appendSuffixToMain(suffixStart: suffixStart, representedTokens: represented)
