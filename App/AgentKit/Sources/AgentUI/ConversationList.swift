@@ -1,6 +1,6 @@
-import AgentCore
-import Foundation
-import Observation
+public import AgentCore
+public import Foundation
+public import Observation
 
 /// The conversations the app has, newest last used first, and which one the chat shows. Starting a
 /// new one reuses the current one while it is still empty, so empty conversations do not pile up.

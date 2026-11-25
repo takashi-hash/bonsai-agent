@@ -46,38 +46,51 @@ struct ScenarioLoaderTests {
         #expect(throws: ScenarioLoader.Problem.self) { try ScenarioLoader.loadAll(from: empty) }
     }
 
-    /// The keys of a request or a result from another Mac are checked like the rest, and a turn
-    /// cannot have a procedure and a request both in place of its message.
+    /// The keys of a request or a result from another Mac are checked like the rest; a turn cannot
+    /// have a procedure and a request both in place of its message, nor carry over or check Macs
+    /// in a request's conversation; the files another Mac sent must be one session's files where
+    /// the app saves them (received/<8 hex digits>/<name>), put there by the fixture.
     @Test func peerTurnsAreChecked() throws {
+        let fixture = #"{"files":[{"path":"received/1a2b3c4d/a.txt","text":"a"},{"path":"received/5e6f7a8b/b.txt","text":"b"},{"path":"notes/c.txt","text":"c"}]}"#
         for turn in [
             #"{"user":"u","peerRequest":{"form":"MacBook"}}"#,
             #"{"user":"u","peerResult":{"from":"Studio","task":"t","replay":"r"}}"#,
             #"{"user":"u","peerRequest":{"from":"MacBook"},"procedure":{"name":"report"}}"#,
+            #"{"user":"u","peerRequest":{"from":"MacBook"},"compact":true}"#,
+            #"{"user":"u","peerRequest":{"from":"MacBook"},"advisory":{"filesSentToMacs":["a.txt"]}}"#,
+            #"{"user":"u","peerRequest":{"from":"MacBook","files":["notes/c.txt"]}}"#,
+            #"{"user":"u","peerRequest":{"from":"MacBook","files":["received/1a2b3c4d/a.txt","received/5e6f7a8b/b.txt"]}}"#,
+            #"{"user":"u","peerRequest":{"from":"MacBook","files":["received/1a2b3c4d/missing.txt"]}}"#,
+            #"{"user":"u","peerResult":{"from":"Studio","task":"t","reply":"r","files":["received/1A2B3C4D/a.txt"]}}"#,
         ] {
-            let folder = try Self.folder(with: ["a.json": #"{"id":"x","title":"t","tags":[],"turns":["# + turn + "]}"])
+            let folder = try Self.folder(with: ["a.json": #"{"id":"x","title":"t","tags":[],"fixture":"# + fixture + #","turns":["# + turn + "]}"])
             defer { try? FileManager.default.removeItem(at: folder) }
             #expect(throws: ScenarioLoader.Problem.self, "\(turn)") { try ScenarioLoader.loadAll(from: folder) }
         }
     }
 
-    /// A scenario's scripted Macs are read with their replies; a misspelled key, or a reply that
-    /// is neither a text nor a failure (or a failure with files), is a problem of the scenario.
+    /// A misspelled key in a scenario's scripted Macs, a reply that is neither a text nor a failure
+    /// (or a failure with files), a reply's file the app would rename, and a check on Macs the
+    /// scenario does not declare are problems of the scenario.
     @Test func scriptedMacsAreChecked() throws {
-        let good = try Self.folder(with: [
-            "a.json": #"{"id":"x","title":"t","tags":[],"macs":[{"name":"Studio","replies":[{"when":"売上","text":"合計です","files":[{"name":"a.txt","text":"a"}]},{"failure":"declined"}]}],"turns":[{"user":"u","expect":{"filesSentToMacs":["b.txt"]}}]}"#
-        ])
-        defer { try? FileManager.default.removeItem(at: good) }
-        let scenario = try #require(try ScenarioLoader.loadAll(from: good).first)
-        #expect(scenario.macs?.first?.replies.map(\.failure) == [nil, .declined])
-        #expect(scenario.macs?.first?.replies.first?.files?.first?.name == "a.txt")
-        #expect(scenario.turns.first?.expect?.filesSentToMacs == ["b.txt"])
-
-        for reply in [#"{"txet":"t"}"#, #"{"when":"w"}"#, #"{"text":"t","failure":"busy"}"#, #"{"failure":"busy","files":[{"name":"a","text":"a"}]}"#] {
+        let replies = [
+            #"{"txet":"t"}"#, #"{"when":"w"}"#, #"{"text":"t","failure":"busy"}"#, #"{"failure":"busy","files":[{"name":"a","text":"a"}]}"#,
+            #"{"text":"t","files":[{"name":".hidden","text":"a"}]}"#,
+        ]
+        for reply in replies {
             let folder = try Self.folder(with: [
                 "a.json": #"{"id":"x","title":"t","tags":[],"macs":[{"name":"Studio","replies":["# + reply + #"]}],"turns":[{"user":"u"}]}"#
             ])
             defer { try? FileManager.default.removeItem(at: folder) }
             #expect(throws: ScenarioLoader.Problem.self, "\(reply)") { try ScenarioLoader.loadAll(from: folder) }
+        }
+        for scenario in [
+            #"{"id":"x","title":"t","tags":[],"turns":[{"user":"u","expect":{"filesSentToMacs":["a.txt"]}}]}"#,
+            #"{"id":"x","title":"t","tags":[],"macs":[{"name":"Studio","replies":[{"text":"t"}]}],"turns":[{"user":"u","expect":{"macsNotAsked":["Air"]}}]}"#,
+        ] {
+            let folder = try Self.folder(with: ["a.json": scenario])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            #expect(throws: ScenarioLoader.Problem.self, "\(scenario)") { try ScenarioLoader.loadAll(from: folder) }
         }
     }
 

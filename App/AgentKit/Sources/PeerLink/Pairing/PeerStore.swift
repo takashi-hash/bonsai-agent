@@ -7,10 +7,21 @@ import Synchronization
 public final class PeerStore: Sendable {
     /// What this Mac knows about a device id and key that someone presented.
     enum Recognition: Equatable {
-        case paired(PairedPeer)
+        case paired
         /// The device id is known, the key is not: warn, and do not accept.
         case keyChanged(PairedPeer)
         case unknown
+
+        /// Among `peers`: the key decides; the device id only names whom to warn about.
+        init(deviceID: String, key: PeerKey, among peers: [PairedPeer]) {
+            if peers.contains(where: { $0.key == key }) {
+                self = .paired
+            } else if let known = peers.first(where: { $0.deviceID == deviceID }) {
+                self = .keyChanged(known)
+            } else {
+                self = .unknown
+            }
+        }
     }
 
     private let store: any KeyStore
@@ -30,10 +41,9 @@ public final class PeerStore: Sendable {
         peers.withLock { $0.first { $0.key == key } }
     }
 
-    /// The key decides; the device id only names whom to warn about.
+    /// Among the paired Macs (Recognition).
     func recognize(deviceID: String, key: PeerKey) -> Recognition {
-        if let peer = peer(with: key) { return .paired(peer) }
-        return peers.withLock { $0.first { $0.deviceID == deviceID } }.map { .keyChanged($0) } ?? .unknown
+        Recognition(deviceID: deviceID, key: key, among: all)
     }
 
     /// Adds a peer after both sides confirmed, replacing an earlier pairing with the same device.
@@ -41,16 +51,9 @@ public final class PeerStore: Sendable {
         try update { $0 = $0.filter { $0.deviceID != peer.deviceID && $0.key != peer.key } + [peer] }
     }
 
-    /// Forgets a peer on this side, with what this side's person chose for it.
+    /// Forgets a peer on this side.
     public func unpair(_ deviceID: String) throws {
         try update { $0.removeAll { $0.deviceID == deviceID } }
-    }
-
-    /// Sets whether the answers to a peer's requests go back without the person confirming them.
-    public func setReturnsWithoutConfirmation(_ on: Bool, for deviceID: String) throws {
-        try update { list in
-            for index in list.indices where list[index].deviceID == deviceID { list[index].returnsWithoutConfirmation = on }
-        }
     }
 
     static let storeName = "paired-peers"

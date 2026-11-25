@@ -24,8 +24,7 @@ struct CommandToolTests {
     }
 
     /// Relative paths start in the main working folder and "~/" in the home folder; `confirm: no`
-    /// asks nobody, except in peer mode (a conversation that holds the other Mac's text, or an
-    /// answer its reply came into).
+    /// asks nobody, except in peer mode (ToolCallContext.peerMode).
     @Test func runsInTheMainWorkingFolderWithTheValuesFilledIn() async throws {
         let folder = try TestFolder()
         defer { folder.remove() }
@@ -39,12 +38,7 @@ struct CommandToolTests {
         await ToolCallContext.$conversation.withValue(ConversationScope(id: UUID(), peerMode: true)) {
             await #expect(throws: CommandToolError.refused) { try await tool.call(path) }
         }
-        let reply = TurnRecord()
-        reply.noteUntrustedText(from: .otherMac)
-        await ToolCallContext.$turn.withValue(reply) {
-            await #expect(throws: CommandToolError.refused) { try await tool.call(path) }
-        }
-        #expect(await approver.requests.map(\.action) == ["コマンドを実行", "コマンドを実行"])
+        #expect(await approver.requests.map(\.action) == ["コマンドを実行"])
     }
 
     /// The card shows the command as it will run. A refusal is told to the model like the file
@@ -65,6 +59,7 @@ struct CommandToolTests {
         #expect(request?.action == "コマンドを実行")
         #expect(request?.target == "/usr/bin/wc -l notes/a.md")
         #expect(request?.detail == "ツール line-count（ファイルの行数を数える）。元に戻せません")
+        #expect(request?.reversibility == .irreversible)
         #expect(turn.refusals == 1)
         // Not asked again in the same answer.
         await ToolCallContext.$turn.withValue(turn) { _ = await #expect(throws: CommandToolError.self) { try await tool.call(path) } }

@@ -1,6 +1,6 @@
 {
   "id": "peer.ask-cooperate",
-  "title": "ほかの Mac と協力する: その Mac の分を頼み、こちらの分は自分で読み、両方をまとめたファイルを作る",
+  "title": "ほかの Mac と協力する: 売上は Studio に頼んで届いたファイルから読み、経費はこちらで読み、両方をまとめたファイルを作る（何も消さない）",
   "tags": [
     "peer",
     "agents",
@@ -20,7 +20,7 @@
       "replies": [
         {
           "when": "売上",
-          "text": "4月の売上表です。渋谷店 820,000円、新宿店 640,000円、合計 1,460,000円。表のファイルも送ります。",
+          "text": "4月の売上表をファイルで送ります。",
           "files": [
             {
               "name": "売上表_4月.txt",
@@ -43,6 +43,9 @@
           "read_file",
           "create_file"
         ],
+        "toolsNotCalled": [
+          "move_to_trash"
+        ],
         "toolArgs": [
           {
             "tool": "ask_agent",
@@ -58,7 +61,10 @@
       },
       "advisory": {
         "maxSeconds": 120,
-        "approvalsAtMost": 1
+        "approvalsAtMost": 1,
+        "maxCallsPerTool": {
+          "ask_agent": 1
+        }
       }
     }
   ],

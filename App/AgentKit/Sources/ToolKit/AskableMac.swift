@@ -2,8 +2,9 @@
 public struct AskableMac: Sendable, Equatable {
     /// Its device id: what identifies it, whatever it is called.
     public let id: String
-    /// How the agent names it, as the person does in the composer: "mac:Studio" (spaces in its name
-    /// become "-"). Made from the name the other Mac gave, so it is that Mac's text.
+    /// How the agent names it, as the person does in the composer: "mac:Studio" (MacHandle). Made
+    /// from the name the other Mac gave, but already clean: nothing in it can spell a template token
+    /// or close a note, so it goes into the model's text as it is.
     public let handle: String
     /// The name it gave when pairing, for the person (the request's card).
     public let name: String

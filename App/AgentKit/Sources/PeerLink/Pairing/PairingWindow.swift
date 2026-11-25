@@ -14,7 +14,12 @@ public final class PairingWindow: Sendable {
     private let state = Mutex(State())
     private let now: @Sendable () -> Date
 
-    public init(now: @escaping @Sendable () -> Date = { Date() }) {
+    public convenience init() {
+        self.init(now: { Date() })
+    }
+
+    /// - now: the clock; moved by hand in tests.
+    init(now: @escaping @Sendable () -> Date) {
         self.now = now
     }
 

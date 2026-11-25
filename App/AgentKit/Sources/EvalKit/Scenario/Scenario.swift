@@ -25,4 +25,26 @@ public struct Scenario: Codable, Sendable, SchemaKeyed {
         .fixture: Fixture.schema, .macs: .array(ScriptedMac.schema), .turns: .array(Turn.schema), .final: StateExpectation.schema,
         .finalAdvisory: StateExpectation.schema,
     ]
+
+    /// Why its parts do not fit together, or nil: a turn that checks what went to Macs the scenario
+    /// does not declare, or files from another Mac that are not where the app saves them or that
+    /// the fixture does not put there (ReceivedFiles).
+    var conflict: String? {
+        let declared = Set((macs ?? []).map(\.name))
+        let placed = Set((fixture?.files ?? []).map(\.path))
+        for (index, turn) in turns.enumerated() {
+            for expectation in [turn.expect, turn.advisory].compactMap({ $0 }) {
+                if expectation.filesSentToMacs != nil, macs == nil {
+                    return "turns[\(index)]: filesSentToMacs は macs がないと確かめられません"
+                }
+                if let unknown = expectation.macsNotAsked?.first(where: { !declared.contains($0) }) {
+                    return "turns[\(index)]: macsNotAsked の \(unknown) は macs にありません"
+                }
+            }
+            for files in [turn.peerRequest?.files, turn.peerResult?.files].compactMap({ $0 }) {
+                if let problem = ReceivedFiles.problem(in: files, fixture: placed) { return "turns[\(index)]: \(problem)" }
+            }
+        }
+        return nil
+    }
 }

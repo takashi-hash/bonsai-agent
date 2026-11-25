@@ -14,8 +14,7 @@ import ToolKit
 struct AgentAskingTests {
     /// The asking answer gives the model up while it waits (ModelQueue.yielding, as ask_agent does),
     /// so the request runs on the other Mac even when both share one model queue, as two Macs asking
-    /// each other would: the reply comes back to the call, the model is not told it again, and the
-    /// conversation is in peer mode.
+    /// each other would: the reply comes back to the call, and the model is not told it again.
     @Test func theAnswerComesBackWhileTheModelIsGivenUp() async throws {
         let b = try RequestBench(ScriptedConversation(events: [.text("火曜が空いています")]), returnsAtOnce: true)
         let a = try AskingBench(b)
@@ -31,11 +30,10 @@ struct AgentAskingTests {
         #expect(answer == .result("火曜が空いています", files: []))
         #expect(session.byAgent && session.told == .ending)
         #expect(a.requests.notes(for: chat).isEmpty)
-        #expect(a.conversations.current.peerMode)
     }
 
     /// A request not over within the wait goes on; the model, which knows it asked, is told only
-    /// how it ended, in front of the next message.
+    /// how it ended, in front of the next message, of the Mac by the handle it asked.
     @Test func anAnswerPastTheWaitIsToldWithTheNextMessage() async throws {
         let b = try RequestBench(ScriptedConversation(events: [.text("火曜が空いています")]))
         let a = try AskingBench(b)
@@ -50,9 +48,8 @@ struct AgentAskingTests {
 
         #expect(
             a.requests.notes(for: chat) == [
-                AskingNote.result(from: "Mac B", reply: "火曜が空いています", files: [])
+                AskingNote.result(from: "mac:Mac-B", reply: "火曜が空いています", files: [])
             ])
-        #expect(a.requests.notes(for: chat).isEmpty)
     }
 
     /// A conversation that answers another Mac's request never asks one (requests do not chain),
@@ -61,7 +58,7 @@ struct AgentAskingTests {
         let request = ConversationRecord(peer: PeerSession(peerID: "mac-a", peerName: "Mac A", id: UUID(), requestID: UUID(), state: .running))
         let conversations = ConversationList(records: [request])
         let studio = try TestMac("Studio").asPeer
-        let asking = AgentAsking(requests: OutgoingRequests(conversations: conversations)) { [studio] }
+        let asking = AgentAsking(requests: OutgoingRequests(conversations: conversations, shown: \.path) { _ in }) { [studio] }
         let mac = asking.macs()[0]
 
         #expect(throws: MacAskingError.notFromHere) { try asking.send("まとめて", as: "まとめて", files: [], to: mac, in: request.id) }

@@ -9,7 +9,7 @@ import Testing
 struct AskingEventTests {
     typealias State = AskingSession.State
 
-    static let request = PeerSession.Outgoing(message: PeerMessage(.request(text: "まとめて")), files: [URL(filePath: "/work/資料.txt")])
+    static let request = PendingMessage(message: PeerMessage(.request(text: "まとめて")), files: [URL(filePath: "/work/資料.txt")])
     static let result = AskingSession.Ending.result(text: "できました", files: [URL(filePath: "/work/received/1/報告.txt")])
     static let ending = UUID()
     static let now = Date(timeIntervalSince1970: 1_800_000_000)

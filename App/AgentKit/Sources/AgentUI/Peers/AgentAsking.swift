@@ -1,5 +1,5 @@
 public import Foundation
-import PeerLink
+public import PeerLink
 public import ToolKit
 
 /// The agent's way to ask the paired Macs (ask_agent, through MacAsking): the same requests,
@@ -15,6 +15,8 @@ public final class AgentAsking: MacAsking {
     private let requests: OutgoingRequests
     private let peers: @MainActor () -> [PairedPeer]
     private let wait: Duration
+    /// Where each open session's ending goes once it comes (`endings(of:)`), by session id.
+    private var waiting: [UUID: [AsyncStream<AskingSession.Ending>.Continuation]] = [:]
 
     /// - peers: the paired Macs requests may go to (PeerService.peersToAsk).
     public convenience init(requests: OutgoingRequests, peers: @escaping @MainActor () -> [PairedPeer]) {
@@ -26,6 +28,7 @@ public final class AgentAsking: MacAsking {
         self.requests = requests
         self.peers = peers
         self.wait = wait
+        requests.onEnded = { [weak self] id, ending in self?.ended(id, with: ending) }
     }
 
     public nonisolated var filesPerRequest: Int { PeerLimits.filesPerMessage }
@@ -38,28 +41,40 @@ public final class AgentAsking: MacAsking {
     public func send(_ task: String, as text: String, files: [URL], to mac: AskableMac, in conversation: UUID) throws -> UUID {
         guard requests.canAsk(from: conversation) else { throw MacAskingError.notFromHere }
         guard let peer = peers().first(where: { $0.deviceID == mac.id }) else { throw MacAskingError.notAskable(mac.handle) }
-        return requests.ask(task, sending: text, files: files, to: peer, in: conversation, byAgent: true).id
+        return requests.ask(task, sending: text, files: files, to: peer, in: conversation, agentHandle: mac.handle).id
     }
 
     public func answer(to id: UUID) async -> MacAnswer {
-        let endings = requests.ending(of: id)
-        let ending = await withTaskGroup(of: AskingSession.Ending?.self) { [wait] group in
-            group.addTask {
-                for await ending in endings { return ending }
-                return nil
-            }
-            group.addTask {
-                try? await Task.sleep(for: wait)
-                return nil
-            }
-            defer { group.cancelAll() }
-            return await group.next() ?? nil
-        }
-        guard let ending else { return .stillRunning }
+        guard let ending = await endings(of: id).first(within: wait) else { return .stillRunning }
         requests.heard(id)
         return switch ending {
         case .result(let text, let files): .result(text, files: files)
         case .failure(let reason): .failure(MacAnswer.Failure(reason))
+        }
+    }
+
+    /// The ending of session `id`: at once when it has ended, otherwise once it does. The stream
+    /// finishes without one when the session is not here, or its conversation is removed first.
+    private func endings(of id: UUID) -> AsyncStream<AskingSession.Ending> {
+        let (stream, continuation) = AsyncStream.makeStream(of: AskingSession.Ending.self)
+        switch requests.session(id)?.state {
+        case .ended(let ending)?:
+            continuation.yield(ending)
+            continuation.finish()
+        case nil:
+            continuation.finish()
+        case .sending?, .progressing?:
+            waiting[id, default: []].append(continuation)
+        }
+        return stream
+    }
+
+    /// Session `id` is over (OutgoingRequests.onEnded): its ending goes to the answers that wait for
+    /// it, or, when its conversation was removed first, they stop waiting without one.
+    private func ended(_ id: UUID, with ending: AskingSession.Ending?) {
+        for waiter in waiting.removeValue(forKey: id) ?? [] {
+            if let ending { waiter.yield(ending) }
+            waiter.finish()
         }
     }
 }

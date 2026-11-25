@@ -1,5 +1,5 @@
-import AgentFiles
-import SwiftUI
+public import AgentFiles
+public import SwiftUI
 
 /// The ライブラリ window: the child agents, skills, procedures, command-line tools and MCP servers,
 /// with what each one is. The list on the left has one row per definition, the same for every kind

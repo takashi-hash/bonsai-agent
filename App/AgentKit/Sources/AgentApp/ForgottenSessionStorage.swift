@@ -2,7 +2,7 @@ import AgentUI
 import Foundation
 
 /// Keeps the forgotten sessions between launches (in the app's preferences): requests whose
-/// conversation was removed while the other Mac might still answer (OutgoingRequests).
+/// conversation was removed while the other Mac might still answer (ForgottenSessions).
 enum ForgottenSessionStorage {
     static let key = "forgottenSessions"
 

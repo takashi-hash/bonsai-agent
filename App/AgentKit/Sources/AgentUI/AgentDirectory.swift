@@ -1,6 +1,6 @@
-import AgentFiles
-import Foundation
-import Observation
+public import AgentFiles
+public import Foundation
+public import Observation
 
 /// The child agents, skills, procedures, command-line tools and MCP servers the conversation has
 /// (with their definitions, so the ライブラリ window can show what they do), which agents and

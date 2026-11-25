@@ -20,9 +20,11 @@ struct BaselineComparisonTests {
         #expect(BaselineComparison.regressions(Self.summary([Samples.result("a", passed: true, seconds: 16)]), baseline: baseline).isEmpty)
     }
 
-    @Test func newScenariosAreNotRegressions() {
+    /// A scenario the baseline does not have is no regression, but is named as not compared.
+    @Test func newScenariosAreNotRegressionsButAreNamed() {
         let baseline = Self.summary([Samples.result("a", passed: true, seconds: 10)])
-        let current = Self.summary([Samples.result("new", passed: false, seconds: 10)])
+        let current = Self.summary([Samples.result("a", passed: true, seconds: 10), Samples.result("new", passed: false, seconds: 10)])
         #expect(BaselineComparison.regressions(current, baseline: baseline).isEmpty)
+        #expect(BaselineComparison.notInBaseline(current, baseline: baseline) == ["new"])
     }
 }

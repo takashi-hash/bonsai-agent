@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A request whose conversation was removed while the other Mac might still answer it
 /// (OutgoingRequests.forget). Kept apart from the records, and saved by the app, because the other

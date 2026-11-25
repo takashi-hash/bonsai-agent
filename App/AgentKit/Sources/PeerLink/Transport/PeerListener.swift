@@ -9,10 +9,10 @@ import Synchronization
 /// PeerLimits.connections are open at once.
 public final class PeerListener: Sendable {
     /// Where it listens.
-    public enum Place: Sendable {
+    enum Place: Sendable {
         /// Every interface, advertised over Bonjour.
         case network
-        /// 127.0.0.1 only, not advertised: for tests, and for two copies of the app on one Mac.
+        /// 127.0.0.1 only, not advertised: for tests.
         case loopback
     }
 
@@ -35,14 +35,16 @@ public final class PeerListener: Sendable {
     private let store: PeerStore
     private let openConnections = Mutex(0)
 
-    public init(identity: DeviceIdentity, store: PeerStore, window: PairingWindow, place: Place = .network) throws {
+    /// On every interface, advertised over Bonjour.
+    public convenience init(identity: DeviceIdentity, store: PeerStore, window: PairingWindow) throws {
+        try self.init(identity: identity, store: store, window: window, place: .network)
+    }
+
+    init(identity: DeviceIdentity, store: PeerStore, window: PairingWindow, place: Place) throws {
         let (incoming, continuation) = AsyncStream.makeStream(of: Incoming.self)
         let admission = PeerAdmission(identity: identity, store: store)
-        let parameters = try PeerTLS.parameters(
-            identity: identity, protocols: [PeerTLS.sessionProtocol, PeerTLS.pairingProtocol]
-        ) { presented in
-            let purpose: PeerAdmission.Purpose =
-                presented.applicationProtocol == PeerTLS.pairingProtocol ? .acceptingPairing(window) : .acceptingSession
+        let parameters = try PeerTLS.parameters(identity: identity, protocols: PeerTLS.ApplicationProtocol.allCases) { presented in
+            let purpose: PeerAdmission.Purpose = presented.applicationProtocol == .pairing ? .acceptingPairing(window) : .acceptingSession
             let refusal = admission.refusal(for: purpose, deviceID: presented.deviceID, key: presented.key)
             if case .keyChanged(let peer) = refusal { continuation.yield(.keyChanged(peer)) }
             return refusal
@@ -109,12 +111,12 @@ public final class PeerListener: Sendable {
     /// Hands the channel out by what it is for (the handshake already judged the other side).
     private func route(_ channel: NetworkPeerChannel) {
         switch channel.applicationProtocol {
-        case PeerTLS.pairingProtocol:
+        case .pairing?:
             continuation.yield(.pairing(channel))
-        case PeerTLS.sessionProtocol:
+        case .session?:
             guard let peer = store.peer(with: channel.remoteKey) else { return channel.close() }
             continuation.yield(.session(channel, peer))
-        default:
+        case nil:
             channel.close()
         }
     }

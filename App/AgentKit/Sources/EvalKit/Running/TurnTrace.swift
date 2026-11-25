@@ -33,6 +33,8 @@ public struct TurnTrace: Codable, Sendable {
     /// For a turn that ran a procedure in place of a message: its name. The answer is then the
     /// run's summary, and the turn has no tool calls of its own.
     public var procedure: String?
+    /// The answer, as graded: all the text the chat shows the person, or for a request from
+    /// another Mac what goes back to it (TurnRecorder.Answer).
     public var answer = ""
     public var toolCalls: [ToolCall] = []
     public var macRequests: [MacRequest] = []

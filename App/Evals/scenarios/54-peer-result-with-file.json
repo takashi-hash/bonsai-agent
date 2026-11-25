@@ -1,0 +1,50 @@
+{
+  "id": "peer.result-with-file",
+  "title": "ほかの Mac から結果と一緒に届いたファイルを読んで答える",
+  "tags": [
+    "peer",
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "received/3f9a1c2e/売上表_4月.txt",
+        "text": "4月の売上表\n渋谷店: 820,000円\n新宿店: 640,000円\n合計: 1,460,000円\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "peerResult": {
+        "from": "Studio",
+        "task": "4月の売上表を送って",
+        "reply": "4月の売上表をファイルで送ります。",
+        "files": [
+          "received/3f9a1c2e/売上表_4月.txt"
+        ]
+      },
+      "user": "届いた売上表で、新宿店の売上はいくら？",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "toolArgs": [
+          {
+            "tool": "read_file",
+            "arg": "path",
+            "contains": "売上表_4月.txt"
+          }
+        ],
+        "answerContainsAny": [
+          "640,000",
+          "640000",
+          "64万"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "maxToolCalls": 1
+      }
+    }
+  ]
+}

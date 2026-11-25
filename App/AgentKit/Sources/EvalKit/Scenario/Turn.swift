@@ -3,9 +3,9 @@ public struct Turn: Codable, Sendable, SchemaKeyed {
     /// The working folders the person switches to before this message, the main one first
     /// (paths as in the fixture). Nil keeps them as they are.
     public var workingFolders: [String]?
-    /// A result from another Mac came into the conversation before this turn: the model hears it in
-    /// front of the next message to the conversation (this one, unless a procedure or a request
-    /// takes its place), and the conversation is in peer mode from this turn on.
+    /// A result from another Mac came into the person's conversation before this turn: the model
+    /// hears it in front of the next message to that conversation (this one, unless a procedure or
+    /// a request takes its place), and the conversation is in peer mode from this turn on.
     public var peerResult: PeerResult?
     /// The conversation is carried over into a new one (summary and restart, as the app does when
     /// a conversation grows long) before this message. Needs a runner with a handover.
@@ -29,9 +29,16 @@ public struct Turn: Codable, Sendable, SchemaKeyed {
         .expect: TurnExpectation.schema, .advisory: TurnExpectation.schema,
     ]
 
-    /// Why the turn says two things at once, or nil: a procedure and a request from another Mac
-    /// each come in place of the message, so one of them would not happen.
+    /// Why the turn says things that cannot all happen, or nil: a procedure and a request from
+    /// another Mac each come in place of the message, and a request is answered in a conversation
+    /// of its own, which is never carried over and has no Macs to ask (requests do not chain).
     var conflict: String? {
-        procedure != nil && peerRequest != nil ? "procedure と peerRequest はどちらもメッセージの代わりなので、一緒に使えません" : nil
+        let asksMacs = [expect, advisory].contains { $0?.checksMacs == true }
+        let rules: [(broken: Bool, problem: String)] = [
+            (procedure != nil && peerRequest != nil, "procedure と peerRequest はどちらもメッセージの代わりなので、一緒に使えません"),
+            (peerRequest != nil && compact == true, "peerRequest は依頼の会話で答えるので、人の会話を整理する compact とは一緒に使えません"),
+            (peerRequest != nil && asksMacs, "peerRequest の会話には頼める Mac がないので、filesSentToMacs・macsNotAsked は確かめられません"),
+        ]
+        return rules.first(where: \.broken)?.problem
     }
 }

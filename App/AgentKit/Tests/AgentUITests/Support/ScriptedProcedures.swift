@@ -11,7 +11,7 @@ struct ScriptedProcedures: ProcedureRunning {
 
     func run(_ name: String, inputs: [String: String]) -> AsyncThrowingStream<ProcedureEvent, Error> {
         AnswerStream.run { continuation in
-            _ = await asks?.requestApproval(ApprovalRequest(action: "作業フォルダに追加", target: "~/Desktop"))
+            _ = await asks?.requestApproval(ApprovalRequest(action: "作業フォルダに追加", target: "~/Desktop", reversibility: .irreversible))
             for event in events { continuation.yield(event) }
             if let failure { throw failure }
         }

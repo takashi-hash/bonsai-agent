@@ -42,11 +42,11 @@ struct RequestServerTests {
         #expect(request.undo == .available)
         let scope = try #require(await bench.seen.scopes.first ?? nil)
         #expect(scope.id == record.id && scope.peerMode && scope.approvalTimeout == .seconds(600))
-        #expect(scope.ownFolder?.path == bench.folder.appending(path: "received/\(ReceivedFileWriter.shortID(session))").path)
+        #expect(scope.ownFolder?.path == bench.folder.appending(path: "received/\(ReceivedFolder.shortID(session))").path)
         #expect(await bench.seen.callIDs == [request.id])
         let message = try #require(await bench.sent.all.first)
         #expect(message.hasPrefix("［Mac A からの依頼（"))
-        #expect(message.hasSuffix("］\n〔重要〕まとめて\n来週まで\n［添付: received/\(ReceivedFileWriter.shortID(session))/資料.txt］"))
+        #expect(message.hasSuffix("］\n〔重要〕まとめて\n来週まで\n［添付: received/\(ReceivedFolder.shortID(session))/資料.txt］"))
         #expect(record.peer?.reply?.text == "memo.txt を作成しました。")
 
         bench.server.requests.send(record.id)
@@ -59,7 +59,7 @@ struct RequestServerTests {
     /// answers, without a return card, with only the files the run made in the request's own folder.
     @Test func aRequestFromAMacThatReturnsAtOnceGoesBackWithoutACard() async throws {
         let session = UUID()
-        let own = "received/\(ReceivedFileWriter.shortID(session))"
+        let own = "received/\(ReceivedFolder.shortID(session))"
         let bench = try RequestBench(
             ScriptedConversation(events: SampleEvents.answerWithTool), changed: ["\(own)/報告.txt", "メモ.txt"], returnsAtOnce: true)
         let a = try bench.connect()
@@ -70,9 +70,23 @@ struct RequestServerTests {
 
         #expect(result.session == session && result.message.body == .result(text: "memo.txt を作成しました。"))
         #expect(result.files.map(\.lastPathComponent) == ["報告.txt"])
-        let record = bench.requests[0]
-        #expect(record.peer?.state == .delivering && record.peer?.reply == nil)
-        #expect(record.transcript.messages.last?.text == "確認せずに Mac A に送ります（添付 1 件）")
+    }
+
+    /// What the person chose to have approved without asking does not wait out the run's cards on
+    /// a Mac nobody may be watching: the run goes on at once, and the request's conversation shows
+    /// it as a notice after the call that asked.
+    @Test func aRunGoesOnWithoutWaitingForWhatIsApprovedWithoutAsking() async throws {
+        let approvals = ApprovalCenter { .approveReversible }
+        let bench = try RequestBench(ScriptedConversation(events: SampleEvents.answerWithTool, asks: approvals), approvals: approvals)
+        let a = try bench.connect()
+
+        try await a.send(PeerMessage(.request(text: "まとめて")), in: UUID())
+        await waitUntil { bench.requests.first?.peer?.reply != nil }
+
+        let messages = try #require(bench.requests.first).transcript.messages
+        #expect(messages.map(\.kind) == [.request(from: "Mac A"), .tool(running: false), .notice(isError: false), .assistant])
+        #expect(messages[2].text == "自動で許可: 書き換え（memo.txt）")
+        #expect(approvals.pending.isEmpty)
     }
 
     /// A return card left unanswered for its time ends the request as timed out.
@@ -105,12 +119,12 @@ struct RequestServerTests {
         #expect(bench.requests[0].transcript.messages.map(\.kind) == [.request(from: "Mac A"), .tool(running: false), .notice(isError: false)])
     }
 
-    /// One Mac may have PeerLimits.openRequests requests under way; one more is refused as busy
+    /// One Mac may have RequestServer.openRequests requests under way; one more is refused as busy
     /// and opens no conversation.
     @Test func aMacMayHaveOnlySoManyRequestsUnderWay() async throws {
         let bench = try RequestBench(ScriptedConversation(hangs: true))
         let a = try bench.connect()
-        for _ in 0..<PeerLimits.openRequests {
+        for _ in 0..<RequestServer.openRequests {
             try await a.send(PeerMessage(.request(text: "まとめて")), in: UUID())
         }
         let oneMore = UUID()
@@ -119,7 +133,7 @@ struct RequestServerTests {
         var received = try await bench.next(a)
         while let message = received, message.session != oneMore { received = try await bench.next(a) }
         #expect(received?.message.body == .failure(.busy))
-        #expect(bench.requests.count == PeerLimits.openRequests)
+        #expect(bench.requests.count == RequestServer.openRequests)
         for record in bench.requests { bench.server.requests.decline(record.id) }
     }
 

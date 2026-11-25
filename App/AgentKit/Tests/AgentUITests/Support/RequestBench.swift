@@ -26,10 +26,11 @@ final class RequestBench {
     /// - changed: files B's run leaves made (written into B's folder first).
     /// - returnsAtOnce: whether B's person chose to have A's requests go back without confirmation.
     /// - timeout: how long B's return card waits (seconds).
+    /// - approvals: where B's runs' cards are decided (the scripted model asks there when it `asks`).
     /// - records: what B kept from an earlier run, made for A as B paired it.
     init(
         _ conversation: ScriptedConversation, changed: [String] = [], returnsAtOnce: Bool = false, timeout: TimeInterval = 60,
-        records: (_ asker: PairedPeer) -> [ConversationRecord] = { _ in [] }
+        approvals: ApprovalCenter = ApprovalCenter(), records: (_ asker: PairedPeer) -> [ConversationRecord] = { _ in [] }
     ) throws {
         asker = try TestMac("Mac A")
         answerer = try TestMac("Mac B")
@@ -47,11 +48,10 @@ final class RequestBench {
         var scripted = conversation
         scripted.received = sent
         scripted.seen = seen
-        var paired = asker.asPeer
-        paired.returnsWithoutConfirmation = returnsAtOnce
+        let returning: Set<String> = returnsAtOnce ? [asker.asPeer.deviceID] : []
         server = RequestServer(
             conversations: conversations, runner: RequestRunner(queue: queue) { [scripted] in scripted }, changes: changes,
-            mainFolder: { folder }, peers: { [paired] in [paired] }, timeout: timeout)
+            approvals: approvals, mainFolder: { folder }, returnsWithoutConfirmation: { returning }, timeout: timeout)
     }
 
     deinit {
@@ -80,7 +80,7 @@ final class RequestBench {
 
     /// The next message A receives from B, with its files saved in A's inbox.
     func next(_ connection: PeerConnection) async throws -> PeerConnection.Received? {
-        try await connection.receive(savingFilesWith: ReceivedFileWriter(folder: folder.appending(path: "inbox"), reserve: 0))
+        try await connection.receive(savingFilesWith: ReceivedFileWriter(ReceivedFolder(in: folder.appending(path: "inbox")), reserve: 0))
     }
 
     /// A request conversation as B keeps it, for what an earlier run left.

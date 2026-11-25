@@ -46,17 +46,37 @@ struct ConversationRecordTests {
     /// A conversation saved in the format from before the sessions with other Macs were kept
     /// still loads, as one of the person's own, with no requests and not in peer mode.
     @Test func aConversationSavedInTheEarlierFormatLoads() throws {
-        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Support/conversation-2026-11.json")
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-
-        let record = try decoder.decode(ConversationRecord.self, from: try Data(contentsOf: file))
+        let record = try Self.saved("conversation-2026-11.json")
 
         #expect(record.title == "memo.txt を作って")
         #expect(record.transcript.messages.map(\.kind) == [.user, .tool(running: false), .assistant, .notice(isError: false)])
         #expect(record.transcript.messages[1].undo == .available)
         #expect(record.history.count == 4 && record.contextTokens == 2_412)
         #expect(record.peer == nil && !record.isRequest && record.asked.isEmpty && !record.peerMode)
+    }
+
+    /// Requests saved by a build from before the agent could ask other Macs (no `byAgent`, no
+    /// `handle`) still load, as the person's: one that came back, and one whose request still waits
+    /// to go with its file.
+    @Test func requestsSavedBeforeTheAgentCouldAskLoadAsThePersons() throws {
+        let record = try Self.saved("conversation-asked-2026-11.json")
+
+        #expect(record.title == "Studio への依頼: 資料.txt をまとめて")
+        #expect(record.peerMode && record.asked.count == 2)
+        #expect(record.asked.allSatisfy { !$0.byAgent && $0.handle == nil })
+        #expect(record.asked[0].state == .ended(.result(text: "まとめました", files: [URL(filePath: "/work/received/1a2b3c4d/report.txt")])))
+        #expect(record.asked[0].told == .ending && record.asked[0].endingID != nil)
+        #expect(record.asked[1].state == .sending && record.asked[1].told == .request)
+        #expect(record.asked[1].outgoing?.message.body == .request(text: "table.csv の合計は？"))
+        #expect(record.asked[1].outgoing?.files == [URL(filePath: "/work/table.csv")])
+    }
+
+    /// A conversation as an earlier build saved it (Support/, found from #filePath).
+    private static func saved(_ name: String) throws -> ConversationRecord {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Support/\(name)")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(ConversationRecord.self, from: try Data(contentsOf: file))
     }
 
     @Test func theTitleSkipsDroppedPathsInFront() {

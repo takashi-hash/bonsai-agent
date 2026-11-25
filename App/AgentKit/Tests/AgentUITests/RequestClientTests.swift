@@ -11,8 +11,7 @@ import Testing
 @MainActor
 struct RequestClientTests {
     /// A request with a file runs on B (progress), B's person sends the reply with a file, A keeps
-    /// it in `received/` and acks it, and B's session closes. The conversation is in peer mode from
-    /// then on.
+    /// it in `received/` and acks it, and B's session closes.
     @Test func aRequestWithAFileComesBackWithTheReplyAndItsFile() async throws {
         let b = try RequestBench(ScriptedConversation(events: SampleEvents.answerWithTool), changed: ["報告.txt"])
         let a = try AskingBench(b)
@@ -22,19 +21,17 @@ struct RequestClientTests {
         await waitUntil { b.requests.first?.peer?.reply != nil && a.session(asked.id)?.state == .progressing(.working) }
 
         #expect(a.session(asked.id)?.state == .progressing(.working) && a.session(asked.id)?.outgoing == nil)
-        #expect(await b.sent.all.first?.hasSuffix("［添付: received/\(ReceivedFileWriter.shortID(asked.id))/資料.txt］") == true)
-        #expect(!a.conversations.current.peerMode)
+        #expect(await b.sent.all.first?.hasSuffix("［添付: received/\(ReceivedFolder.shortID(asked.id))/資料.txt］") == true)
 
         b.server.requests.send(b.requests[0].id)
         await waitUntil { b.requests.first?.peer?.state == .closed }
 
         let ended = try #require(a.session(asked.id))
-        let file = a.folder.appending(path: "received/\(ReceivedFileWriter.shortID(asked.id))/報告.txt")
+        let file = a.folder.appending(path: "received/\(ReceivedFolder.shortID(asked.id))/報告.txt")
         #expect(b.requests[0].peer?.state == .closed)
         #expect(ended.state == .ended(.result(text: "memo.txt を作成しました。", files: [file])))
         #expect(try String(contentsOf: file, encoding: .utf8) == "報告.txt")
         #expect(ended.endingID != nil && ended.endedAt != nil)
-        #expect(a.conversations.current.peerMode)
     }
 
     /// 取り消す ends the request on A at once and sends a cancel; B stops its run and answers
@@ -51,7 +48,6 @@ struct RequestClientTests {
         await waitUntil { b.requests.first?.peer?.state == .closed }
         #expect(b.requests[0].peer?.state == .closed)
         #expect(a.session(asked.id)?.outgoing == nil && a.session(asked.id)?.endingID != nil)
-        #expect(!a.conversations.current.peerMode)
     }
 
     /// After a restart A dials B for the request still waiting, opening its sessions with the
@@ -95,10 +91,10 @@ struct RequestClientTests {
         a.requests.forget(record)
         a.conversations.remove(record.id)
 
-        #expect(a.requests.forgotten == [ForgottenSession(peerID: a.b.deviceID, id: asked.id)])
-        await waitUntil { b.requests.first?.peer?.state == .closed && a.requests.forgotten.isEmpty }
+        #expect(a.requests.forgotten.all == [ForgottenSession(peerID: a.b.deviceID, id: asked.id)])
+        await waitUntil { b.requests.first?.peer?.state == .closed && a.requests.forgotten.all.isEmpty }
         #expect(b.requests[0].peer?.state == .closed)
-        #expect(a.requests.forgotten.isEmpty)
+        #expect(a.requests.forgotten.all.isEmpty)
     }
 
     /// A removed a conversation while its request was working, out of reach, then restarted. B sends
@@ -121,13 +117,13 @@ struct RequestClientTests {
         before.requests.forget(record)
         before.conversations.remove(record.id)
 
-        let a = try AskingBench(b, forgotten: before.requests.forgotten)
+        let a = try AskingBench(b, forgotten: before.requests.forgotten.all)
         let next = a.requests.ask("次", sending: "次", files: [], to: a.b, in: a.conversations.currentID)
 
         await waitUntil { b.requests.first?.peer?.state == .closed && a.session(next.id)?.state == .progressing(.working) }
-        let received = a.folder.appending(path: "received/\(ReceivedFileWriter.shortID(forgotten))")
+        let received = a.folder.appending(path: "received/\(ReceivedFolder.shortID(forgotten))")
         #expect(b.requests[0].peer?.state == .closed)
-        #expect(a.requests.forgotten.isEmpty)
+        #expect(a.requests.forgotten.all.isEmpty)
         #expect(FileManager.default.fileExists(atPath: received.path))
         #expect(!FileManager.default.fileExists(atPath: received.appending(path: file.lastPathComponent).path))
         #expect(a.session(next.id)?.state == .progressing(.working))

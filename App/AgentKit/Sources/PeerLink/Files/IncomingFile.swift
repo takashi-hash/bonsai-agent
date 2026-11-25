@@ -17,7 +17,7 @@ final class IncomingFile {
 
     init(_ info: FileInfo, in folder: FolderHandle) throws {
         let descriptor = openat(folder.descriptor, temporaryName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw Self.failure(info.name) }
+        guard descriptor >= 0 else { throw PeerLinkError.cannotWrite(info.name, errno: errno) }
         self.info = info
         self.folder = folder
         self.descriptor = descriptor
@@ -34,7 +34,7 @@ final class IncomingFile {
             var done = 0
             while done < buffer.count {
                 let count = write(descriptor, buffer.baseAddress! + done, buffer.count - done)
-                guard count > 0 else { throw Self.failure(info.name) }
+                guard count > 0 else { throw PeerLinkError.cannotWrite(info.name, errno: errno) }
                 done += count
             }
         }
@@ -47,9 +47,9 @@ final class IncomingFile {
     func finish() throws -> URL {
         guard written == info.size else { throw PeerLinkError.sizeMismatch(info.name) }
         guard FileInfo.hex(hash.finalize()) == info.sha256 else { throw PeerLinkError.hashMismatch(info.name) }
-        guard fchmod(descriptor, 0o644) == 0 else { throw Self.failure(info.name) }
+        guard fchmod(descriptor, 0o644) == 0 else { throw PeerLinkError.cannotWrite(info.name, errno: errno) }
         isOpen = false
-        guard close(descriptor) == 0 else { throw Self.failure(info.name) }
+        guard close(descriptor) == 0 else { throw PeerLinkError.cannotWrite(info.name, errno: errno) }
         var file = folder.url.appending(path: temporaryName)
         var quarantine = URLResourceValues()
         quarantine.quarantineProperties = [
@@ -72,25 +72,12 @@ final class IncomingFile {
     private func moveToFreeName() throws -> String {
         let name = NameCleaner.fileName(info.name)
         for number in 1...1_000 {
-            let candidate = number == 1 ? name : Self.numbered(name, number)
+            let candidate = number == 1 ? name : NameCleaner.capped(name, tag: " \(number)")
             if renameatx_np(folder.descriptor, temporaryName, folder.descriptor, candidate, UInt32(RENAME_EXCL)) == 0 {
                 return candidate
             }
-            guard errno == EEXIST else { throw Self.failure(info.name) }
+            guard errno == EEXIST else { throw PeerLinkError.cannotWrite(info.name, errno: errno) }
         }
         throw PeerLinkError.cannotWrite("「\(name)」と同じ名前のファイルが多すぎます")
-    }
-
-    /// "name.ext" as "name 2.ext", shortened before the number when it would pass 255 bytes.
-    private static func numbered(_ name: String, _ number: Int) -> String {
-        let pathExtension = (name as NSString).pathExtension
-        let suffix = " \(number)" + (pathExtension.isEmpty ? "" : "." + pathExtension)
-        var stem = (name as NSString).deletingPathExtension
-        while stem.utf8.count + suffix.utf8.count > 255 { stem.removeLast() }
-        return stem + suffix
-    }
-
-    private static func failure(_ name: String) -> PeerLinkError {
-        .cannotWrite("\(name): \(String(cString: strerror(errno)))")
     }
 }

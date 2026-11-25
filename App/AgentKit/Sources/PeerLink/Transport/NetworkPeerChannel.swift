@@ -16,7 +16,7 @@ public final class NetworkPeerChannel: PeerChannel {
 
     public let remoteKey: PeerKey
     /// The application protocol agreed in the handshake, which says what the connection is for.
-    let applicationProtocol: String?
+    let applicationProtocol: PeerTLS.ApplicationProtocol?
     private let connection: NWConnection
     private let decoder = Mutex(FrameDecoder())
 
@@ -27,10 +27,10 @@ public final class NetworkPeerChannel: PeerChannel {
         to endpoint: NWEndpoint, for purpose: Purpose, as identity: DeviceIdentity, store: PeerStore
     ) async throws -> NetworkPeerChannel {
         let admission = PeerAdmission(identity: identity, store: store)
-        let (expected, applicationProtocol): (PeerAdmission.Purpose, String) =
+        let (expected, applicationProtocol): (PeerAdmission.Purpose, PeerTLS.ApplicationProtocol) =
             switch purpose {
-            case .session(let peer): (.dialingSession(peer), PeerTLS.sessionProtocol)
-            case .pairing: (.dialingPairing, PeerTLS.pairingProtocol)
+            case .session(let peer): (.dialingSession(peer), .session)
+            case .pairing: (.dialingPairing, .pairing)
             }
         let refusal = Refusal()
         let parameters = try PeerTLS.parameters(identity: identity, protocols: [applicationProtocol]) { presented in

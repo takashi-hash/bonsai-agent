@@ -26,9 +26,9 @@ final class FakeMacAsking: MacAsking {
         state = Mutex((macs, []))
     }
 
-    /// A Mac as the composer names it.
+    /// A Mac as the composer names it (MacHandle).
     static func mac(_ name: String) -> AskableMac {
-        AskableMac(id: "id-\(name)", handle: "mac:" + name.split(separator: " ").joined(separator: "-"), name: name)
+        AskableMac(id: "id-\(name)", handle: MacHandle.handles(for: [name])[0], name: name)
     }
 
     var sent: [Sent] { state.withLock { $0.sent } }

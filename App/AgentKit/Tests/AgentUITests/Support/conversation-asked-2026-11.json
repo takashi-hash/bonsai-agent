@@ -1,0 +1,103 @@
+{
+  "asked" : [
+    {
+      "endedAt" : "2026-11-21T10:02:30Z",
+      "endingID" : "8C2D4E6F-1A3B-4C5D-9E7F-0A1B2C3D4E5F",
+      "id" : "1A2B3C4D-5E6F-4A8B-9C0D-1E2F3A4B5C6D",
+      "peerID" : "mac-studio",
+      "peerName" : "Studio",
+      "sentAt" : "2026-11-21T10:00:00Z",
+      "state" : {
+        "ended" : {
+          "_0" : {
+            "result" : {
+              "files" : [
+                "file:///work/received/1a2b3c4d/report.txt"
+              ],
+              "text" : "まとめました"
+            }
+          }
+        }
+      },
+      "task" : "資料.txt をまとめて",
+      "told" : 2
+    },
+    {
+      "id" : "2B3C4D5E-6F7A-4B9C-8D1E-2F3A4B5C6D7E",
+      "outgoing" : {
+        "files" : [
+          "file:///work/table.csv"
+        ],
+        "message" : {
+          "body" : {
+            "request" : {
+              "text" : "table.csv の合計は？"
+            }
+          },
+          "id" : "3C4D5E6F-7A8B-4C0D-9E2F-3A4B5C6D7E8F"
+        }
+      },
+      "peerID" : "mac-studio",
+      "peerName" : "Studio",
+      "sentAt" : "2026-11-21T10:05:00Z",
+      "state" : {
+        "sending" : {
+
+        }
+      },
+      "task" : "table.csv の合計は？",
+      "told" : 1
+    }
+  ],
+  "createdAt" : "2026-11-21T09:59:40Z",
+  "history" : [
+
+  ],
+  "id" : "7E8F9A0B-1C2D-4E3F-8A4B-5C6D7E8F9A0B",
+  "peerMode" : true,
+  "transcript" : {
+    "messages" : [
+      {
+        "id" : "4D5E6F7A-8B9C-4D1E-8F3A-4B5C6D7E8F9A",
+        "isNested" : false,
+        "kind" : {
+          "user" : {
+
+          }
+        },
+        "text" : "@mac:Studio 資料.txt をまとめて"
+      },
+      {
+        "id" : "1A2B3C4D-5E6F-4A8B-9C0D-1E2F3A4B5C6D",
+        "isNested" : false,
+        "kind" : {
+          "asked" : {
+            "to" : "Studio"
+          }
+        },
+        "text" : "資料.txt をまとめて"
+      },
+      {
+        "id" : "5E6F7A8B-9C0D-4E2F-9A4B-5C6D7E8F9A0B",
+        "isNested" : false,
+        "kind" : {
+          "user" : {
+
+          }
+        },
+        "text" : "@mac:Studio table.csv の合計は？"
+      },
+      {
+        "id" : "2B3C4D5E-6F7A-4B9C-8D1E-2F3A4B5C6D7E",
+        "isNested" : false,
+        "kind" : {
+          "asked" : {
+            "to" : "Studio"
+          }
+        },
+        "text" : "table.csv の合計は？"
+      }
+    ]
+  },
+  "updatedAt" : "2026-11-21T10:05:00Z"
+}

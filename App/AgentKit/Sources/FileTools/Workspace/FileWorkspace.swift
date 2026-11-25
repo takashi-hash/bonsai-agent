@@ -38,6 +38,19 @@ public struct FileWorkspace: Sendable {
         return url
     }
 
+    /// The existing file at a path the model wrote, if it may go to another Mac with a request
+    /// (FileAccess.checkSendable); nil when the path names no file (nothing, or a folder), so it is
+    /// only a word.
+    /// - Throws: FileToolError why the file stays here: outside the working folders, or through a
+    ///   symbolic link.
+    public func fileToSend(_ path: String) async throws -> URL? {
+        let url = await names().url(path)
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else { return nil }
+        try await access.checkSendable(url)
+        return url
+    }
+
     /// How the model sees a path.
     public func shown(_ url: URL) async -> String {
         await names().shown(url)

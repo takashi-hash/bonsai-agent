@@ -35,8 +35,9 @@ final class AppDataEraser: AppDataErasing {
         var removeNetworkCache: @MainActor () -> Void
         var removeSettings: @MainActor () -> Void
         var trash: (URL) throws -> Void
-        /// This copy's keys for other Macs: its identity and the Macs it paired with (PeerLinkItems).
-        /// Items in the login keychain, not a file: they are removed through the key store only.
+        /// This copy's keys for other Macs: its identity, the Macs it paired with and which of them
+        /// answer without confirmation (PeerService.removeKeys). Items in the login keychain, not a
+        /// file: they are removed through the key store only.
         var keys: any KeyStore
     }
 
@@ -73,7 +74,7 @@ final class AppDataEraser: AppDataErasing {
                 ("アプリの中のブラウザのデータ", places.siteData), ("通信のキャッシュ", places.networkCache),
             ].compactMap { Self.file($0, at: $1, disposal: .delete) }
             // Whoever holds them can reach the paired Macs as this Mac: they go before the Mac is handed on.
-            if (try? PeerLinkItems.exist(in: system.keys)) == true {
+            if (try? PeerService.keysExist(in: system.keys)) == true {
                 items.append(DataItem(name: "ほかの Mac とつなぐ鍵", place: .keychain, bytes: 0, disposal: .delete))
             }
         }
@@ -90,7 +91,7 @@ final class AppDataEraser: AppDataErasing {
         for item in items {
             switch item.place {
             case .keychain:
-                try PeerLinkItems.remove(from: system.keys)
+                try PeerService.removeKeys(from: system.keys)
             case .file(let location):
                 try await remove(location, disposal: item.disposal)
             }

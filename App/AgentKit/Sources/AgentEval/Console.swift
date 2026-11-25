@@ -38,11 +38,15 @@ enum Console {
         print("結果: \(folder.path)/report.md")
     }
 
-    static func comparison(_ regressions: [String], baselineID: String) {
+    /// - notInBaseline: the scenarios the baseline does not have, which were not compared.
+    static func comparison(_ regressions: [String], notInBaseline: [String], baselineID: String) {
         if regressions.isEmpty {
             print("基準（\(baselineID)）からの悪化: なし")
         } else {
             print("基準（\(baselineID)）から悪化:\n" + regressions.map { "  - " + $0 }.joined(separator: "\n"))
+        }
+        if !notInBaseline.isEmpty {
+            print("基準にないので比べていないお題（\(notInBaseline.count)）: " + notInBaseline.joined(separator: ", "))
         }
     }
 

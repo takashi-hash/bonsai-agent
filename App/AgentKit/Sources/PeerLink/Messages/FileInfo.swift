@@ -18,4 +18,16 @@ struct FileInfo: Codable, Equatable, Sendable {
     static func hex(_ digest: SHA256.Digest) -> String {
         digest.map { String(format: "%02x", $0) }.joined()
     }
+
+    /// Takes the file's bytes from `next` (asked for those from an offset on), chunk by chunk, up to
+    /// its declared size, handing each chunk to `take`: the one way a receiver goes through a file's
+    /// chunks, whether it saves them (ReceivedFileWriter) or skips them (a copy, PeerConnection).
+    func readChunks(from next: (Int64) async throws -> Data, into take: (Data) throws -> Void) async throws {
+        var offset: Int64 = 0
+        while offset < size {
+            let bytes = try await next(offset)
+            try take(bytes)
+            offset += Int64(bytes.count)
+        }
+    }
 }

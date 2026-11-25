@@ -23,7 +23,7 @@ struct ScriptedConversation: AgentConversation {
         AnswerStream.run { continuation in
             await received?.add(text)
             await seen?.add(ToolCallContext.conversation, callID: ToolCallContext.callID)
-            _ = await asks?.requestApproval(ApprovalRequest(action: "書き換え", target: "memo.txt"))
+            _ = await asks?.requestApproval(ApprovalRequest(action: "書き換え", target: "memo.txt", reversibility: .reversible))
             for event in events { continuation.yield(event) }
             if hangs { try await Task.sleep(for: .seconds(3_600)) }
             if let failure { throw failure }

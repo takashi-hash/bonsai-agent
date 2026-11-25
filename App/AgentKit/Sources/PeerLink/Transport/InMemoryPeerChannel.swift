@@ -1,8 +1,8 @@
 import Foundation
 
-/// Two channel ends joined in one process: for the tests of PeerLink and of the code built on it (a
-/// scripted other Mac), where the network adds nothing but time. Frames arrive whole and in order;
-/// closing either end ends both.
+/// Two channel ends joined in one process: for the tests of PeerLink and of the code built on it,
+/// where the network adds nothing but time. Frames arrive whole and in order; closing either end
+/// ends both.
 public final class InMemoryPeerChannel: PeerChannel {
     public let remoteKey: PeerKey
     private let incoming: AsyncStream<Data>

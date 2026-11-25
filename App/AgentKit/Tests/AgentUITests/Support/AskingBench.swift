@@ -12,7 +12,6 @@ import PeerLink
 final class AskingBench {
     let answering: RequestBench
     let conversations: ConversationList
-    let requests: OutgoingRequests
     private(set) var client: RequestClient!
     /// A's main working folder: what it receives lands in its `received/`.
     let folder: URL
@@ -29,7 +28,6 @@ final class AskingBench {
         folder = answering.folder.appending(path: "mac-a")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         conversations = ConversationList(records: records)
-        requests = OutgoingRequests(conversations: conversations, forgotten: forgotten)
         let endpoint = NWEndpoint.hostPort(host: "192.0.2.2", port: 52341)
         let dialer = PeerDialer(
             peers: { [answering] in [answering.answerer.asPeer] }, browse: { AsyncThrowingStream { $0.yield([endpoint]) } },
@@ -43,11 +41,16 @@ final class AskingBench {
                 return askingEnd
             })
         let pauses = pauses
-        client = RequestClient(requests: requests, dialer: dialer, mainFolder: { [folder] in folder }) { pause in
+        client = RequestClient(
+            conversations: conversations, forgotten: ForgottenSessions(forgotten), shown: \.path, dialer: dialer, mainFolder: { [folder] in folder }
+        ) { pause in
             await pauses.add(pause)
             if waits { try await Task.sleep(for: .seconds(3_600)) }
         }
     }
+
+    /// A's requests, kept and delivered by its client.
+    var requests: OutgoingRequests { client.requests }
 
     /// B as A paired it.
     var b: PairedPeer { answering.answerer.asPeer }

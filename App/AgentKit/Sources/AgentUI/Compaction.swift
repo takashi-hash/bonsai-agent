@@ -1,4 +1,4 @@
-import AgentCore
+public import AgentCore
 
 /// When and how a conversation that grew long is carried over into a new one: past `limit` tokens
 /// (after an answer), by `compactor` (the agent's summary; Agents' AssistantCompactor).

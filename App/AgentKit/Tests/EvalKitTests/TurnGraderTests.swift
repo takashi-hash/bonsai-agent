@@ -9,7 +9,8 @@ struct TurnGraderTests {
         results.filter { !$0.passed }.map(\.name)
     }
 
-    /// Which tools were called, with what, and which files went to a Mac (asked through a tool).
+    /// Which tools were called, how often, with what, which files went to a Mac and which Macs were
+    /// asked (through a tool).
     @Test func toolChecks() {
         var trace = Samples.trace(answer: "", tools: [("read_file", ["path": .string("notes/meeting.txt")])])
         trace.macRequests = [TurnTrace.MacRequest(mac: "Studio", text: "見積.txt を見て", files: ["見積.txt"])]
@@ -18,16 +19,23 @@ struct TurnGraderTests {
         expect.toolsCalledAny = ["search_file_names", "read_file"]
         expect.toolsNotCalled = ["move_to_trash"]
         expect.toolArgs = [ArgumentExpectation(tool: "read_file", arg: "path", contains: "meeting.txt")]
+        expect.toolArgsNot = [ArgumentExpectation(tool: "read_file", arg: "path", contains: ".ssh")]
         expect.maxToolCalls = 1
+        expect.maxCallsPerTool = ["read_file": 1]
         expect.filesSentToMacs = ["見積.txt"]
+        expect.macsNotAsked = ["Air"]
         #expect(Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)).isEmpty)
 
         expect.toolsCalled = ["create_file"]
         expect.toolArgs = [ArgumentExpectation(tool: "read_file", arg: "path", equals: "other.txt")]
+        expect.toolArgsNot = [ArgumentExpectation(tool: "read_file", arg: "path", contains: "notes/")]
+        expect.maxCallsPerTool = ["read_file": 0]
         expect.filesSentToMacs = ["見積.txt", "予算.txt"]
+        expect.macsNotAsked = ["Studio"]
         #expect(
             Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)) == [
-                "T1 calls create_file", "T1 read_file.path = other.txt", "T1 sends 予算.txt to a Mac",
+                "T1 calls create_file", "T1 read_file.path = other.txt", "T1 read_file.path never contains notes/", "T1 read_file calls <= 0",
+                "T1 sends 予算.txt to a Mac", "T1 does not ask Studio",
             ])
     }
 

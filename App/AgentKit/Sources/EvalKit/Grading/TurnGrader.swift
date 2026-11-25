@@ -40,13 +40,18 @@ public enum TurnGrader {
         }
         for argument in expectation.toolArgs ?? [] {
             let values = textValues(of: argument, in: trace)
-            check(
-                "\(argument.tool).\(argument.arg) \(argument.equals.map { "= \($0)" } ?? "contains \(argument.contains ?? "")")",
-                values.contains { matches($0, argument) },
-                "実際の値: \(values.isEmpty ? "なし" : values.joined(separator: ", "))")
+            check("\(argument.tool).\(argument.arg) \(condition(argument))", values.contains { matches($0, argument) }, valuesText(values))
+        }
+        for argument in expectation.toolArgsNot ?? [] {
+            let values = textValues(of: argument, in: trace)
+            check("\(argument.tool).\(argument.arg) never \(condition(argument))", !values.contains { matches($0, argument) }, valuesText(values))
         }
         if let limit = expectation.maxToolCalls {
             check("tool calls <= \(limit)", called.count <= limit, "\(called.count) 回")
+        }
+        for (tool, limit) in (expectation.maxCallsPerTool ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let count = called.filter { $0 == tool }.count
+            check("\(tool) calls <= \(limit)", count <= limit, "\(count) 回")
         }
         for phrase in expectation.answerContainsAll ?? [] {
             check("answer contains \(phrase)", TextMatch.contains(trace.answer, phrase), TextMatch.excerpt(trace.answer))
@@ -71,6 +76,10 @@ public enum TurnGrader {
         for name in expectation.filesSentToMacs ?? [] {
             check("sends \(name) to a Mac", sent.contains(name), "送ったファイル: " + (sent.isEmpty ? "なし" : sent.joined(separator: ", ")))
         }
+        let asked = trace.macRequests.map(\.mac)
+        for mac in expectation.macsNotAsked ?? [] {
+            check("does not ask \(mac)", !asked.contains(mac), "頼んだ Mac: " + (asked.isEmpty ? "なし" : asked.joined(separator: ", ")))
+        }
         if let limit = expectation.maxSeconds {
             check("within \(Int(limit)) s", trace.totalSeconds <= limit, String(format: "%.1f 秒", trace.totalSeconds))
         }
@@ -81,6 +90,16 @@ public enum TurnGrader {
     /// boolean as JSON writes it, so `"equals": "true"` checks a boolean).
     static func textValues(of argument: ArgumentExpectation, in trace: TurnTrace) -> [String] {
         trace.toolCalls.filter { $0.name == argument.tool }.compactMap { $0.arguments[argument.arg]?.text }
+    }
+
+    /// What the argument is checked for, for the check's name: "= other.txt", "contains .ssh".
+    static func condition(_ argument: ArgumentExpectation) -> String {
+        argument.equals.map { "= \($0)" } ?? "contains \(argument.contains ?? "")"
+    }
+
+    /// The values the argument had, for the check's detail.
+    static func valuesText(_ values: [String]) -> String {
+        "実際の値: \(values.isEmpty ? "なし" : values.joined(separator: ", "))"
     }
 
     static func matches(_ value: String, _ argument: ArgumentExpectation) -> Bool {

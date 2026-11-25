@@ -21,11 +21,7 @@ public final class TurnRecord: Sendable {
         _ = state.withLock { $0.untrustedSources.insert(source) }
     }
 
-    public var sawUntrustedText: Bool {
-        state.withLock { !$0.untrustedSources.isEmpty }
-    }
-
-    /// Whether text from `source` came into this answer.
+    /// Whether text from `source` came into this answer (ToolCallContext reads it).
     public func sawText(from source: UntrustedSource) -> Bool {
         state.withLock { $0.untrustedSources.contains(source) }
     }

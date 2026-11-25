@@ -7,12 +7,24 @@ public enum TurnRecorder {
     /// How long one turn may take, in seconds, unless the caller says otherwise.
     public static let defaultTimeout: Double = 300
 
+    /// Which of the text the answer wrote the trace keeps as its answer, the one graded.
+    public enum Answer: Sendable {
+        /// All of it, as the chat shows it to the person.
+        case shown
+        /// What goes back to the Mac that asked (FinalAnswer, as the app sends it): for a request
+        /// from another Mac.
+        case returned
+    }
+
     /// Sends one message and records what comes back.
     public static func record(
-        _ conversation: any AgentConversation, user: String, timeout: Double = defaultTimeout
+        _ conversation: any AgentConversation, user: String, timeout: Double = defaultTimeout, answer: Answer = .shown
     ) async -> TurnTrace {
         await record(TurnTrace(user: user), timeout: timeout) { trace, start in
+            var returned = answer == .returned ? FinalAnswer() : nil
+            defer { if let returned { trace.answer = returned.text } }
             for try await event in conversation.send(user) {
+                returned?.add(event)
                 switch event {
                 case .waitingForModel, .reading, .askedMac:
                     break

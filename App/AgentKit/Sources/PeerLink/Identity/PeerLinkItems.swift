@@ -1,5 +1,3 @@
-import Foundation
-
 /// Everything PeerLink keeps in a key store, as one thing: this Mac's identity (DeviceIdentity) and
 /// the Macs it paired with (PeerStore). For erasing the app's data, which removes them with the rest.
 public enum PeerLinkItems {

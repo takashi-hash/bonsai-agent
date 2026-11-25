@@ -25,7 +25,7 @@ struct PairingTests {
 
         #expect(a.store.all == [savedOnA] && savedOnA.deviceID == b.identity.deviceID && savedOnA.name == "Mac B")
         #expect(b.store.all == [savedOnB] && savedOnB.deviceID == a.identity.deviceID)
-        #expect(!a.window.isOpen && !b.window.isOpen)
+        #expect(!b.window.isOpen)
     }
 
     /// The person on B saw a different code: A's confirmation fails (B's abort, or B already gone)
@@ -71,7 +71,7 @@ struct PairingTests {
             guard case .reveal(let reveal) = message else { return message }
             return .reveal(PairingReveal(identityKey: reveal.identityKey, agreementKey: reveal.agreementKey, nonce: Data(count: 32)))
         }
-        let initiating = Task { try await Pairing.initiate(over: fromA, as: a.identity, named: a.name, store: a.store, window: a.window) }
+        let initiating = Task { try await Pairing.initiate(over: fromA, as: a.identity, named: a.name, store: a.store) }
 
         await #expect(throws: PeerLinkError.commitmentMismatch) {
             try await Pairing.respond(over: fromB, as: b.identity, named: b.name, store: b.store, window: b.window)
@@ -116,7 +116,7 @@ struct PairingTests {
         _ a: TestMac, over fromA: InMemoryPeerChannel, with b: TestMac, over fromB: InMemoryPeerChannel
     ) async throws -> (PairingCandidate, PairingCandidate) {
         try await withDeadline {
-            async let onA = Pairing.initiate(over: fromA, as: a.identity, named: a.name, store: a.store, window: a.window)
+            async let onA = Pairing.initiate(over: fromA, as: a.identity, named: a.name, store: a.store)
             async let onB = Pairing.respond(over: fromB, as: b.identity, named: b.name, store: b.store, window: b.window)
             return try await (onA, onB)
         }

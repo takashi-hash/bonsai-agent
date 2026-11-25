@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Files the person hands to the conversation (dropped on it, or pasted after being copied in the
 /// Finder): their paths, in the form the model reads, added to the composer's text.

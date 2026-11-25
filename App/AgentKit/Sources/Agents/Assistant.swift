@@ -75,14 +75,16 @@ public enum Assistant {
     /// The parent's instructions and tools: all the tools, and the two that list the team when
     /// something is listed (a skill or child that is not listed is still reached by name; so is a
     /// Mac paired after the start). ask_agent lists the paired Macs after the children.
-    /// - macs: the paired Macs ask_agent offers; nil where none may be asked.
+    /// - menu: the paired Macs ask_agent offers.
+    /// - macs: how they are asked; nil where none may be asked, or for a parent that is not run.
     static func parentSetup(
-        team: Team, workspace: FileWorkspace, browser: WebBrowser, macs: MacAsk? = nil, start: @escaping ChildAgent.Start
+        team: Team, workspace: FileWorkspace, browser: WebBrowser, menu: MacMenu = MacMenu(listed: []), macs: MacAsk? = nil,
+        start: @escaping ChildAgent.Start
     ) -> AgentSetup {
         var tools = tools(workspace: workspace, browser: browser)
         if !team.listedSkills.isEmpty { tools.append(UseSkillTool(listed: team.listedSkills, all: team.parentSkills)) }
-        if !team.listedChildren.isEmpty || macs?.listed.isEmpty == false {
-            tools.append(AskAgentTool(listed: team.listedChildren, all: team.children, macs: macs, start: start))
+        if !team.listedChildren.isEmpty || !menu.listed.isEmpty {
+            tools.append(AskAgentTool(listed: team.listedChildren, all: team.children, menu: menu, macs: macs, start: start))
         }
         return AgentSetup(name: "assistant", instructions: instructions, tools: tools)
     }
@@ -107,8 +109,7 @@ public enum Assistant {
     }
 
     private static func inspected(_ team: Team, workspace: FileWorkspace, browser: WebBrowser, macs: [AskableMac]) -> AgentSetup {
-        let askable = macs.isEmpty ? nil : MacAsk(listed: macs, asking: ListedMacs(listed: macs), workspace: workspace)
-        return parentSetup(team: team, workspace: workspace, browser: browser, macs: askable) { _ in
+        parentSetup(team: team, workspace: workspace, browser: browser, menu: MacMenu(listed: macs)) { _ in
             throw AgentError.invalidRequest("確かめる用のエージェントは動かせません")
         }
     }
@@ -132,10 +133,12 @@ public enum Assistant {
         saved: SavedCache? = nil, macs: (any MacAsking)? = nil
     ) async throws -> any AgentConversation {
         let start: ChildAgent.Start = { try await $0.setup.start(on: host) }
-        var askable: MacAsk?
-        if let macs { askable = MacAsk(listed: await macs.macs(), asking: macs, workspace: workspace) }
-        let parent = try await parentSetup(team: team, workspace: workspace, browser: browser, macs: askable, start: start)
-            .start(on: host, history: history, saved: saved)
+        let menu = MacMenu(listed: await macs?.macs() ?? [])
+        let parent = try await parentSetup(
+            team: team, workspace: workspace, browser: browser, menu: menu, macs: macs.map { MacAsk(asking: $0, workspace: workspace) },
+            start: start
+        )
+        .start(on: host, history: history, saved: saved)
         return TeamConversation(
             parent: AssistantConversation(parent, workspace: workspace), children: team.children, skills: team.parentSkills,
             start: start)

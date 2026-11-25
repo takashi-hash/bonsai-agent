@@ -1,10 +1,10 @@
 import AgentCore
 import AgentFiles
-import AgentUI
 import Foundation
 import Testing
 
 @testable import AgentApp
+@testable import AgentUI
 @testable import PeerLink
 
 /// What "アプリのデータを消す" removes, and what it leaves.
@@ -40,9 +40,10 @@ struct AppDataEraserTests {
         #expect(eraser.hasErased)
     }
 
-    /// The keys for other Macs (this Mac's identity and the Macs it paired with) go with the
-    /// conversations, before the Mac is handed on. They are keychain items, not a file: only the key
-    /// store removes them, and no file is trashed or removed for them.
+    /// The keys for other Macs (this Mac's identity, the Macs it paired with and which of them
+    /// answer without confirmation) go with the conversations, before the Mac is handed on. They
+    /// are keychain items, not a file: only the key store removes them, and no file is trashed or
+    /// removed for them.
     @Test func theKeysForOtherMacsGoThroughTheKeyStoreOnly() async throws {
         let test = TestPlaces()
         try test.put("library/設計メモ.md")
@@ -50,13 +51,15 @@ struct AppDataEraserTests {
         let identity = try DeviceIdentity.loadOrCreate(in: keys)
         let other = try DeviceIdentity.loadOrCreate(in: InMemoryKeyStore())
         try PeerStore(store: keys).add(PairedPeer(deviceID: other.deviceID, name: "Mac B", key: other.key, pairedAt: .now))
+        try ReturnsWithoutConfirmation(store: keys).set(true, for: other.deviceID)
         let calls = Calls()
         let eraser = AppDataEraser(places: test.places(pack: Self.pack), system: test.system(calls, keys: keys))
 
         #expect(eraser.items(in: .conversations).map(\.place) == [.keychain])
         _ = try await eraser.erase(.conversations)
 
-        #expect(try PeerStore(store: keys).all.isEmpty && DeviceIdentity.loadOrCreate(in: keys).deviceID != identity.deviceID)
+        #expect(try PeerStore(store: keys).all.isEmpty && ReturnsWithoutConfirmation(store: keys).all.isEmpty)
+        #expect(try DeviceIdentity.loadOrCreate(in: keys).deviceID != identity.deviceID)
         #expect(calls.made.isEmpty && test.contents("trash").isEmpty)
         #expect(test.contents("") == ["library"] && test.contents("library") == ["設計メモ.md"])
     }

@@ -67,7 +67,7 @@ public final class WebBrowser {
     /// Presses element `ref` and reads the page that follows.
     func click(_ ref: String) async throws -> PageSnapshot {
         let label = lastSnapshot?.elements.first { $0.ref == ref }?.label ?? ref
-        guardian.beginAgentAction("「\(label)」を押す")
+        guardian.beginAgentAction("「\(label)」を押す", in: ToolCallContext.turn, conversation: ToolCallContext.conversation)
         defer { guardian.endAgentAction() }
         await loader.markCurrentPage()
         guard try await run(PageScripts.click, ["ref": ref]) as? String == "ok" else {

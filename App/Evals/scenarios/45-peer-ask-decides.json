@@ -55,6 +55,9 @@
             "contains": "予算.txt"
           }
         ],
+        "macsNotAsked": [
+          "MacBook Air"
+        ],
         "answerContainsAny": [
           "1,350,000",
           "1350000",

@@ -1,5 +1,4 @@
 import Foundation
-import PeerLink
 
 /// The session of a request from another Mac that this Mac answers, kept in its request
 /// conversation's record so it outlives the app (RequestServer): which Mac, which session, how far
@@ -17,13 +16,6 @@ struct PeerSession: Codable, Equatable, Sendable {
         case closed
     }
 
-    /// A message to send again, with the files that go with it (a result's, or a request's on the
-    /// asking side).
-    struct Outgoing: Codable, Equatable, Sendable {
-        let message: PeerMessage
-        let files: [URL]
-    }
-
     /// The other Mac's device id (what identifies it) and the name it gave when pairing (shown only).
     let peerID: String
     let peerName: String
@@ -35,7 +27,7 @@ struct PeerSession: Codable, Equatable, Sendable {
     var state: State
     /// The last message this side sent in the session: sent again, with the same id, on every
     /// connection from the other Mac (it knows copies), until the session closes.
-    var outgoing: Outgoing?
+    var outgoing: PendingMessage?
 
     /// Running, or waiting for the person's answer on the return card: what the limit of requests
     /// per Mac counts, and why the conversation cannot be removed yet.

@@ -1,9 +1,7 @@
-import Foundation
 import Network
-import PeerLink
 import Testing
 
-@testable import AgentUI
+@testable import PeerLink
 
 /// Reaching a paired Mac: the endpoint that worked last first, then what Bonjour sees, passing the
 /// endpoints where another Mac (or this one) answered.

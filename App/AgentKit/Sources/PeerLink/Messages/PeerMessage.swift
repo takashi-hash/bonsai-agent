@@ -45,7 +45,7 @@ public struct PeerMessage: Codable, Equatable, Sendable {
         case canceled
         /// Something went wrong on the answering Mac.
         case failed
-        /// The answering Mac is already working on PeerLimits.openRequests requests from this one.
+        /// The answering Mac is already working on as many requests from this one as it takes on at once.
         case busy
     }
 }

@@ -1,5 +1,5 @@
 import AgentFiles
-import Observation
+public import Observation
 
 /// What the person chose in the ライブラリ window for the chat to take: an address to type ("@web",
 /// "/weather") or a procedure to run with its inputs. The ライブラリ window leaves it here; ChatView

@@ -1,5 +1,5 @@
 import Foundation
-import PeerLink
+public import PeerLink
 import ToolKit
 
 /// The chat's way to ask the paired Macs (ChatModel): a message "@mac:<name> task" (PeerHandle)
@@ -10,7 +10,7 @@ import ToolKit
 /// complete. The agent asks through AgentAsking instead.
 @MainActor
 public final class PeerAsking {
-    let requests: OutgoingRequests
+    private let requests: OutgoingRequests
     private let peers: @MainActor () -> [PairedPeer]
     /// The files dropped into the composer, by the path the text shows (FileAttachments).
     private var attached: [String: URL] = [:]

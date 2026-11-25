@@ -22,7 +22,8 @@ struct AskingSession: Codable, Equatable, Sendable {
         case failure(PeerMessage.FailureReason)
     }
 
-    /// How much of it the model has heard (UnheardNotes), in front of the person's next message.
+    /// How much of it the model has heard, in front of the person's next message: how many of its
+    /// notes, in their order (AskingNote.inOrder), were told (UnheardNotes).
     enum Told: Int, Codable, Sendable {
         case nothing
         case request
@@ -40,7 +41,7 @@ struct AskingSession: Codable, Equatable, Sendable {
     var state: State
     /// What goes to the other Mac: the request with its files until it has heard of it, then a
     /// cancel once if the person cancels.
-    var outgoing: PeerSession.Outgoing?
+    var outgoing: PendingMessage?
     /// The id of the ending the other Mac sent: after a restart the session is opened with it
     /// (SessionBook), so a copy sent again because the ack was lost is known, and acked again.
     var endingID: UUID?
@@ -49,6 +50,10 @@ struct AskingSession: Codable, Equatable, Sendable {
     /// The agent sent it (ask_agent), not the person ("@mac:…"). The model knows it asked, so its
     /// `told` starts past the request; the card says who asked.
     var byAgent = false
+    /// How the agent named the Mac when it sent it ("mac:Studio"): the note on how it ended, when
+    /// that comes too late for ask_agent's result, names the Mac as the model asked it. Nil for the
+    /// person's, and for the agent's from before it was kept.
+    var handle: String?
 
     /// Still waiting for the other Mac: RequestClient keeps a connection to it meanwhile.
     var isOpen: Bool {
@@ -66,10 +71,11 @@ extension AskingSession {
         task = try container.decode(String.self, forKey: .task)
         sentAt = try container.decode(Date.self, forKey: .sentAt)
         state = try container.decode(State.self, forKey: .state)
-        outgoing = try container.decodeIfPresent(PeerSession.Outgoing.self, forKey: .outgoing)
+        outgoing = try container.decodeIfPresent(PendingMessage.self, forKey: .outgoing)
         endingID = try container.decodeIfPresent(UUID.self, forKey: .endingID)
         endedAt = try container.decodeIfPresent(Date.self, forKey: .endedAt)
         told = try container.decode(Told.self, forKey: .told)
         byAgent = try container.decodeIfPresent(Bool.self, forKey: .byAgent) ?? false
+        handle = try container.decodeIfPresent(String.self, forKey: .handle)
     }
 }

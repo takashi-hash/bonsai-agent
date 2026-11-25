@@ -73,24 +73,28 @@ final class PeerServiceTests {
         #expect(peers.keyChanges == [peer])
     }
 
-    /// 「この Mac からの依頼は確認せずに返す」 is kept in the paired Mac's entry with the keys, so the
-    /// next launch has it, and unpairing takes it with the entry.
-    @Test func returningWithoutConfirmationIsKeptWithThePairedMacAndGoesWithIt() async throws {
+    /// 「この Mac からの依頼は確認せずに返す」 is kept with the keys, so the next launch has it;
+    /// pairing that Mac again starts with it off, and unpairing takes it with the pairing.
+    @Test func returningWithoutConfirmationIsKeptWithTheKeysAndGoesWithThePairing() async throws {
         let keys = InMemoryKeyStore()
         let other = try TestMac("Mac B").asPeer
         try PeerStore(store: keys).add(other)
         let peers = service(FakePeerNetwork(), keys: keys)
         peers.turn(true)
         await waitUntil { !peers.pairedPeers.isEmpty }
-        #expect(peers.pairedPeers.map(\.returnsWithoutConfirmation) == [false])
+        #expect(peers.returnsWithoutConfirmation.isEmpty)
 
         peers.setReturnsWithoutConfirmation(true, for: other)
-        #expect(peers.pairedPeers.map(\.returnsWithoutConfirmation) == [true])
-        #expect(try PeerStore(store: keys).all.map(\.returnsWithoutConfirmation) == [true])
+        #expect(peers.returnsWithoutConfirmation == [other.deviceID])
+        #expect(try ReturnsWithoutConfirmation(store: keys).all == [other.deviceID])
 
+        peers.pairing.paired(other)
+        #expect(try peers.returnsWithoutConfirmation.isEmpty && ReturnsWithoutConfirmation(store: keys).all.isEmpty)
+
+        peers.setReturnsWithoutConfirmation(true, for: other)
         peers.unpair(other)
-        #expect(peers.pairedPeers.isEmpty)
-        #expect(try PeerStore(store: keys).all.isEmpty)
+        #expect(peers.pairedPeers.isEmpty && peers.returnsWithoutConfirmation.isEmpty)
+        #expect(try PeerStore(store: keys).all.isEmpty && ReturnsWithoutConfirmation(store: keys).all.isEmpty)
         peers.turn(false)
     }
 }

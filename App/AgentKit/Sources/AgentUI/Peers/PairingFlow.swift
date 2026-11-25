@@ -14,9 +14,6 @@ final class PairingFlow {
 
     /// This Mac's window, shared with the listener: open while another Mac may pair with it.
     @ObservationIgnored let window: PairingWindow
-    /// The window of a pairing this Mac starts: opened again for each Mac it tries, with one attempt,
-    /// so a Mac whose window is closed does not use up the others' turns.
-    @ObservationIgnored private let dialWindow = PairingWindow()
     @ObservationIgnored private let network: PeerNetwork
     /// Told about each pairing both people confirmed (PeerService updates its list).
     @ObservationIgnored var paired: (PairedPeer) -> Void = { _ in }
@@ -42,29 +39,29 @@ final class PairingFlow {
     }
 
     /// A Mac that wants to pair connected: answered only while this Mac waits to be found and no
-    /// other pairing has started.
-    func respond(over channel: any PeerChannel, as me: ThisMac) {
+    /// other pairing has started. `name` is the one the other Mac shows.
+    func respond(over channel: any PeerChannel, as me: ThisMac, named name: String) {
         guard case .waiting(.toBeFound) = state else { return channel.close() }
         state = .waiting(.connecting)
         let window = window
-        pair { try await Pairing.respond(over: channel, as: me.identity, named: me.name, store: me.store, window: window) }
+        pair { try await Pairing.respond(over: channel, as: me.identity, named: name, store: me.store, window: window) }
     }
 
     /// Looks for a Mac nearby whose window is open (NearbySearch).
-    func searchNearby(as me: ThisMac) {
+    func searchNearby(as me: ThisMac, named name: String) {
         close()
         state = .waiting(.searching)
         let search = NearbySearch()
         let endpoints = network.browse()
-        pair { try await search.run(endpoints) { try await self.initiate($0, as: me) } }
+        pair { try await search.run(endpoints) { try await self.initiate($0, as: me, named: name) } }
     }
 
     /// Pairs with the Mac at the address the person typed ("IP アドレス:ポート").
-    func connect(to typed: String, as me: ThisMac) {
+    func connect(to typed: String, as me: ThisMac, named name: String) {
         close()
         guard let endpoint = TypedAddress.endpoint(typed) else { return fail(.badAddress) }
         state = .waiting(.connecting)
-        pair { try await self.initiate(endpoint, as: me) }
+        pair { try await self.initiate(endpoint, as: me, named: name) }
     }
 
     /// The person said the codes match: saved once the other Mac's person says so too.
@@ -106,10 +103,9 @@ final class PairingFlow {
         state = .idle
     }
 
-    private func initiate(_ endpoint: NWEndpoint, as me: ThisMac) async throws -> PairingCandidate {
+    private func initiate(_ endpoint: NWEndpoint, as me: ThisMac, named name: String) async throws -> PairingCandidate {
         let channel = try await network.dialToPair(endpoint, me.identity, me.store)
-        dialWindow.open(attempts: 1)
-        return try await Pairing.initiate(over: channel, as: me.identity, named: me.name, store: me.store, window: dialWindow)
+        return try await Pairing.initiate(over: channel, as: me.identity, named: name, store: me.store)
     }
 
     /// Runs `find` until there is a code to show.

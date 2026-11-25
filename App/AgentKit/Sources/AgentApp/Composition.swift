@@ -33,8 +33,11 @@ enum Composition {
     static let workingFolders = WorkingFolderList(WorkingFolderStorage.load(), onChange: WorkingFolderStorage.save)
 
     /// Changing something outside the working folders, and sending a web form, wait here until the
-    /// person answers on screen.
-    static let approvals = ApprovalCenter()
+    /// person answers on screen, unless the person chose in the settings' 「確認」 tab to have them
+    /// approved without asking (ApprovalMode, read at each card, so a change counts at once).
+    static let approvals = ApprovalCenter {
+        UserDefaults.standard.string(forKey: ApprovalMode.key).flatMap(ApprovalMode.init(rawValue:)) ?? .askEachTime
+    }
 
     /// The agent's web browser, inside the app (none of Safari's logins). The window shows its page.
     static let browser = WebBrowser(approver: approvals)
@@ -90,29 +93,35 @@ enum Composition {
         client.start()
     }
 
-    /// The requests the person sends the paired Macs ("@mac:<name> …"), kept in the conversations
-    /// they were asked from; those of removed conversations that may still be answered are kept in
-    /// the preferences until acked (ForgottenSessionStorage).
-    static let outgoingRequests = OutgoingRequests(
-        conversations: conversations, forgotten: ForgottenSessionStorage.load(), onForgottenChange: ForgottenSessionStorage.save)
+    /// The requests the person ("@mac:<name> …") and the agent (ask_agent) send the paired Macs,
+    /// kept in the conversations they were asked from, and their delivery: one connection to each
+    /// paired Mac with requests waiting for it, dialed with this Mac's identity; the files that come
+    /// back go into the main working folder's `received/`. The requests of removed conversations
+    /// that may still be answered are kept in the preferences until acked (ForgottenSessionStorage).
+    static let requestClient = RequestClient(
+        conversations: conversations, forgotten: ForgottenSessions(ForgottenSessionStorage.load(), onChange: ForgottenSessionStorage.save),
+        shown: { shownPath($0) }, dialer: peers.makeDialer(), mainFolder: mainFolder)
 
     /// The chat's way to ask the paired Macs: the composer's handles, and the messages it takes
     /// instead of the model.
-    static let asking = PeerAsking(requests: outgoingRequests) { peers.peersToAsk }
+    static let asking = PeerAsking(requests: requestClient.requests) { peers.peersToAsk }
 
     /// The agent's way to ask the paired Macs (ask_agent lists them after the children): the same
     /// requests and cards, marked as the agent's. Only the chat's conversations get it.
-    static let agentAsking = AgentAsking(requests: outgoingRequests) { peers.peersToAsk }
+    static let agentAsking = AgentAsking(requests: requestClient.requests) { peers.peersToAsk }
 
-    /// Delivers the requests: one connection to each paired Mac with requests waiting for it,
-    /// dialed with this Mac's identity; the files that come back go into the main working folder's
-    /// `received/`.
-    static let requestClient = RequestClient(requests: outgoingRequests, dialer: peers.makeDialer(), mainFolder: mainFolder)
-
-    /// The main working folder, made if missing: where the files from other Macs go (`received/`).
+    /// The main working folder for the files from other Macs (`received/`), made if missing; one
+    /// that cannot be made fails as a file is written into it.
     private static func mainFolder() -> URL {
-        try? FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
-        return workingFolders.folders[0]
+        (try? makeMainFolder()) ?? workingFolders.folders[0]
+    }
+
+    /// The main working folder, made if missing.
+    @discardableResult
+    private static func makeMainFolder() throws -> URL {
+        let folder = workingFolders.folders[0]
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
     }
 
     /// Runs the paired Macs' requests, each in a request conversation of its own beside the chat:
@@ -122,7 +131,7 @@ enum Composition {
     /// Settings (PeerService).
     static let requestServer = RequestServer(
         conversations: conversations, runner: RequestRunner(queue: host.queue) { try await startRequestConversation() },
-        changes: changes, mainFolder: mainFolder, peers: { peers.pairedPeers })
+        changes: changes, approvals: approvals, mainFolder: mainFolder, returnsWithoutConfirmation: { peers.returnsWithoutConfirmation })
 
     /// The conversations, shown in the sidebar; the chat moves between them. Saved as they change
     /// (ConversationStorage), the one shown last opening again at launch.
@@ -130,8 +139,12 @@ enum Composition {
         records: ConversationStorage.load(), currentID: ConversationStorage.lastID, onChange: ConversationStorage.apply)
 
     /// Files dropped on the conversation or pasted into the composer are named the way the tools
-    /// name paths for the model (PathNames): relative inside the main working folder, ~/… in home.
-    static let attachments = FileAttachments { file in
+    /// name paths for the model.
+    static let attachments = FileAttachments { shownPath($0) }
+
+    /// How the tools name a path for the model (PathNames): relative inside the main working folder,
+    /// ~/… in home. The screen, which knows nothing of paths, is given it.
+    private static func shownPath(_ file: URL) -> String {
         PathNames(home: .homeDirectory, main: workingFolders.folders[0]).shown(file)
     }
 
@@ -222,7 +235,7 @@ enum Composition {
 
     /// A workspace of a conversation's own (see startConversation), the main folder made first.
     private static func newWorkspace() throws -> FileWorkspace {
-        try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
+        try makeMainFolder()
         return FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
     }
 

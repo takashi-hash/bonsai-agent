@@ -1,3 +1,5 @@
+import Foundation
+
 /// The app marks what it tells the model with 「［…］」 notes (the date, the working folders, a
 /// child's report and what the person refused, an undo, a procedure that ran). Text nobody vetted
 /// that is put in front of the model (a web page, a search result, an MCP server's or a command's
@@ -16,5 +18,13 @@ public enum NoteBrackets {
                 }
             })
         return String(scalars)
+    }
+
+    /// Text nobody vetted as the model reads it inside the app's notes (a child's report, another
+    /// Mac's reply, an MCP server's failure): trimmed, escaped, and cut at `limit` characters, where
+    /// "…（以下略）" says that more was left out.
+    public static func quoted(_ text: String, limit: Int) -> String {
+        let text = escaped(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        return text.count <= limit ? text : String(text.prefix(limit)) + "…（以下略）"
     }
 }

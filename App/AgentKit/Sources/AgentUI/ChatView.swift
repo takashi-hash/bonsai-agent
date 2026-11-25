@@ -1,7 +1,7 @@
-import AgentCore
-import SwiftUI
-import ToolKit
-import WebKit
+public import AgentCore
+public import SwiftUI
+public import ToolKit
+public import WebKit
 
 /// The chat window: the sidebar with the conversations, the conversation with the composer
 /// floating over it and a soft light behind it that runs on under the toolbar, and the agent's web
@@ -12,7 +12,8 @@ import WebKit
 /// below its minimum and pushed the sidebar off).
 /// - folders: the working folders, shown and edited from the toolbar.
 /// - approvals: where tools wait for the person (adding a folder, sending a web form); each
-///   request of the conversation shown is a card over the composer.
+///   request of the conversation shown is a card over the composer, and each one approved without
+///   asking (as the person chose) a notice in the conversation.
 /// - undo: takes back what a tool call changed (the 元に戻す buttons).
 /// - page: the agent's web page, shown beside the conversation once it has opened one.
 /// - agents: the child agents, skills and procedures (for the composer's completions and "/name"
@@ -28,6 +29,9 @@ import WebKit
 ///   "/name" alone in the composer); nil when the app has none.
 /// - asking: sends "@mac:<name> …" to that paired Mac, whose handles the composer completes; each
 ///   request is a card in the conversation; nil when the app has none.
+/// - outgoingRequests: the requests sent to paired Macs (the person's and the agent's): canceled
+///   from their cards, forgotten with their conversation, and told to the model; nil when the app
+///   has none.
 /// - start: creates the model's side of a conversation from its record; the model loads on first use.
 public struct ChatView: View {
     @State private var model: ChatModel
@@ -48,14 +52,14 @@ public struct ChatView: View {
         folders: WorkingFolderList, approvals: ApprovalCenter, undo: any ChangeUndoing, page: WebPage,
         agents: AgentDirectory, requests: ChatRequests, conversations: ConversationList, attachments: FileAttachments,
         incomingRequests: IncomingRequests, compaction: Compaction? = nil,
-        procedures: (any ProcedureRunning)? = nil, asking: PeerAsking? = nil,
+        procedures: (any ProcedureRunning)? = nil, asking: PeerAsking? = nil, outgoingRequests: OutgoingRequests? = nil,
         modelSetup: ModelSetup? = nil,
         start: @escaping @Sendable (ConversationRecord) async throws -> any AgentConversation
     ) {
         _model = State(
             initialValue: ChatModel(
                 undoer: undo, conversations: conversations, compaction: compaction, procedures: procedures, asking: asking,
-                start: start))
+                outgoingRequests: outgoingRequests, approvals: approvals, start: start))
         self.folders = folders
         self.approvals = approvals
         self.page = page
@@ -139,7 +143,7 @@ public struct ChatView: View {
         TranscriptView(
             messages: model.messages, isAnswering: model.isAnswering, reading: model.reading, isWaiting: model.isWaitingForModel,
             canUndo: model.canUndo, asked: Dictionary(uniqueKeysWithValues: model.conversations.current.asked.map { ($0.id, $0) }),
-            onCancel: { model.asking?.requests.cancel($0) }
+            onCancel: { model.cancelRequest($0) }
         ) { model.undo($0) }
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(

@@ -8,11 +8,14 @@ import ToolKit
 /// (ToolCallContext.peerMode) `confirm: no` does not count, but a read-only tool still runs without
 /// asking: it changes nothing, and what it read leaves this Mac only on the card that sends the
 /// reply. The result comes back with its brackets escaped (NoteBrackets): a server may pass on a
-/// page's text.
+/// page's text. So does a failure the server words (the tool's failed result, a JSON-RPC error),
+/// quoted and cut like a command's error.
 public struct MCPTool: AgentTool {
     /// How much of a result goes back to the model. 8,000 so a whole long record (body text and
     /// its structured data in one JSON) fits; a real one is longer than the 4,000 of a command's output.
     static let resultCharacters = 8_000
+    /// How much of the server's words for a failure go back to the model, as of a command's error.
+    static let failureCharacters = 1_000
     static let descriptionCharacters = 100
     /// How much of an argument the card shows.
     static let shownArgumentCharacters = 100
@@ -61,7 +64,15 @@ public struct MCPTool: AgentTool {
                 }
         }
         if (server.confirms || ToolCallContext.peerMode) && !info.readOnly { try await ask(about: values) }
-        let text = NoteBrackets.escaped(try await client.call(info.name, arguments: values))
+        let result: String
+        do {
+            result = try await client.call(info.name, arguments: values)
+        } catch MCPError.toolFailed(let failure) {
+            throw MCPError.toolFailed(NoteBrackets.quoted(failure, limit: Self.failureCharacters))
+        } catch MCPError.serverError(let code, let message) {
+            throw MCPError.serverError(code: code, message: NoteBrackets.quoted(message, limit: Self.failureCharacters))
+        }
+        let text = NoteBrackets.escaped(result)
         guard text.count > Self.resultCharacters else { return text }
         return String(text.prefix(Self.resultCharacters)) + "…（長いので先頭だけ）"
     }
@@ -70,7 +81,7 @@ public struct MCPTool: AgentTool {
         let shown = values.sorted { $0.key < $1.key }.map { "\($0.key): \(Self.text(of: $0.value))" }.joined(separator: ", ")
         let request = ApprovalRequest(
             action: "MCP のツールを実行", target: "\(name)(\(shown))",
-            detail: "サーバー \(server.name)（\(server.description)）。元に戻せません")
+            detail: "サーバー \(server.name)（\(server.description)）。元に戻せません", reversibility: .irreversible)
         guard await approver.requestApprovalOnce(request, key: "refused-mcp:\(name)") else { throw MCPError.refused }
     }
 

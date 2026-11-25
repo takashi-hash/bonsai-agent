@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Security
 
 /// The X.509 v3 certificate a Mac shows in the TLS handshake: self-signed with its long-term
 /// P-256 key, with the device id as the common name. Nobody trusts it for its signature; the other

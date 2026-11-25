@@ -1,5 +1,5 @@
 import AppKit
-import SwiftUI
+public import SwiftUI
 
 /// The window the settings' "アプリのデータを消す…" opens (docs/uninstall.md 3.1): the person picks how much, sees
 /// every place with its size and whether it is removed for good or moved to the Trash, and only
@@ -129,7 +129,8 @@ public struct EraseDataView: View {
             do {
                 result = try await eraser.erase(scope)
             } catch {
-                failure = "消せませんでした: \(error)"
+                // The keys for other Macs may fail too (the keychain): PeerProblem has their words.
+                failure = "消せませんでした: \(PeerProblem(error).text)"
             }
             erasing = false
         }

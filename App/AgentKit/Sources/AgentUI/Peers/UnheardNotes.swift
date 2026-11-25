@@ -1,34 +1,30 @@
 import AgentCore
-import PeerLink
+import Foundation
 import ToolKit
 
 /// What the model has not heard yet of a request sent to another Mac, as notes for the front of the
-/// person's next message in that conversation (AskingNote has the wording): that it was sent, then
-/// how it ended, each once. The session keeps how much was told (`told`), so it holds across
-/// switching conversations and restarting the app. A request the agent sent starts past the first
-/// (it knows it asked), and one whose ending came back as ask_agent's result was told then.
+/// person's next message in that conversation: its notes in their order (AskingNote.inOrder), past
+/// those it heard. The session keeps how many were told (`told`), so it holds across switching
+/// conversations and restarting the app. A request the agent sent starts past the first (it knows
+/// it asked), one whose ending came back as ask_agent's result was told then, and one that ends too
+/// late for that is told with the Mac named as the agent asked it (its handle).
 enum UnheardNotes {
     /// The notes the model has not heard yet for `session`, which is then marked as heard.
-    static func take(from session: inout AskingSession) -> [String] {
-        var notes: [String] = []
-        if session.told == .nothing {
-            notes.append(AskingNote.request(to: session.peerName, task: session.task))
-            session.told = .request
-        }
-        if case .ended(let ending) = session.state, session.told == .request {
-            notes.append(note(for: ending, of: session))
-            session.told = .ending
-        }
-        return notes
+    /// - shown: how the model reads a received file's path (OutgoingRequests has the app's rule).
+    static func take(from session: inout AskingSession, shown: (URL) -> String) -> [String] {
+        let notes = AskingNote.inOrder(to: session.handle ?? session.peerName, task: session.task, ending: ending(of: session, shown: shown))
+        guard notes.count > session.told.rawValue, let told = AskingSession.Told(rawValue: notes.count) else { return [] }
+        let unheard = Array(notes.dropFirst(session.told.rawValue))
+        session.told = told
+        return unheard
     }
 
-    private static func note(for ending: AskingSession.Ending, of session: AskingSession) -> String {
-        switch ending {
-        case .result(let text, let files):
-            AskingNote.result(
-                from: session.peerName, reply: text, files: files.map { ReceivedFileWriter.path(of: $0, session: session.id) })
-        case .failure(let reason):
-            AskingNote.failure(of: session.peerName, reason: MacAnswer.Failure(reason))
+    /// How the session ended, as the notes tell it; nil while it goes on.
+    private static func ending(of session: AskingSession, shown: (URL) -> String) -> AskingNote.Ending? {
+        guard case .ended(let ending) = session.state else { return nil }
+        return switch ending {
+        case .result(let text, let files): .result(reply: text, files: files.map(shown))
+        case .failure(let reason): .failure(MacAnswer.Failure(reason))
         }
     }
 }

@@ -1,6 +1,6 @@
 public import AgentCore
 public import Foundation
-import Observation
+public import Observation
 
 /// What the screen shows while the model's folder does not hold a pack the app can load
 /// (docs/model-setup.md 3.): what is missing, and the three ways to put it there: download it into

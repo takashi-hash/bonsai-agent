@@ -1,8 +1,11 @@
 import Foundation
 
 /// Loads the scenario files of a folder, rejecting files that would silently check less than they
-/// say (unknown keys, see ScenarioSchema; a turn that says two things at once, Turn.conflict; a
-/// scripted Mac's reply that is neither a text nor a failure, MacReply.conflict) and duplicate ids.
+/// say, or run what the app never runs: unknown keys (ScenarioSchema); a turn that says things that
+/// cannot all happen (Turn.conflict); parts that do not fit together, such as a check on Macs the
+/// scenario does not declare or another Mac's files that are not where the app saves them
+/// (Scenario.conflict); a scripted Mac's reply that is neither a text nor a failure, or names a file
+/// the app would rename (MacReply.conflict); and duplicate ids.
 public enum ScenarioLoader {
     public struct Problem: Error, CustomStringConvertible {
         public let file: String
@@ -38,6 +41,7 @@ public enum ScenarioLoader {
         for (index, turn) in scenario.turns.enumerated() {
             if let conflict = turn.conflict { throw Problem(file: name, message: "turns[\(index)]: \(conflict)") }
         }
+        if let conflict = scenario.conflict { throw Problem(file: name, message: conflict) }
         for mac in scenario.macs ?? [] {
             for (index, reply) in mac.replies.enumerated() {
                 if let conflict = reply.conflict { throw Problem(file: name, message: "macs の \(mac.name) の replies[\(index)]: \(conflict)") }

@@ -1,16 +1,15 @@
 import CryptoKit
 import Foundation
-import Network
 import Security
 
 /// This Mac as other Macs know it: a random device id and a long-term P-256 key, made on first use
 /// and kept in the key store. The id stays when nothing else does, so a Mac that comes back with a
 /// new key (the app reinstalled, the keychain reset) is recognized and its new key is warned about.
 public struct DeviceIdentity: Sendable {
-    public let deviceID: String
+    let deviceID: String
     let privateKey: P256.Signing.PrivateKey
 
-    public var key: PeerKey { PeerKey(privateKey.publicKey) }
+    var key: PeerKey { PeerKey(privateKey.publicKey) }
 
     /// The identity saved in `store`, or a new one saved there.
     public static func loadOrCreate(in store: any KeyStore) throws -> DeviceIdentity {

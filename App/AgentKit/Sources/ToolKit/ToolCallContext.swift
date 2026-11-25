@@ -23,4 +23,14 @@ public enum ToolCallContext {
     public static var peerMode: Bool {
         conversation?.peerMode == true || turn?.sawText(from: .otherMac) == true
     }
+
+    /// Where the untrusted text in the work running now came from; nil when none came in. In peer
+    /// mode it is the other Mac's (in the conversation from the answer's start, or a reply that came
+    /// into it), whatever else came in; otherwise a web page the answer read. What is asked after it
+    /// (a change, a request to another Mac) and how the card and the refusal name it follow from
+    /// this one property.
+    public static var untrustedSource: UntrustedSource? {
+        if peerMode { return .otherMac }
+        return turn?.sawText(from: .webPage) == true ? .webPage : nil
+    }
 }

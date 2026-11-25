@@ -12,10 +12,13 @@ import ToolKit
 /// (ConversationHandover). A request from another Mac is shown read-only in its place
 /// (`shownRequest`) while the chat's own conversation goes on as it is. A message for a paired Mac
 /// ("@mac:<name> …") becomes a request there instead of a turn (PeerAsking); one the agent sends
-/// (ask_agent) shows as its card in place of the call (ChatTranscript); once a reply came back, the
-/// conversation's answers and procedures run in peer mode. Reaches the model only
-/// through `AgentConversation`, the procedures only through `ProcedureRunning` and the files only
-/// through `ChangeUndoing`, so tests drive it with stand-ins.
+/// (ask_agent) shows as its card in place of the call (ChatTranscript). Either kind is canceled from
+/// its card, forgotten with its conversation, and told to the model with the next message
+/// (OutgoingRequests); once a reply came back, the conversation's answers and procedures run in
+/// peer mode. What their cards approved without asking (ApprovalCenter, as the person chose) shows
+/// as a notice row after the rows so far. Reaches the model only through `AgentConversation`, the
+/// procedures only through `ProcedureRunning` and the files only through `ChangeUndoing`, so tests
+/// drive it with stand-ins.
 @MainActor
 @Observable
 final class ChatModel {
@@ -60,8 +63,14 @@ final class ChatModel {
     private let undoer: (any ChangeUndoing)?
     /// Carries out the procedures the person starts; nil when the app has none.
     private let procedures: (any ProcedureRunning)?
-    /// Sends the messages for paired Macs to them; nil when the app has none.
+    /// Takes the person's messages for paired Macs; nil when the app has none.
     let asking: PeerAsking?
+    /// The requests this conversation and the others sent paired Macs, the person's and the
+    /// agent's; nil when the app has none.
+    private let outgoingRequests: OutgoingRequests?
+    /// Where the cards of this conversation's work are decided, for the notices of those approved
+    /// without asking; nil shows none.
+    private let approvals: ApprovalCenter?
     private var conversation: (any AgentConversation)?
     /// The answer being written, so the person can stop it.
     private var answering: Task<Void, Never>?
@@ -73,13 +82,16 @@ final class ChatModel {
 
     init(
         undoer: (any ChangeUndoing)? = nil, conversations: ConversationList = ConversationList(), compaction: Compaction? = nil,
-        procedures: (any ProcedureRunning)? = nil, asking: PeerAsking? = nil, start: @escaping Start
+        procedures: (any ProcedureRunning)? = nil, asking: PeerAsking? = nil, outgoingRequests: OutgoingRequests? = nil,
+        approvals: ApprovalCenter? = nil, start: @escaping Start
     ) {
         self.undoer = undoer
         self.conversations = conversations
         self.handover = compaction.map(ConversationHandover.init)
         self.procedures = procedures
         self.asking = asking
+        self.outgoingRequests = outgoingRequests
+        self.approvals = approvals
         self.transcript = conversations.current.transcript
         self.contextTokens = conversations.current.contextTokens
         self.start = start
@@ -175,7 +187,7 @@ final class ChatModel {
         guard let record = conversations.record(id), canDelete(record) else { return }
         let wasCurrent = id == conversations.currentID
         if shownRequest == id { showChat() }
-        asking?.requests.forget(record)
+        outgoingRequests?.forget(record)
         conversations.remove(id)
         if wasCurrent { await show(conversations.current) }
     }
@@ -187,6 +199,11 @@ final class ChatModel {
         contextTokens = record.contextTokens
         notesForNextMessage = []
         await begin()
+    }
+
+    /// 取り消す on the card of a request sent to another Mac.
+    func cancelRequest(_ id: UUID) {
+        outgoingRequests?.cancel(id)
     }
 
     /// Puts an address ("@web", "/weather") and a space in front of the input, once.
@@ -219,8 +236,7 @@ final class ChatModel {
             save(history: conversations.current.history)
             return nil
         }
-        let notes = notesForNextMessage + (asking?.requests.notes(for: owner) ?? [])
-        let message = notes.map { $0 + "\n" }.joined() + text
+        let message = MessageNotes.message(text, after: notesForNextMessage + (outgoingRequests?.notes(for: owner) ?? []))
         notesForNextMessage = []
         isAnswering = true
         let scope = self.scope
@@ -230,48 +246,54 @@ final class ChatModel {
             var pending = ""
             var shown = ContinuousClock.now
             var failure: (any Error)?
+            // The text since the last batch, into the transcript.
+            @MainActor func flush() {
+                guard !pending.isEmpty else { return }
+                transcript.apply(.text(pending))
+                pending = ""
+                shown = .now
+            }
+            // An event that changes the rows, after the text before it, and then what its cards
+            // approved without asking.
+            @MainActor func showEvent(_ event: AgentEvent) {
+                flush()
+                transcript.apply(event)
+                showApprovalNotices(in: owner)
+            }
             do {
                 // The answer runs in the task its stream is made with (AnswerStream), which takes
                 // the id along: the cards its tools ask for belong to this conversation.
                 let events = ToolCallContext.$conversation.withValue(scope) { conversation.send(message) }
                 for try await event in events {
-                    // Before the answer starts, or inside ask_agent taking the model back after it
-                    // waited for another Mac.
+                    // Waiting for the model and a long read last only until the next event.
+                    isWaitingForModel = false
+                    reading = nil
                     switch event {
                     case .waitingForModel, .inside(_, .waitingForModel):
+                        // Before the answer starts, or inside ask_agent taking the model back after
+                        // it waited for another Mac.
                         isWaitingForModel = true
-                        continue
-                    default:
-                        break
-                    }
-                    isWaitingForModel = false
-                    if case .reading(let done, let total) = event {
+                    case .reading(let done, let total):
                         reading = ReadingProgress.after(done: done, of: total)
-                        continue
-                    }
-                    reading = nil
-                    if case .text(let piece) = event {
+                    case .text(let piece):
                         pending += piece
-                        guard ContinuousClock.now - shown >= Self.redrawInterval else { continue }
-                    } else if case .finished(let stats) = event {
+                        if ContinuousClock.now - shown >= Self.redrawInterval { flush() }
+                    case .finished(let stats):
                         contextTokens = stats.contextTokens
-                    }
-                    if !pending.isEmpty {
-                        transcript.apply(.text(pending))
-                        pending = ""
-                        shown = .now
-                    }
-                    if case .text = event { continue }
-                    transcript.apply(event)
-                    if case .toolFinished(let call, _, _) = event, let undoer, await undoer.canUndo(callID: call.id) {
-                        transcript.markUndoable(call.id)
+                        showEvent(event)
+                    case .toolFinished(let call, _, _):
+                        showEvent(event)
+                        if let undoer, await undoer.canUndo(callID: call.id) { transcript.markUndoable(call.id) }
+                    default:
+                        showEvent(event)
                     }
                 }
             } catch {
                 failure = error
             }
             // However the answer ended (a stopped stream just ends): the text since the last batch.
-            if !pending.isEmpty { transcript.apply(.text(pending)) }
+            flush()
+            showApprovalNotices(in: owner)
             if let failure, !Task.isCancelled {
                 transcript.addNotice("エラー: \(failure)", isError: true)
             }
@@ -315,6 +337,7 @@ final class ChatModel {
                     try await ToolCallContext.$callID.withValue(id) {
                         for try await event in procedures.run(definition.name, inputs: inputs) {
                             transcript.apply(event)
+                            showApprovalNotices(in: scope.id)
                             if case .finished(let result) = event {
                                 notesForNextMessage.append("［定型処理「\(definition.name)」を実行しました: \(result.summary)］")
                             }
@@ -327,6 +350,7 @@ final class ChatModel {
             } catch {
                 transcript.failProcedure("\(error)")
             }
+            showApprovalNotices(in: scope.id)
             // Whatever the end: a run that wrote its file and then failed 検査する left the file.
             if let undoer, await undoer.canUndo(callID: id) {
                 transcript.markUndoable(id)
@@ -337,6 +361,13 @@ final class ChatModel {
         }
         running = task
         return task
+    }
+
+    /// Shows what the work of `conversation` approved without asking since the last look, a notice
+    /// row each after the rows so far: after the events that came while its tools ran, so after the
+    /// rows of the calls that asked.
+    private func showApprovalNotices(in conversation: UUID) {
+        for notice in approvals?.takeNotices(in: conversation) ?? [] { transcript.addNotice(notice) }
     }
 
     /// The current conversation, as its tools' work runs in: in peer mode once a reply from another

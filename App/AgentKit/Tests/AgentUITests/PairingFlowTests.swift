@@ -33,8 +33,8 @@ struct PairingFlowTests {
             return
         }
         #expect(addresses == ["192.0.2.10:52341"] && onB.window.isOpen)
-        onB.respond(over: intoB, as: b.me)
-        onA.searchNearby(as: a.me)
+        onB.respond(over: intoB, as: b.me, named: b.name)
+        onA.searchNearby(as: a.me, named: a.name)
         await waitUntil { onA.code != nil && onB.code != nil }
         #expect(onA.state == .codeShown(code: onB.code ?? "", peerName: "Mac B", replacing: nil))
         #expect(onB.state == .codeShown(code: onA.code ?? "", peerName: "Mac A", replacing: nil))
@@ -45,7 +45,7 @@ struct PairingFlowTests {
         onB.confirm()
         await waitUntil { onA.state == .confirmed(peerName: "Mac B") && onB.state == .confirmed(peerName: "Mac A") }
         #expect(onA.state == .confirmed(peerName: "Mac B") && onB.state == .confirmed(peerName: "Mac A"))
-        #expect(reportedOnA.map(\.deviceID) == [b.me.identity.deviceID])
+        #expect(reportedOnA.map(\.deviceID) == [b.asPeer.deviceID])
     }
 
     /// B's person says the codes differ: B shows that it did not pair, and A's confirmation fails
@@ -60,8 +60,8 @@ struct PairingFlowTests {
         let onB = PairingFlow(network: FakePeerNetwork().network)
 
         onB.beFound(port: FakePeerNetwork.port)
-        onB.respond(over: intoB, as: b.me)
-        onA.connect(to: " 192.0.2.3:52341 ", as: a.me)
+        onB.respond(over: intoB, as: b.me, named: b.name)
+        onA.connect(to: " 192.0.2.3:52341 ", as: a.me, named: a.name)
         #expect(onA.state == .waiting(.connecting))
         await waitUntil { onA.code != nil && onB.code != nil }
 

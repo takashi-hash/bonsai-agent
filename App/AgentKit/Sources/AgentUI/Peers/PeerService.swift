@@ -1,10 +1,10 @@
-public import Foundation
-import Observation
+import Foundation
+public import Observation
 public import PeerLink
 
 /// The person's other Macs, for the app's whole life: this Mac's identity and the Macs it paired
-/// with (in `keys`, the keychain in the app), with whether each one's requests go back without
-/// confirmation, listening for them while 「ほかの Mac とつなぐ」 is on, and pairing (PairingFlow).
+/// with, and which of them have their requests go back without confirmation (all in `keys`, the
+/// keychain in the app), listening for them while 「ほかの Mac とつなぐ」 is on, and pairing (PairingFlow).
 /// The switch and this Mac's name are kept in the preferences. The keys are read the first time
 /// the switch is on, not at launch: after an ad hoc rebuild macOS asks before the app may read
 /// them, and a person who never connects should not be asked.
@@ -28,6 +28,9 @@ public final class PeerService {
     let defaultName: String
     /// The Macs this one paired with, as the keys say (empty until the switch was first on).
     public private(set) var pairedPeers: [PairedPeer] = []
+    /// The paired Macs whose requests go back without confirmation, by device id
+    /// (ReturnsWithoutConfirmation; empty until the switch was first on).
+    public private(set) var returnsWithoutConfirmation: Set<String> = []
     /// Paired Macs that tried to connect with another key: turned away until paired again.
     private(set) var keyChanges: [PairedPeer] = []
     /// Why the switch went off again (the local network not allowed, the keychain not usable), or
@@ -47,13 +50,22 @@ public final class PeerService {
     @ObservationIgnored private let keys: any KeyStore
     @ObservationIgnored private let network: PeerNetwork
     @ObservationIgnored private let defaults: UserDefaults
-    /// Reading (or making) the identity and the paired Macs: once, shared by every switch-on.
+    /// Reading (or making) this Mac's identity, the Macs it paired with and the choice for them:
+    /// once, shared by every switch-on.
     @ObservationIgnored private var loading: Task<Link, any Error>?
     @ObservationIgnored private var link: Link?
     @ObservationIgnored private var listener: PeerNetwork.Listening?
     @ObservationIgnored private var listening: Task<Void, Never>?
 
-    public init(keys: any KeyStore, defaultName: String, network: PeerNetwork = .live, defaults: UserDefaults = .standard) {
+    /// - keys: where this Mac's identity, the paired Macs and the choice for them are kept.
+    /// - defaultName: the name pairing shows while the person gives none.
+    public convenience init(keys: any KeyStore, defaultName: String) {
+        self.init(keys: keys, defaultName: defaultName, network: .live, defaults: .standard)
+    }
+
+    /// - network: the listener, browser and dialing; stand-ins in tests.
+    /// - defaults: where the switch and the name are kept; a suite of their own in tests.
+    init(keys: any KeyStore, defaultName: String, network: PeerNetwork, defaults: UserDefaults) {
         self.keys = keys
         self.defaultName = defaultName
         self.network = network
@@ -89,8 +101,8 @@ public final class PeerService {
         PeerDialer(
             peers: { [weak self] in self?.peersToAsk ?? [] }, browse: network.browse,
             connect: { [weak self] endpoint, peer in
-                guard let self, let link else { throw PeerLinkError.notPaired }
-                return try await network.dialSession(endpoint, peer, link.identity, link.store)
+                guard let self, let me = link?.me else { throw PeerLinkError.notPaired }
+                return try await network.dialSession(endpoint, peer, me.identity, me.store)
             })
     }
 
@@ -102,22 +114,25 @@ public final class PeerService {
 
     /// Looks for a Mac nearby whose window is open.
     func pairNearby() {
-        guard let thisMac else { return }
-        pairing.searchNearby(as: thisMac)
+        guard let me = link?.me else { return }
+        pairing.searchNearby(as: me, named: shownName)
     }
 
     /// Pairs with the Mac at a typed "IP アドレス:ポート".
     func pair(at address: String) {
-        guard let thisMac else { return }
-        pairing.connect(to: address, as: thisMac)
+        guard let me = link?.me else { return }
+        pairing.connect(to: address, as: me, named: shownName)
     }
 
-    /// Forgets a paired Mac on this side: its connections are turned away from now on.
+    /// Forgets a paired Mac on this side, with what the person chose for it: its connections are
+    /// turned away from now on.
     func unpair(_ peer: PairedPeer) {
-        guard let store = link?.store else { return }
+        guard let link else { return }
         do {
-            try store.unpair(peer.deviceID)
-            pairedPeers = store.all
+            // The choice goes first, so a pairing that a failure leaves behind has it off.
+            try setReturnsWithoutConfirmation(false, for: peer.deviceID, in: link)
+            try link.me.store.unpair(peer.deviceID)
+            pairedPeers = link.me.store.all
             keyChanges.removeAll { $0.deviceID == peer.deviceID }
         } catch {
             problem = PeerProblem(error)
@@ -127,10 +142,9 @@ public final class PeerService {
     /// 「この Mac からの依頼は確認せずに返す」 for a paired Mac: counts for its requests whose runs
     /// answer from now on.
     func setReturnsWithoutConfirmation(_ on: Bool, for peer: PairedPeer) {
-        guard let store = link?.store else { return }
+        guard let link else { return }
         do {
-            try store.setReturnsWithoutConfirmation(on, for: peer.deviceID)
-            pairedPeers = store.all
+            try setReturnsWithoutConfirmation(on, for: peer.deviceID, in: link)
         } catch {
             problem = PeerProblem(error)
         }
@@ -140,13 +154,20 @@ public final class PeerService {
         keyChanges.removeAll { $0.deviceID == peer.deviceID }
     }
 
+    /// What the keys hold: this Mac with the Macs it paired with, and the choice for them.
     private struct Link: Sendable {
-        let identity: DeviceIdentity
-        let store: PeerStore
+        let me: ThisMac
+        let returns: ReturnsWithoutConfirmation
     }
 
-    private var thisMac: ThisMac? {
-        link.map { ThisMac(identity: $0.identity, store: $0.store, name: name.isEmpty ? defaultName : name) }
+    private func setReturnsWithoutConfirmation(_ on: Bool, for deviceID: String, in link: Link) throws {
+        try link.returns.set(on, for: deviceID)
+        returnsWithoutConfirmation = link.returns.all
+    }
+
+    /// The name the other Mac shows when pairing: the person's, or the computer's.
+    private var shownName: String {
+        name.isEmpty ? defaultName : name
     }
 
     private func listen() {
@@ -155,7 +176,7 @@ public final class PeerService {
             do {
                 let link = try await loadLink()
                 peersReady()
-                let started = try await network.listen(link.identity, link.store, pairing.window)
+                let started = try await network.listen(link.me.identity, link.me.store, pairing.window)
                 guard !Task.isCancelled else { return started.stop() }
                 listener = started
                 port = started.port
@@ -181,8 +202,8 @@ public final class PeerService {
     private func route(_ incoming: PeerListener.Incoming) {
         switch incoming {
         case .pairing(let channel):
-            guard let thisMac else { return channel.close() }
-            pairing.respond(over: channel, as: thisMac)
+            guard let me = link?.me else { return channel.close() }
+            pairing.respond(over: channel, as: me, named: shownName)
         case .keyChanged(let peer):
             if !keyChanges.contains(where: { $0.deviceID == peer.deviceID }) { keyChanges.append(peer) }
         case .session(let channel, let peer):
@@ -190,20 +211,36 @@ public final class PeerService {
         }
     }
 
+    /// A pairing both people confirmed, perhaps again with a Mac paired before: it starts with its
+    /// answers confirmed.
     private func didPair(_ peer: PairedPeer) {
-        pairedPeers = link?.store.all ?? []
+        pairedPeers = link?.me.store.all ?? []
         keyChanges.removeAll { $0.deviceID == peer.deviceID }
+        guard let link else { return }
+        do {
+            try setReturnsWithoutConfirmation(false, for: peer.deviceID, in: link)
+        } catch {
+            problem = PeerProblem(error)
+        }
     }
 
-    /// The identity and the paired Macs, read off the main thread (the keychain may ask the person).
+    /// The identity, the paired Macs and the choice for them, read off the main thread (the keychain
+    /// may ask the person).
     private func loadLink() async throws -> Link {
         let keys = keys
-        let task = loading ?? Task.detached { Link(identity: try DeviceIdentity.loadOrCreate(in: keys), store: try PeerStore(store: keys)) }
+        let task =
+            loading
+            ?? Task.detached {
+                Link(
+                    me: ThisMac(identity: try DeviceIdentity.loadOrCreate(in: keys), store: try PeerStore(store: keys)),
+                    returns: try ReturnsWithoutConfirmation(store: keys))
+            }
         loading = task
         do {
             let loaded = try await task.value
             link = loaded
-            pairedPeers = loaded.store.all
+            pairedPeers = loaded.me.store.all
+            returnsWithoutConfirmation = loaded.returns.all
             return loaded
         } catch {
             loading = nil
@@ -213,5 +250,19 @@ public final class PeerService {
 
     private func save(_ value: Any?, for key: String) {
         defaults.set(value, forKey: key)
+    }
+
+    /// Whether anything for other Macs is in `keys`: PeerLink's items (this Mac's identity and the
+    /// Macs it paired with) or which Macs answer without confirmation. Looking, not reading (the
+    /// keychain does not ask for that). For erasing the app's data.
+    public static func keysExist(in keys: any KeyStore) throws -> Bool {
+        try PeerLinkItems.exist(in: keys) || keys.contains(ReturnsWithoutConfirmation.storeName)
+    }
+
+    /// Removes them all: the next time this Mac connects it makes a new identity, and every Mac must
+    /// be paired again.
+    public static func removeKeys(from keys: any KeyStore) throws {
+        try PeerLinkItems.remove(from: keys)
+        try keys.remove(ReturnsWithoutConfirmation.storeName)
     }
 }

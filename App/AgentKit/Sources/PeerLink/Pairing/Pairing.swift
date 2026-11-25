@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Pairs this Mac with another over a channel opened for pairing, so that each learns the other's
@@ -6,14 +5,16 @@ import Foundation
 ///
 /// The order is commit, then reveal: the initiator sends a hash of its values, the responder sends
 /// its own in the open, the initiator reveals, and the responder checks the hash. The key each side
-/// pairs with must be the one it showed in the TLS handshake. Each call takes one attempt from
-/// `window`, and the pairing must end before the window's time is up.
+/// pairs with must be the one it showed in the TLS handshake. Each pairing takes one attempt from a
+/// window (PairingWindow), and must end before the window's time is up.
 public enum Pairing {
-    /// The side whose person picked the other Mac: commits first, reveals last.
+    /// The side whose person picked the other Mac: commits first, reveals last. Its window is its
+    /// own, opened for this one attempt (the other Mac's window is the one its person opened).
     public static func initiate(
-        over channel: any PeerChannel, as identity: DeviceIdentity, named name: String, store: PeerStore,
-        window: PairingWindow
+        over channel: any PeerChannel, as identity: DeviceIdentity, named name: String, store: PeerStore
     ) async throws -> PairingCandidate {
+        let window = PairingWindow()
+        window.open(attempts: 1)
         let exchange = try PairingExchange(channel: channel, window: window)
         return try await abortingOnError(exchange) {
             let (mine, agreement) = PairingReveal.make(for: identity)
@@ -30,7 +31,7 @@ public enum Pairing {
         }
     }
 
-    /// The side that accepted the connection while its window was open.
+    /// The side that accepted the connection while its window was open: takes an attempt from it.
     public static func respond(
         over channel: any PeerChannel, as identity: DeviceIdentity, named name: String, store: PeerStore,
         window: PairingWindow

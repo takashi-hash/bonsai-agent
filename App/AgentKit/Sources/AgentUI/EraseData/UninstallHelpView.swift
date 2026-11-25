@@ -1,4 +1,4 @@
-import SwiftUI
+public import SwiftUI
 
 /// The Help menu's アンインストールのしかた (docs/uninstall.md 3.2): how to remove the app, and
 /// where its data stays when only the app went to the Trash (~/Library is hidden in the Finder,
@@ -17,7 +17,7 @@ public struct UninstallHelpView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("アンインストールのしかた").font(.title2.weight(.semibold))
-            Text("1. ［Bonsai Agent］＞［設定…］の「データ」で［アプリのデータを消す…］を押し、「すべて」を選んで消します（会話・モデル・定義ファイル・設定・ほかの Mac とつなぐ鍵）。")
+            Text("1. ［Bonsai Agent］＞［設定…］の「データ」タブで［アプリのデータを消す…］を押し、「すべて」を選んで消します（会話・モデル・定義ファイル・設定・ほかの Mac とつなぐ鍵）。")
             Button("アプリのデータを消す…") { openWindow(id: EraseDataView.windowID) }
                 .padding(.leading, 18)
             Text("2. アプリを終了し、アプリケーションフォルダから Bonsai Agent をゴミ箱に入れます。")

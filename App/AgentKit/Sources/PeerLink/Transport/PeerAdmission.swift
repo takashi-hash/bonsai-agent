@@ -1,5 +1,3 @@
-import Foundation
-
 /// Who may finish a TLS handshake with this Mac. Decided in the handshake, from the key and device
 /// id in the other side's certificate and what the connection is for; the key decides, the device
 /// id only names a known Mac whose key changed.
@@ -24,18 +22,23 @@ struct PeerAdmission: Sendable {
         if identity.isSelf(deviceID: deviceID, key: key) { return .ownDevice }
         switch purpose {
         case .acceptingSession:
-            switch store.recognize(deviceID: deviceID, key: key) {
-            case .paired: return nil
-            case .keyChanged(let peer): return .keyChanged(peer)
-            case .unknown: return .notPaired
-            }
+            return Self.refusal(store.recognize(deviceID: deviceID, key: key), unknown: .notPaired)
         case .acceptingPairing(let window):
             return window.isOpen ? nil : .pairingClosed
         case .dialingSession(let peer):
-            if key == peer.key { return nil }
-            return deviceID == peer.deviceID ? .keyChanged(peer) : .unexpectedPeer
+            return Self.refusal(PeerStore.Recognition(deviceID: deviceID, key: key, among: [peer]), unknown: .unexpectedPeer)
         case .dialingPairing:
             return nil
+        }
+    }
+
+    /// A session's refusal by what this Mac knows of the other side: `unknown` when it knows
+    /// neither its key nor its device id.
+    private static func refusal(_ recognition: PeerStore.Recognition, unknown: PeerLinkError) -> PeerLinkError? {
+        switch recognition {
+        case .paired: nil
+        case .keyChanged(let peer): .keyChanged(peer)
+        case .unknown: unknown
         }
     }
 }

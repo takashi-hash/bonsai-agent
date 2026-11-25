@@ -39,6 +39,7 @@ struct OperatePageToolTests {
             }
         }
         #expect(await site.approver.requests.map(\.detail) == ["「注文する」を押す"])
+        #expect(await site.approver.requests.map(\.reversibility) == [.irreversible])
         #expect(await site.approver.conversations == [conversation])
         #expect(turn.refusals == 1)
         #expect(site.browser.page.title == "文房具店")

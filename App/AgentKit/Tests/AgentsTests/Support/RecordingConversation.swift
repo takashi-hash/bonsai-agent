@@ -9,7 +9,7 @@ actor RecordingConversation: AgentConversation {
     private(set) var messages: [String] = []
     private(set) var turns: [TurnRecord?] = []
 
-    var sawUntrustedText: [Bool] { turns.map { $0?.sawUntrustedText ?? false } }
+    var sawUntrustedText: [Bool] { turns.map { $0?.sawText(from: .webPage) ?? false } }
 
     nonisolated func send(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         AnswerStream.run { _ in

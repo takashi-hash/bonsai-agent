@@ -3,13 +3,15 @@ import FileTools
 import Foundation
 import ToolKit
 
-/// Stands in for the model: calls one of the real file tools, then answers.
+/// Stands in for the model: says `before`, calls one of the real file tools, then answers.
 /// Lets the whole run → record → grade path be tested in milliseconds.
 struct ScriptedAgent: AgentConversation {
     let workspace: FileWorkspace
     let toolName: String?
     let arguments: [String: ToolArguments.Value]
     let answer: String
+    /// What it writes before the tool call (on the way, not what goes back to another Mac).
+    var before = ""
     /// What it reports as its history.
     var entries: [HistoryEntry] = []
 
@@ -22,6 +24,7 @@ struct ScriptedAgent: AgentConversation {
             let tools: [any AgentTool] = [
                 ListFolderTool(workspace: workspace), CreateFileTool(workspace: workspace), MoveToTrashTool(workspace: workspace),
             ]
+            if !before.isEmpty { continuation.yield(.text(before)) }
             if let toolName, let tool = tools.first(where: { $0.name == toolName }) {
                 let call = ToolInvocation(tool, arguments: arguments)
                 continuation.yield(.toolStarted(call))

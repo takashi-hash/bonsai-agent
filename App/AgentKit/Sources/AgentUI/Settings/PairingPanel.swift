@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Pairing a new Mac, in the settings' 「ほかの Mac」, as PairingState says where it is: the two ways
-/// to start, waiting (with the window's time left, or the typed address to fall back on), the code
-/// to compare (PairingCode), and what came of it.
+/// Pairing a new Mac, in the settings' 「ほかの Mac」 tab, as PairingState says where it is: the two
+/// ways to start, waiting (with the window's time left, or the typed address to fall back on), the
+/// code to compare (PairingCode), and what came of it.
 struct PairingPanel: View {
     let peers: PeerService
     @State private var address = ""

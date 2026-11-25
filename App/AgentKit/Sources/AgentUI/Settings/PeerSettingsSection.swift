@@ -1,14 +1,14 @@
 import PeerLink
 import SwiftUI
 
-/// The settings' 「ほかの Mac」: connecting to the person's other Macs on and off, this Mac's name,
-/// the Macs it paired with (with warnings for those whose key changed) and whether each one's
-/// requests go back without confirmation, and pairing a new one.
+/// What the settings' 「ほかの Mac」 tab holds: connecting to the person's other Macs on and off,
+/// this Mac's name, the Macs it paired with (with warnings for those whose key changed) and whether
+/// each one's requests go back without confirmation, and pairing a new one.
 struct PeerSettingsSection: View {
     @Bindable var peers: PeerService
 
     var body: some View {
-        Section("ほかの Mac") {
+        Section {
             Toggle("ほかの Mac とつなぐ", isOn: Binding(get: { peers.isOn }, set: { peers.turn($0) }))
             Self.note("同じネットワークにある、あなたのほかの Mac とつなぎます。オンにすると、ローカルネットワークを使ってよいか macOS が聞くので、許可してください。")
             if let problem = peers.problem {
@@ -43,7 +43,11 @@ struct PeerSettingsSection: View {
                     Text(peer.name)
                     Text("\(peer.pairedAt.formatted(date: .abbreviated, time: .omitted)) にペアリング")
                 }
-                Toggle(isOn: Binding(get: { peer.returnsWithoutConfirmation }, set: { peers.setReturnsWithoutConfirmation($0, for: peer) })) {
+                Toggle(
+                    isOn: Binding(
+                        get: { peers.returnsWithoutConfirmation.contains(peer.deviceID) },
+                        set: { peers.setReturnsWithoutConfirmation($0, for: peer) })
+                ) {
                     Text("この Mac からの依頼は確認せずに返す")
                     Text("モデルの答えと、依頼のフォルダ（received の中）に作ったファイルを、あなたが見る前に送ります。")
                 }

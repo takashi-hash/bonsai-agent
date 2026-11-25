@@ -31,6 +31,6 @@ struct PageTextMarkingTests {
         defer { site.stop() }
         let turn = TurnRecord()
         try await ToolCallContext.$turn.withValue(turn) { try await call.run(site) }
-        #expect(turn.sawUntrustedText)
+        #expect(turn.sawText(from: .webPage))
     }
 }

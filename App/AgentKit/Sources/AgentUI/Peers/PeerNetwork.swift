@@ -4,7 +4,7 @@ import PeerLink
 /// The network under PeerService, PairingFlow and the requests this Mac sends (PeerDialer):
 /// PeerLink's listener, browser and dialing in the app (`live`); stand-ins in the tests, which pass
 /// channels in memory instead.
-public struct PeerNetwork: Sendable {
+struct PeerNetwork: Sendable {
     /// A listener that started: the connections it lets in, its port, and how to stop it.
     struct Listening: Sendable {
         let incoming: AsyncStream<PeerListener.Incoming>
@@ -24,9 +24,9 @@ public struct PeerNetwork: Sendable {
     var addresses: @MainActor (UInt16) -> [String]
 
     /// On every interface, advertised over Bonjour.
-    public static let live = PeerNetwork(
+    static let live = PeerNetwork(
         listen: { identity, store, window in
-            let listener = try PeerListener(identity: identity, store: store, window: window, place: .network)
+            let listener = try PeerListener(identity: identity, store: store, window: window)
             do {
                 let port = try await listener.start()
                 return Listening(incoming: listener.incoming, port: port.rawValue) { listener.stop() }

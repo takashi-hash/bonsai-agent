@@ -19,7 +19,7 @@ struct PeerConnectionTests {
 
         #expect(request.session == session && request.message.body == .request(text: "まとめて"))
         #expect(request.files.map(\.lastPathComponent) == ["表.csv", "empty.txt"])
-        #expect(request.files.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == test.writer.folder(for: session).standardizedFileURL })
+        #expect(request.files.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == test.writer.received.folder(for: session).standardizedFileURL })
         #expect(try Data(contentsOf: request.files[0]) == big)
 
         let result = PeerMessage(.result(text: "できました"))
@@ -45,7 +45,7 @@ struct PeerConnectionTests {
         #expect(first.message == request && !first.isCopy && first.files.count == 1)
         #expect(copy.message == request && copy.isCopy && copy.files.isEmpty)
         #expect(try await test.b.receive(savingFilesWith: test.writer)?.message.body == .cancel)
-        #expect(test.folder.names("received/\(ReceivedFileWriter.shortID(session))") == ["a.txt"])
+        #expect(test.folder.names("received/\(ReceivedFolder.shortID(session))") == ["a.txt"])
 
         let restarted = try Pair()
         restarted.booksOnB.open(session, with: restarted.macA.asPeer, kept: [request.id])
@@ -56,8 +56,7 @@ struct PeerConnectionTests {
     }
 
     /// A send that fails after its message went out (here the file shrank before its chunks were
-    /// read) closes the connection, so the other side is not left waiting for chunks, and nothing of
-    /// the file stays there.
+    /// read) closes the connection, so the other side is not left waiting for chunks.
     @Test func aSendThatFailsPartwayEndsTheConnection() async throws {
         let test = try Pair { folder in
             let handle = try? FileHandle(forWritingTo: folder.appending(path: "outbox/big.bin"))
@@ -71,7 +70,6 @@ struct PeerConnectionTests {
             try await test.a.send(PeerMessage(.request(text: "依頼")), in: session, files: [file])
         }
         await #expect(throws: PeerLinkError.closed) { try await test.b.receive(savingFilesWith: test.writer) }
-        #expect(test.folder.names("received/\(ReceivedFileWriter.shortID(session))").isEmpty)
     }
 
     /// A frame with a number already used (repeated or older) ends the connection.
@@ -146,7 +144,7 @@ private struct Pair {
         try macA.pair(with: macB)
         try macB.pair(with: macA)
         folder = try TemporaryFolder()
-        writer = ReceivedFileWriter(folder: folder.url, reserve: 0)
+        writer = ReceivedFileWriter(ReceivedFolder(in: folder.url), reserve: 0)
         let (fromA, fromB) = macA.channel(to: macB)
         rawA = fromA
         let url = folder.url

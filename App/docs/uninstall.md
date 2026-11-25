@@ -34,7 +34,7 @@
 
 ### 3.1 アプリの中に「アプリのデータを消す…」を置く
 
-設定の画面（［Bonsai Agent］＞［設定…］、⌘,）の「データ」に置く。Mac でデータを消したい人が最初に探すのは設定の画面なので（Safari の「Web サイトのデータを削除」も設定にある）。開くと、消す範囲を 3 つから選び、何をどれだけ消すかの一覧を見てから実行する。
+設定の画面（［Bonsai Agent］＞［設定…］、⌘,）の「データ」タブに置く。Mac でデータを消したい人が最初に探すのは設定の画面なので（Safari の「Web サイトのデータを削除」も設定にある）。開くと、消す範囲を 3 つから選び、何をどれだけ消すかの一覧を見てから実行する。
 
 1. **モデルだけ**（8.0 GB）: ディスクを空けたいとき。次に起動すると、モデルの案内の画面が出る
 2. **会話と一時データ**: 会話・書き換え前の写し・キャッシュ・ブラウザのデータ・ほかの Mac とつなぐ鍵（キーチェーン）。定義ファイルと設定、モデルは残す。個人情報を Mac から消したいときや、この Mac を人に渡す前
@@ -49,7 +49,7 @@
 - **アプリが作ったものだけを消す**: ライブラリのフォルダを丸ごと消さず、2. の表の場所だけを消す。モデルは、標準の場所ならパックのフォルダを丸ごと（README や `runtime/` も）、本人が選んだフォルダならパックのファイルだけを消す。本人が自分で置いたファイルは残し、「ほかに置いたファイルは残しました（2 件）」と伝える
 - **作業フォルダには触れない**（2. の「消さないもの」）
 - **ブラウザのデータと通信のキャッシュは、システムの消し方で消したうえでフォルダも消す**: WebKit の `removeData` は、検索の履歴などのファイルを残す（2026-10-19 に確かめた）
-- **ほかの Mac とつなぐ鍵は「会話と一時データ」から消す**: この鍵を持っていれば、ペアリングした Mac に「この Mac」としてつながれるので、Mac を人に渡す前に消す範囲に入れる。キーチェーンの項目であってファイルではないので、一覧では場所を「ログインキーチェーンの項目」とだけ出し、キーチェーンの API（`PeerLinkItems`）だけで消す（ファイルとして消す道を作らない。ログインキーチェーンのファイルには、ほかのパスワードも入っている）。あるかどうかは中身を読まずに見る（アドホック署名ではビルドし直すたびに別のアプリと見なされ、中身を読むと macOS が許可を聞くため）。消した後は、次にオンにしたとき新しい身元を作り、どの Mac ともペアリングし直しになる
+- **ほかの Mac とつなぐ鍵は「会話と一時データ」から消す**: この鍵を持っていれば、ペアリングした Mac に「この Mac」としてつながれるので、Mac を人に渡す前に消す範囲に入れる。キーチェーンの項目であってファイルではないので、一覧では場所を「ログインキーチェーンの項目」とだけ出し、キーチェーンの API（`PeerService.removeKeys`: PeerLink の `PeerLinkItems` と、確認せずに返す Mac の項目）だけで消す（ファイルとして消す道を作らない。ログインキーチェーンのファイルには、ほかのパスワードも入っている）。あるかどうかは中身を読まずに見る（アドホック署名ではビルドし直すたびに別のアプリと見なされ、中身を読むと macOS が許可を聞くため）。消した後は、次にオンにしたとき新しい身元を作り、どの Mac ともペアリングし直しになる
 - **設定は、終了するときにもう一度消す**: 消した後に開いていたウインドウの位置を、macOS が設定に書き戻すため（`AppDataEraser.finish`、`AppDelegate.applicationWillTerminate`）
 - **消した後はアプリを終了する**: 読み込んだモデルや開いている会話が、消したファイルを指したままにならないように。「すべて」のときは「アプリをゴミ箱に入れれば、アンインストールは終わりです」と伝える
 
@@ -63,8 +63,8 @@
 
 ## 4. 部品
 
-- AgentApp: `AppDataEraser`（2. の場所を知っていて、範囲ごとに一覧を作り、消す。ライブラリのフォルダは `LibraryFolder`、モデルは `ModelFolderStorage`（選んだフォルダからはパックのファイルだけを消す）、定義のフォルダ名は `DefinitionKind`、設定は `UserDefaults.removePersistentDomain`、ブラウザは `WebBrowser.removeSiteData`（`WKWebsiteDataStore`）、通信のキャッシュは `URLCache`、ほかの Mac とつなぐ鍵は PeerLink の `PeerLinkItems`（キーチェーンの置き場所は `Composition.peerKeys`、サービス名はライブラリのフォルダから作る `LibraryFolder.keychainService`））。消した後は、終了のときに会話の計算結果を書き戻さない（`Composition.saveForQuit`）。テストは `Tests/AgentAppTests`
-- AgentUI: `EraseDataView`（範囲を選び、一覧を見せ、確かめる画面。別のウインドウ）（設定の画面の「データ」から開く）、範囲と一覧の型（`DataScope`・`DataItem`・`ErasureResult`）、AgentApp が満たす `AppDataErasing`
+- AgentApp: `AppDataEraser`（2. の場所を知っていて、範囲ごとに一覧を作り、消す。ライブラリのフォルダは `LibraryFolder`、モデルは `ModelFolderStorage`（選んだフォルダからはパックのファイルだけを消す）、定義のフォルダ名は `DefinitionKind`、設定は `UserDefaults.removePersistentDomain`、ブラウザは `WebBrowser.removeSiteData`（`WKWebsiteDataStore`）、通信のキャッシュは `URLCache`、ほかの Mac とつなぐ鍵は `PeerService.removeKeys`（PeerLink の `PeerLinkItems` と、確認せずに返す Mac の項目。キーチェーンの置き場所は `Composition.peerKeys`、サービス名はライブラリのフォルダから作る `LibraryFolder.keychainService`））。消した後は、終了のときに会話の計算結果を書き戻さない（`Composition.saveForQuit`）。テストは `Tests/AgentAppTests`
+- AgentUI: `EraseDataView`（範囲を選び、一覧を見せ、確かめる画面。別のウインドウ）（設定の画面の「データ」タブから開く）、範囲と一覧の型（`DataScope`・`DataItem`・`ErasureResult`）、AgentApp が満たす `AppDataErasing`
 - 消す処理は、会話が回答中・定型処理が実行中・会話の整理中のときは始めない（チャットが `ConversationList.isWorking` で伝え、消すボタンが押せなくなる）
 
 ## 5. 確かめ方

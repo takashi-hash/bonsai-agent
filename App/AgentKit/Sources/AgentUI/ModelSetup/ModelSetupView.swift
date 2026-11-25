@@ -21,7 +21,7 @@ struct ModelSetupView: View {
                     download
                 }
                 option(symbol: "laptopcomputer.and.arrow.down", title: "別の Mac からコピーする") {
-                    Text("別の Mac では、［Bonsai Agent］＞［設定…］の「モデル」で［Finder で表示］を押すと「\(setup.pack.name)」フォルダが出ます。それを USB メモリなどで運び、［置き場所を開く］で開くフォルダに入れてください。入れ終わると自動で始まります。")
+                    Text("別の Mac では、［Bonsai Agent］＞［設定…］の「一般」タブの「モデル」で［Finder で表示］を押すと「\(setup.pack.name)」フォルダが出ます。それを USB メモリなどで運び、［置き場所を開く］で開くフォルダに入れてください。入れ終わると自動で始まります。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     Button("置き場所を開く") { openModels() }

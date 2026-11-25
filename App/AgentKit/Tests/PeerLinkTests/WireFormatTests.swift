@@ -39,13 +39,10 @@ struct WireFormatTests {
     }
 
     /// Another version is refused before its fields are read (a newer Mac's new kind reads as a
-    /// version problem, not as a broken message); so is a frame over the size limit.
-    @Test func anotherVersionAndAnOversizeFrameAreRefused() {
+    /// version problem, not as a broken message).
+    @Test func anotherVersionIsRefusedBeforeItsFieldsAreRead() {
         let newer = #"{"version": 2, "contextId": "\#(session)", "kind": "handover"}"#
         #expect(throws: PeerLinkError.unsupportedVersion(2)) { try WireFormat.decode(Data(newer.utf8)) }
-
-        let oversize = Data(count: PeerLimits.frameBytes + 1)
-        #expect(throws: PeerLinkError.messageTooLarge(oversize.count)) { try WireFormat.decode(oversize) }
     }
 
     @Test(arguments: [

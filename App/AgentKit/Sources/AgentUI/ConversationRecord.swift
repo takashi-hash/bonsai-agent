@@ -1,5 +1,5 @@
-import AgentCore
-import Foundation
+public import AgentCore
+public import Foundation
 
 /// One conversation as the app keeps it: what the screen shows and what the model saw, so it can
 /// be read again and, from the history, continued; for one tied to another Mac, the sessions too.

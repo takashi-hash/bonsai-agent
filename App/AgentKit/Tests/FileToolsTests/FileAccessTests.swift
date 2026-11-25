@@ -40,6 +40,22 @@ struct FileAccessTests {
         #expect(await fileError { try await access.checkChangeable(test.url("note.txt"), action: "作る", kind: .adds) } == .symbolicLink("note.txt"))
     }
 
+    /// Only a file the working folders hold may go to another Mac, never through a link, even where
+    /// the rest of the home folder can be read; a path that names no file is only a word.
+    @Test func onlyFilesInTheWorkingFoldersMayGoToAnotherMac() async throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
+        for path in ["notes/a.txt", "~/other/b.txt"] { try test.write(path, "中身") }
+        try FileManager.default.createSymbolicLink(at: test.url("link"), withDestinationURL: test.other)
+        let workspace = test.workspace
+
+        #expect(try await workspace.fileToSend("notes/a.txt") == test.url("notes/a.txt"))
+        #expect(try await workspace.fileToSend("notes") == nil)
+        #expect(try await workspace.fileToSend("notes/none.txt") == nil)
+        #expect(await fileError { try await workspace.fileToSend("~/other/b.txt") } == .outsideWorkingFolders("~/other/b.txt"))
+        #expect(await fileError { try await workspace.fileToSend("link/b.txt") } == .symbolicLink("link"))
+    }
+
     @Test func changesInsideTheWorkingFoldersWithoutAsking() async throws {
         let test = try TestWorkspace()
         defer { test.remove() }
@@ -55,6 +71,7 @@ struct FileAccessTests {
         try await access.checkChangeable(test.url("~/other/new/a.txt"), action: "作る", kind: .adds)
         try await access.checkChangeable(test.url("~/other/b.txt"), action: "作る", kind: .adds)
         #expect(await test.approver.requests.map(\.target) == ["~/other"])
+        #expect(await test.approver.requests.map(\.reversibility) == [.irreversible], "the folder stays one for later conversations")
         #expect(await test.folders.current().map(\.lastPathComponent) == ["work", "other"])
     }
 
@@ -88,7 +105,9 @@ struct FileAccessTests {
                 #expect(await fileError { try await access.checkChangeable(test.url("todo.txt"), action: "ゴミ箱に移す", kind: .removes) } == .changeRefused("todo.txt", after: .webPage))
             }
         }
-        #expect(await test.approver.requests.map(\.action) == ["ウェブページを読んだ後の変更"])
+        #expect(await test.approver.requests.map(\.reason) == ["ウェブページを読んだ後の変更"])
+        #expect(await test.approver.requests.map(\.action) == ["ゴミ箱に移す"], "what will be done, as on every card")
+        #expect(await test.approver.requests.map(\.reversibility) == [.reversible], "元に戻す takes a change back")
         #expect(turn.refusals == 1)
     }
 
@@ -108,7 +127,7 @@ struct FileAccessTests {
                 #expect(await fileError { try await access.checkChangeable(test.url("new.txt"), action: "作る", kind: .adds) } == .changeRefused("new.txt", after: .otherMac))
             }
         }
-        #expect(await test.approver.requests.map(\.action) == ["ほかの Mac から来た文の後の変更"])
+        #expect(await test.approver.requests.map(\.reason) == ["ほかの Mac から来た文の後の変更"])
     }
 
     /// The own folder (a request's `received/<short id>/`) only spares cards, it never widens the

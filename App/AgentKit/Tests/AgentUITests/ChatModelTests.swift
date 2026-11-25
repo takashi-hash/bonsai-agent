@@ -287,6 +287,25 @@ struct ChatModelTests {
         await run?.value
     }
 
+    /// What an answer's tools, or a procedure's, had approved without asking (as the person chose)
+    /// shows in its conversation as a notice after the rows so far: after the call that asked.
+    @Test func whatWasApprovedWithoutAskingShowsAsANotice() async throws {
+        let approvals = ApprovalCenter { .approveEverything }
+        let model = ChatModel(procedures: ScriptedProcedures(asks: approvals), approvals: approvals) { _ in
+            ScriptedConversation(events: SampleEvents.answerWithTool, asks: approvals)
+        }
+        await model.begin()
+
+        model.input = "memo.txt を作って"
+        await model.send()?.value
+        #expect(model.messages.map(\.kind) == [.user, .tool(running: false), .notice(isError: false), .assistant])
+        #expect(model.messages[2].text == "自動で許可: 書き換え（memo.txt）")
+
+        await model.runProcedure(Self.report, inputs: [:])?.value
+        #expect(model.messages.last?.text == "自動で許可: 作業フォルダに追加（~/Desktop）")
+        #expect(approvals.pending.isEmpty)
+    }
+
     /// Text is shown in batches: what came since the last one is still shown when the answer is stopped.
     @Test func stopKeepsTheTextThatWasNotShownYet() async throws {
         let sent = SentMessages()
@@ -391,8 +410,9 @@ struct ChatModelTests {
         let sent = SentMessages()
         let studio = try TestMac("Studio").asPeer
         let conversations = ConversationList()
-        let asking = PeerAsking(requests: OutgoingRequests(conversations: conversations)) { [studio] }
-        let model = ChatModel(conversations: conversations, asking: asking) { _ in
+        let requests = OutgoingRequests(conversations: conversations, shown: \.path) { _ in }
+        let asking = PeerAsking(requests: requests) { [studio] }
+        let model = ChatModel(conversations: conversations, asking: asking, outgoingRequests: requests) { _ in
             ScriptedConversation(events: [.text("はい"), .finished(TurnStats(seconds: 0.5, passes: []))], received: sent)
         }
         await model.begin()
@@ -414,9 +434,7 @@ struct ChatModelTests {
 
         model.input = "ありがとう"
         await model.send()?.value
-        let messages = await sent.all
-        #expect(messages.count == 1)
-        #expect(messages.first?.hasPrefix("［ユーザーが Studio に依頼しました: ") == true && messages.first?.hasSuffix("］\nありがとう") == true)
+        #expect(await sent.all == [AskingNote.request(to: "Studio", task: session.task) + "\nありがとう"])
     }
 
     /// Once a reply from the other Mac came, the conversation's answers run in peer mode, the
@@ -426,11 +444,11 @@ struct ChatModelTests {
         let handovers = PeerModes()
         let studio = try TestMac("Studio").asPeer
         let conversations = ConversationList()
-        let requests = OutgoingRequests(conversations: conversations)
+        let requests = OutgoingRequests(conversations: conversations, shown: \.path) { _ in }
         let stats = TurnStats(seconds: 1, passes: [PassStats(cachedPromptTokens: 1_800, newPromptTokens: 200, generatedTokens: 50)])
         let model = ChatModel(
             conversations: conversations, compaction: Compaction(limit: 2_050, compactor: ScriptedCompactor(result: [], asked: handovers)),
-            asking: PeerAsking(requests: requests) { [studio] }
+            asking: PeerAsking(requests: requests) { [studio] }, outgoingRequests: requests
         ) { _ in ScriptedConversation(events: [.text("はい"), .finished(stats)], seen: seen) }
         await model.begin()
         model.input = "@mac:Studio まとめて"

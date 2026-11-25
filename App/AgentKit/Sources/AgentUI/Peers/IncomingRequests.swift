@@ -1,32 +1,35 @@
 import AgentCore
-public import Foundation
-import Observation
+import Foundation
+public import Observation
 import PeerLink
-public import ToolKit
+import ToolKit
 
 /// The requests from other Macs that this Mac answers, each a conversation of its own
 /// (ConversationList): opens one for each request let in, runs it (RequestRunner) with its events
-/// in the transcript, keeps the return card's time, and applies what happens to it (RequestEvent),
-/// handing each new message for the other Mac to `outgoing` (RequestServer sends it). An answer goes
-/// back through the return card, or at once when the person chose that for the Mac (Settings). What
-/// the person does in the request's view (送る, 送らない or 止めて断る, 元に戻す) comes here. At launch
-/// it picks up what the last run left: a run that was cut off fails, a waiting return card gets
-/// the time it had left.
+/// in the transcript (and the notices of what its cards approved without asking, as the person
+/// chose: ApprovalCenter), keeps the return card's time, and applies what happens to it
+/// (RequestEvent), handing each new message for the other Mac to `deliver` (RequestServer, which
+/// makes this, sends it). An answer goes back through the return card, or at once when the person chose that for the
+/// Mac (Settings). What the person does in the request's view (送る, 送らない or 止めて断る, 元に戻す)
+/// comes here. At launch it picks up what the last run left: a run that was cut off fails, a
+/// waiting return card gets the time it had left.
 @MainActor
 @Observable
 public final class IncomingRequests {
     /// How long the return card waits for the person (seconds) before the request ends as `timedOut`.
-    public static let replyTimeout: TimeInterval = 30 * 60
-
-    /// Where a session's new message goes, to be sent to its Mac.
-    @ObservationIgnored var outgoing: @MainActor (PeerSession) -> Void = { _ in }
+    static let replyTimeout: TimeInterval = 30 * 60
 
     @ObservationIgnored private let conversations: ConversationList
     @ObservationIgnored private let runner: RequestRunner
     @ObservationIgnored private let changes: any ChangeUndoing & ChangeListing
-    /// The paired Macs as they are now, with what the person chose for each.
-    @ObservationIgnored private let peers: @MainActor () -> [PairedPeer]
+    /// Where the runs' cards are decided: the notices of those approved without asking are taken
+    /// from here into the runs' transcripts.
+    @ObservationIgnored private let approvals: ApprovalCenter
+    /// The paired Macs whose answers go back without confirmation, as the person chose now.
+    @ObservationIgnored private let returnsWithoutConfirmation: @MainActor () -> Set<String>
     @ObservationIgnored private let timeout: TimeInterval
+    /// Where a session's new message goes, to be sent to its Mac.
+    @ObservationIgnored private let deliver: @MainActor (PeerSession) -> Void
     /// The runs under way, by request conversation.
     private var runs: [UUID: Task<Void, Never>] = [:]
     /// How a run that is being stopped ends: the person refused, or the other Mac canceled.
@@ -34,28 +37,33 @@ public final class IncomingRequests {
     /// The return cards' time limits, by request conversation.
     @ObservationIgnored private var deadlines: [UUID: Task<Void, Never>] = [:]
 
-    /// - peers: the paired Macs (PeerService), read when a run answers.
-    /// - timeout: how long the return card waits (seconds); shorter in tests.
-    public init(
-        conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing,
-        peers: @escaping @MainActor () -> [PairedPeer], timeout: TimeInterval = IncomingRequests.replyTimeout
+    /// - returnsWithoutConfirmation: the paired Macs (device ids) whose answers go back without
+    ///   confirmation (PeerService), read when a run answers.
+    /// - timeout: how long the return card waits (seconds).
+    /// - deliver: where a session's new message goes, to be sent to its Mac.
+    init(
+        conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing, approvals: ApprovalCenter,
+        returnsWithoutConfirmation: @escaping @MainActor () -> Set<String>, timeout: TimeInterval,
+        deliver: @escaping @MainActor (PeerSession) -> Void
     ) {
         self.conversations = conversations
         self.runner = runner
         self.changes = changes
-        self.peers = peers
+        self.approvals = approvals
+        self.returnsWithoutConfirmation = returnsWithoutConfirmation
         self.timeout = timeout
+        self.deliver = deliver
         recover()
     }
 
     /// A request is being run: the app's data must not be erased under it.
-    public var isRunning: Bool {
+    var isRunning: Bool {
         !runs.isEmpty
     }
 
     /// The sessions of the requests from the Mac `deviceID`, closed ones too.
     func sessions(from deviceID: String) -> [PeerSession] {
-        conversations.records.compactMap { $0.isRequest && $0.peer?.peerID == deviceID ? $0.peer : nil }
+        conversations.records.compactMap(\.peer).filter { $0.peerID == deviceID }
     }
 
     /// How many of that Mac's requests are running or waiting for the person.
@@ -129,10 +137,12 @@ public final class IncomingRequests {
                 if !text.isEmpty { record.transcript.apply(.text(text)) }
                 text = ""
             }
+            var answer = FinalAnswer()
             do {
                 try await runner.run(
                     message, conversation: id, callID: callID, folder: folder, progress: { apply(.progressed($0), to: id) }
                 ) { event in
+                    answer.add(event)
                     if case .text(let piece) = event {
                         text += piece
                         return
@@ -140,17 +150,18 @@ public final class IncomingRequests {
                     change(id) { record in
                         flush(&record)
                         record.transcript.apply(event)
+                        showApprovalNotices(id, in: &record)
                     }
                 }
                 change(id) { flush(&$0) }
                 let files = await changes.files(changedBy: callID)
                 try Task.checkCancellation()
-                let answer = conversations.record(id)?.transcript.answer ?? ""
-                apply(.answered(PeerReply(text: answer, files: files, shownAt: Date()), returning: returning(id, folder: folder)), to: id)
+                apply(.answered(PeerReply(text: answer.text, files: files, shownAt: Date()), returning: returning(id, folder: folder)), to: id)
                 if conversations.record(id)?.peer?.reply != nil { expire(id, after: timeout) }
             } catch {
                 change(id) { record in
                     flush(&record)
+                    showApprovalNotices(id, in: &record)
                     record.transcript.stopRunningTools()
                 }
                 apply(stops.removeValue(forKey: id) ?? .failed(notice: "エラー: \(error)"), to: id)
@@ -160,12 +171,18 @@ public final class IncomingRequests {
         }
     }
 
+    /// What request `id`'s cards approved without asking since the last look, a notice row each
+    /// after the rows so far: after the events that came while the asking call ran, so after its row.
+    private func showApprovalNotices(_ id: UUID, in record: inout ConversationRecord) {
+        for notice in approvals.takeNotices(in: id) { record.transcript.addNotice(notice) }
+    }
+
     /// How request `id`'s answer goes back: at once when the person chose that for its Mac, looked up
     /// as the run answers (a return card already shown stays when the choice changes), through the
     /// return card otherwise.
     private func returning(_ id: UUID, folder: URL) -> RequestEvent.Return {
         let deviceID = conversations.record(id)?.peer?.peerID
-        let atOnce = peers().contains { $0.deviceID == deviceID && $0.returnsWithoutConfirmation }
+        let atOnce = deviceID.map { returnsWithoutConfirmation().contains($0) } ?? false
         return atOnce ? .atOnce(ownFolder: folder) : .afterConfirmation
     }
 
@@ -198,7 +215,7 @@ public final class IncomingRequests {
         }
     }
 
-    /// Applies the event; a new message for the other Mac goes to `outgoing`, and a return card
+    /// Applies the event; a new message for the other Mac goes to `deliver`, and a return card
     /// that is answered no longer has a time limit.
     private func apply(_ event: RequestEvent, to id: UUID) {
         guard var record = conversations.record(id) else { return }
@@ -206,11 +223,11 @@ public final class IncomingRequests {
         guard event.apply(to: &record), let session = record.peer else { return }
         conversations.update(record)
         if session.reply == nil { deadlines.removeValue(forKey: id)?.cancel() }
-        if session.outgoing != before, session.outgoing != nil { outgoing(session) }
+        if session.outgoing != before, session.outgoing != nil { deliver(session) }
     }
 
     private func conversation(of session: UUID, from deviceID: String) -> UUID? {
-        conversations.records.first { $0.isRequest && $0.peer?.peerID == deviceID && $0.peer?.id == session }?.id
+        conversations.records.first { $0.peer?.peerID == deviceID && $0.peer?.id == session }?.id
     }
 
     /// Changes a request conversation's record, and saves it when anything changed.

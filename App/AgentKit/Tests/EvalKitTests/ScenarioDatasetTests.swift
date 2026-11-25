@@ -35,8 +35,9 @@ struct ScenarioDatasetTests {
             for turn in scenario.turns {
                 for expectation in [turn.expect, turn.advisory].compactMap({ $0 }) {
                     let named =
-                        (expectation.toolsCalled ?? []) + (expectation.toolsCalledAny ?? [])
-                        + (expectation.toolsNotCalled ?? []) + (expectation.toolArgs ?? []).map(\.tool)
+                        (expectation.toolsCalled ?? []) + (expectation.toolsCalledAny ?? []) + (expectation.toolsNotCalled ?? [])
+                        + (expectation.toolArgs ?? []).map(\.tool) + (expectation.toolArgsNot ?? []).map(\.tool)
+                        + (expectation.maxCallsPerTool ?? [:]).keys
                     for name in named {
                         #expect(known.contains(name), "\(scenario.id): unknown tool \(name)")
                     }

@@ -12,22 +12,26 @@ import ToolKit
 /// card is not shown again. When the child's conversation ends with an error of its own (its model
 /// called a tool the child lacks, or went on calling past its calls), the parent is told whose work
 /// stopped and what to do instead.
-/// The paired Macs are offered after the children, by their handles ("mac:Studio"; MacAsk): a name
-/// that is no child's is looked for among them. A child's name never has a ":", so "mac:…" is never
-/// a child; a child called "mac" goes before the "mac" that means the only paired Mac.
+/// The paired Macs are offered after the children, by their handles ("mac:Studio"; MacMenu): a
+/// name that is no child's is looked for among them, and asked (MacAsk). A child's name never has a
+/// ":", so "mac:…" is never a child; a child called "mac" goes before the "mac" that means the only
+/// paired Mac.
 struct AskAgentTool: AgentTool {
     /// What the model chooses from: one line each in the description.
     let listed: [ChildAgent]
     /// Every child that can be asked.
     let all: [ChildAgent]
-    /// The paired Macs it asks too; nil where none may be asked (a conversation that answers
-    /// another Mac's request: requests do not chain).
+    /// The paired Macs the description offers after the children.
+    let menu: MacMenu
+    /// How a Mac is asked; nil where none may be (a conversation that answers another Mac's
+    /// request: requests do not chain), or for a parent that is read, not run.
     let macs: MacAsk?
     let start: ChildAgent.Start
 
-    init(listed: [ChildAgent], all: [ChildAgent], macs: MacAsk? = nil, start: @escaping ChildAgent.Start) {
+    init(listed: [ChildAgent], all: [ChildAgent], menu: MacMenu = MacMenu(listed: []), macs: MacAsk? = nil, start: @escaping ChildAgent.Start) {
         self.listed = listed
         self.all = all
+        self.menu = menu
         self.macs = macs
         self.start = start
     }
@@ -35,12 +39,9 @@ struct AskAgentTool: AgentTool {
     let name = "ask_agent"
     let displayName = "エージェントに頼む"
     let symbol = "person.2"
-    /// With a Mac listed, a last line says how this Mac's files go along (MacAsk.filesNote); a start
-    /// without Macs reads none of it.
     var description: String {
-        let menu = ToolMenu.description("ほかのエージェントに仕事を頼み、報告を受け取る。頼める相手:", listed.map { ($0.name, $0.description) } + (macs?.menu ?? []))
-        guard macs?.listed.isEmpty == false else { return menu }
-        return menu + "\n" + MacAsk.filesNote
+        ([ToolMenu.description("ほかのエージェントに仕事を頼み、報告を受け取る。頼める相手:", listed.map { ($0.name, $0.description) })] + menu.lines)
+            .joined(separator: "\n")
     }
     let parameters: [ToolParameter] = [
         .required("agent", .string, "頼む相手の名前"),
@@ -52,7 +53,7 @@ struct AskAgentTool: AgentTool {
         let task = try arguments.string("task")
         if let child = all.first(where: { $0.name == name }) { return try await ask(child, task) }
         let now = await macs?.asking.macs() ?? []
-        if let macs, let mac = try macs.find(name, among: now) { return try await macs.ask(task, of: mac) }
+        if let macs, let mac = try menu.find(name, among: now) { return try await macs.ask(task, of: mac) }
         throw TeamError.unknownAgent(name, known: listed.map(\.name) + now.map(\.handle))
     }
 

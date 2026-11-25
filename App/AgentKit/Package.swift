@@ -40,8 +40,10 @@ let package = Package(
         .target(name: "WebTools", dependencies: ["ToolKit"]),
         .target(name: "CommandTools", dependencies: ["ToolKit", "AgentFiles"]),
         .target(name: "MCPTools", dependencies: ["ToolKit", "AgentFiles"]),
-        // System frameworks only (Network, Security, CryptoKit, CommonCrypto); no UI and no agent.
-        .target(name: "PeerLink"),
+        // System frameworks (Network, Security, CryptoKit, CommonCrypto), and ToolKit only for the
+        // note brackets (NoteBrackets) in received files' names and the timed wait for Bonjour's
+        // first list (AsyncSequence.first(within:)); no UI and no agent.
+        .target(name: "PeerLink", dependencies: ["ToolKit"]),
         .target(
             name: "AgentCore",
             dependencies: [
@@ -60,9 +62,13 @@ let package = Package(
             name: "Agents", dependencies: ["AgentCore", "FileTools", "WebTools", "CommandTools", "MCPTools", "ToolKit", "AgentFiles"],
             // The agents and skills that come with the app, in the same layout as the person's folder.
             resources: [.copy("BuiltIn")]),
-        .target(name: "AgentUI", dependencies: ["AgentCore", "PeerLink", "ToolKit", "AgentFiles"]),
-        // PeerLink only for where the files another Mac sends land (ReceivedFileWriter) and its limits,
-        // so a scenario's scripted Mac matches the app.
+        .target(
+            name: "AgentUI", dependencies: ["AgentCore", "PeerLink", "ToolKit", "AgentFiles"],
+            // As in AgentCore: imports are internal unless written `public import`, so the public API
+            // says which modules it shows.
+            swiftSettings: [.enableUpcomingFeature("InternalImportsByDefault")]),
+        // PeerLink only for where the files another Mac sends land (ReceivedFolder), the names they
+        // get (NameCleaner) and its limits, so a scenario's scripted Mac matches the app.
         .target(
             name: "EvalKit", dependencies: ["AgentCore", "FileTools", "WebTools", "PeerLink", "ToolKit", "DocumentFixtures", "AgentFiles"]),
         // 3
@@ -87,8 +93,8 @@ let package = Package(
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "AgentCore", "FileTools", "MCPTools", "ToolKit", "AgentFiles"]),
         .testTarget(
             name: "AgentUITests", dependencies: ["AgentUI", "AgentCore", "PeerLink", "ToolKit", "AgentFiles"],
-            // A conversation saved in an earlier format (found from #filePath, not a resource).
-            exclude: ["Support/conversation-2026-11.json"]),
+            // Conversations saved by earlier builds (found from #filePath, not resources).
+            exclude: ["Support/conversation-2026-11.json", "Support/conversation-asked-2026-11.json"]),
         .testTarget(name: "AgentAppTests", dependencies: ["AgentApp", "AgentUI", "AgentCore", "PeerLink", "AgentFiles"]),
         // Agents (the same layer as EvalKit) only for ScenarioDatasetTests, which checks the scenario
         // files against the tools the shipped agents have.

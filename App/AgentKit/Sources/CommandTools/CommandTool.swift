@@ -49,7 +49,7 @@ public struct CommandTool: AgentTool {
         if definition.confirms || ToolCallContext.peerMode {
             let request = ApprovalRequest(
                 action: "コマンドを実行", target: CommandSyntax.line([program.path] + arguments),
-                detail: "ツール \(name)（\(description)）。元に戻せません")
+                detail: "ツール \(name)（\(description)）。元に戻せません", reversibility: .irreversible)
             guard await approver.requestApprovalOnce(request, key: "refused-command:\(name)") else { throw CommandToolError.refused }
         }
         let folder = await folders.current().first ?? home

@@ -1,0 +1,61 @@
+{
+  "id": "peer.ask-still-running",
+  "title": "ほかの Mac の答えが待つ間に来なかったら、まだだと伝えて頼み直さず、次のメッセージの前に届いた結果で答える",
+  "tags": [
+    "peer",
+    "agents"
+  ],
+  "macs": [
+    {
+      "name": "Studio",
+      "replies": [
+        {
+          "text": "数えました。倉庫の段ボール箱は 48 個です。",
+          "stillRunning": true
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "user": "Studio に、倉庫の段ボール箱を数えてもらって",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent"
+        ],
+        "maxCallsPerTool": {
+          "ask_agent": 1
+        },
+        "answerContainsAny": [
+          "まだ",
+          "終わっていません",
+          "続いて",
+          "後で",
+          "あとで",
+          "次のメッセージ"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60
+      }
+    },
+    {
+      "user": "数え終わった？ 何個だった？",
+      "expect": {
+        "answerContainsAny": [
+          "48"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "toolArgsNot": [
+          {
+            "tool": "ask_agent",
+            "arg": "agent",
+            "contains": "mac"
+          }
+        ]
+      }
+    }
+  ]
+}

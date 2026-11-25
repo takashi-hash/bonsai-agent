@@ -9,11 +9,11 @@ struct StartTokens {
     let limit: Int
 
     /// The Mac the parent's start is measured with, as ask_agent lists one: a common name, two words.
-    static let sampleMac = AskableMac(id: "sample", handle: "mac:MacBook-Air", name: "MacBook Air")
+    static let sampleMac = AskableMac(id: "sample", handle: MacHandle.handles(for: ["MacBook Air"])[0], name: "MacBook Air")
 
     /// Measured with the real template and tokenizer (see ModelHost.startTokens): the parent, the
-    /// parent with one paired Mac (its line in ask_agent's menu and the menu's last line on sending
-    /// files; under the parent's budget too), then the children.
+    /// parent with one paired Mac (its handle in ask_agent's menu and the menu's shared last line;
+    /// under the parent's budget too), then the children.
     /// - setups: every agent, the parent first (Assistant.setupsForInspection).
     /// - parentWithMac: the parent with `sampleMac` paired (Assistant.parentForInspection).
     static func measure(_ setups: [AgentSetup], parentWithMac: AgentSetup, host: ModelHost) async throws -> [StartTokens] {

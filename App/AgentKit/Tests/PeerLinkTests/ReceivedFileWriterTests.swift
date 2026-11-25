@@ -13,16 +13,22 @@ struct ReceivedFileWriterTests {
     private let sessionFolder = "received/1a2b3c4d"
 
     /// A saved file lands in the session's folder under a free name, cannot run, and is quarantined.
-    @Test func aFileLandsUnderAFreeNameAndCannotRun() async throws {
+    /// A name as long as can be is shortened before the number, its extension too when that is
+    /// longer than an extension is kept.
+    @Test(arguments: [
+        ("run.sh", "run 2.sh"),
+        ("a." + String(repeating: "x", count: 253), "a." + String(repeating: "x", count: 251) + " 2"),
+    ])
+    func aFileLandsUnderAFreeNameAndCannotRun(_ name: String, _ freeName: String) async throws {
         let folder = try TemporaryFolder()
-        let writer = ReceivedFileWriter(folder: folder.url, reserve: 0)
-        _ = try folder.file("\(sessionFolder)/run.sh", Data("前からある".utf8))
+        let writer = ReceivedFileWriter(ReceivedFolder(in: folder.url), reserve: 0)
+        _ = try folder.file("\(sessionFolder)/\(name)", Data("前からある".utf8))
         let script = Data("#!/bin/sh\necho hi\n".utf8)
 
-        let saved = try await writer.receive([info("run.sh", script)], session: session, next: serving([script]))
+        let saved = try await writer.receive([info(name, script)], session: session, next: serving([script]))
 
-        #expect(folder.names(sessionFolder) == ["run 2.sh", "run.sh"])
-        #expect(saved.map(\.lastPathComponent) == ["run 2.sh"])
+        #expect(folder.names(sessionFolder) == [freeName, name].sorted())
+        #expect(saved.map(\.lastPathComponent) == [freeName])
         #expect(try Data(contentsOf: saved[0]) == script)
         let mode = try #require(try FileManager.default.attributesOfItem(atPath: saved[0].path)[.posixPermissions] as? Int)
         #expect(mode & 0o111 == 0)
@@ -38,7 +44,7 @@ struct ReceivedFileWriterTests {
     ])
     func aFileThatIsNotWhatWasDeclaredLeavesNothing(_ sent: Data, _ error: PeerLinkError) async throws {
         let folder = try TemporaryFolder()
-        let writer = ReceivedFileWriter(folder: folder.url, reserve: 0)
+        let writer = ReceivedFileWriter(ReceivedFolder(in: folder.url), reserve: 0)
         let first = Data("first".utf8)
         let declared = [info("a.txt", first), info("b.txt", Data("abc".utf8))]
 
@@ -54,12 +60,12 @@ struct ReceivedFileWriterTests {
         let folder = try TemporaryFolder()
         _ = try folder.file("\(sessionFolder)/earlier.bin", Data(count: 60))
         let forty = Data(count: 40)
-        let full = ReceivedFileWriter(folder: folder.url, quota: 99, reserve: 0)
+        let full = ReceivedFileWriter(ReceivedFolder(in: folder.url), quota: 99, reserve: 0)
         await #expect(throws: PeerLinkError.quotaExceeded) {
             try await full.receive([info("more.bin", forty)], session: session, next: serving([forty]))
         }
 
-        let crowded = ReceivedFileWriter(folder: folder.url, reserve: .max)
+        let crowded = ReceivedFileWriter(ReceivedFolder(in: folder.url), reserve: .max)
         await #expect(throws: PeerLinkError.notEnoughSpace) {
             try await crowded.receive([info("more.bin", forty)], session: session, next: serving([forty]))
         }
@@ -71,7 +77,7 @@ struct ReceivedFileWriterTests {
         let folder = try TemporaryFolder()
         let elsewhere = try TemporaryFolder()
         try FileManager.default.createSymbolicLink(at: folder.url.appending(path: "received"), withDestinationURL: elsewhere.url)
-        let writer = ReceivedFileWriter(folder: folder.url, reserve: 0)
+        let writer = ReceivedFileWriter(ReceivedFolder(in: folder.url), reserve: 0)
         let bytes = Data("x".utf8)
 
         await #expect(throws: PeerLinkError.unsafeFolder(folder.url.appending(path: "received").path)) {

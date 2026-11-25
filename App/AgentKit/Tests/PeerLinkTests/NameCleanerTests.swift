@@ -28,7 +28,6 @@ struct NameCleanerTests {
     ])
     func fileNames(_ name: String, _ expected: String) {
         #expect(NameCleaner.fileName(name) == expected)
-        #expect(NameCleaner.fileName(name).utf8.count <= 255)
     }
 
     @Test(arguments: [

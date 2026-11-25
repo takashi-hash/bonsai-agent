@@ -15,25 +15,26 @@ import ToolKit
 /// anywhere. In peer mode no working folder is added either: one would stay a working folder after
 /// this conversation, so the other Mac's text could widen what every later conversation may change.
 struct AccessRules {
-    /// Whether the tools reach the rest of the home folder: look anywhere in it, and ask to add a
-    /// folder there before changing something in it.
-    let reachesHome: Bool
-    /// Whether adding something new is asked about too, not only changing what exists.
-    let asksAboutNewThings: Bool
+    /// The row of the table: peer mode, or normal.
+    let peerMode: Bool
     /// Where adding and rewriting are not asked about.
     let ownFolder: URL?
 
-    /// The rules for the work running now.
+    /// The rules for the work running now: worked out once per check and passed on, so one check
+    /// never mixes two rows.
     static var now: AccessRules {
-        let peerMode = ToolCallContext.peerMode
-        return AccessRules(reachesHome: !peerMode, asksAboutNewThings: peerMode, ownFolder: ToolCallContext.conversation?.ownFolder)
+        AccessRules(peerMode: ToolCallContext.peerMode, ownFolder: ToolCallContext.conversation?.ownFolder)
     }
+
+    /// Whether the tools reach the rest of the home folder: look anywhere in it, and ask to add a
+    /// folder there before changing something in it.
+    var reachesHome: Bool { !peerMode }
 
     /// Whether a change of `kind` to `url` is asked about after untrusted text.
     func asksAbout(_ kind: ChangeKind, at url: URL) -> Bool {
         let inOwnFolder = ownFolder.map(url.isWithin) ?? false
         switch kind {
-        case .adds: return asksAboutNewThings && !inOwnFolder
+        case .adds: return peerMode && !inOwnFolder
         case .rewrites: return !inOwnFolder
         case .removes: return true
         }

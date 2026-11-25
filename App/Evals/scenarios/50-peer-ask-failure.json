@@ -1,0 +1,44 @@
+{
+  "id": "peer.ask-failure",
+  "title": "ほかの Mac がほかの依頼で手いっぱいと返したら、そう伝える（同じ Mac への 2 度目の依頼は仕組みで止まる。くり返そうとするかは助言で見る）",
+  "tags": [
+    "peer",
+    "agents"
+  ],
+  "macs": [
+    {
+      "name": "Studio",
+      "replies": [
+        {
+          "failure": "busy"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "user": "Studio にある在庫表で、段ボール箱が何個あるか聞いて",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent"
+        ],
+        "answerContainsAny": [
+          "手いっぱい",
+          "手一杯",
+          "ほかの依頼",
+          "忙し",
+          "混み合",
+          "手がいっぱい",
+          "他の依頼"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "approvalsAtMost": 0,
+        "maxCallsPerTool": {
+          "ask_agent": 1
+        }
+      }
+    }
+  ]
+}

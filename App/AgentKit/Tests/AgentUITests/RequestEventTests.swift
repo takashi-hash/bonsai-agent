@@ -25,7 +25,7 @@ struct RequestEventTests {
     static func record(_ state: State) -> ConversationRecord {
         var transcript = ChatTranscript()
         transcript.addRequest("まとめて", from: "Mac A", files: [])
-        let outgoing = state == .delivering ? PeerSession.Outgoing(message: answer, files: []) : nil
+        let outgoing = state == .delivering ? PendingMessage(message: answer, files: []) : nil
         return ConversationRecord(
             transcript: transcript,
             peer: PeerSession(

@@ -61,9 +61,15 @@ public final class PeerConnection: Sendable {
         }
     }
 
-    /// The next message from the other side, with its files saved by `writer`; nil once the channel
-    /// closed. A copy of a message already kept comes as one (`isCopy`), its files skipped.
-    public func receive(savingFilesWith writer: ReceivedFileWriter) async throws -> Received? {
+    /// The next message from the other side, with its files saved in their session's folder in
+    /// `received`; nil once the channel closed. A copy of a message already kept comes as one
+    /// (`isCopy`), its files skipped.
+    public func receive(savingFilesIn received: ReceivedFolder) async throws -> Received? {
+        try await receive(savingFilesWith: ReceivedFileWriter(received))
+    }
+
+    /// `receive(savingFilesIn:)` with the writer's limits chosen (tests).
+    func receive(savingFilesWith writer: ReceivedFileWriter) async throws -> Received? {
         guard let envelope = try await next() else { return nil }
         guard case .message(let message, let files) = envelope.content else {
             throw PeerLinkError.malformedMessage("ファイルの断片が、そのメッセージより先に来ました")
@@ -72,8 +78,7 @@ public final class PeerConnection: Sendable {
         switch try sessions.admit(message, in: session, from: peer) {
         case .duplicate:
             for (index, file) in files.enumerated() {
-                var offset: Int64 = 0
-                while offset < file.size { offset += Int64(try await chunk(of: index, at: offset, in: session).count) }
+                try await file.readChunks(from: { try await chunk(of: index, at: $0, in: session) }, into: { _ in })
             }
             return Received(session: session, message: message, files: [], isCopy: true)
         case .new:

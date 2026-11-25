@@ -10,7 +10,7 @@ final class FolderHandle {
     /// The folder at `url`. Symbolic links on the way to it are followed: it is the app's own choice.
     init(_ url: URL) throws {
         let descriptor = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-        guard descriptor >= 0 else { throw PeerLinkError.cannotWrite("\(url.path): \(String(cString: strerror(errno)))") }
+        guard descriptor >= 0 else { throw PeerLinkError.cannotWrite(url.path, errno: errno) }
         self.url = url
         self.descriptor = descriptor
     }
@@ -27,7 +27,7 @@ final class FolderHandle {
     /// The subfolder `name`, made when missing. A symbolic link or a file in its place is refused.
     func subfolder(_ name: String) throws -> FolderHandle {
         if mkdirat(descriptor, name, 0o755) != 0, errno != EEXIST {
-            throw PeerLinkError.cannotWrite("\(name): \(String(cString: strerror(errno)))")
+            throw PeerLinkError.cannotWrite(name, errno: errno)
         }
         let child = openat(descriptor, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard child >= 0 else { throw PeerLinkError.unsafeFolder(url.appending(path: name).path) }

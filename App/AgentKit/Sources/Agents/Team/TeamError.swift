@@ -18,6 +18,9 @@ enum TeamError: Error, CustomStringConvertible {
     /// The person refused, on its card, that the Mac with this handle be asked; it is not asked
     /// about again in this answer.
     case macRefused(String)
+    /// A request to the Mac with this handle ended without a result earlier in this answer; it is
+    /// not asked again in this answer.
+    case macEndedBefore(String)
 
     var description: String {
         switch self {
@@ -34,6 +37,8 @@ enum TeamError: Error, CustomStringConvertible {
             "\(name) の仕事が途中で止まりました: \(reason)。同じ頼み方は繰り返さず、頼む内容を変えるか、自分のツールで行ってください"
         case .macRefused(let handle):
             "ユーザーが \(handle) に頼むことを許可しなかったので、頼んでいません。\(RefusalAdvice.text)"
+        case .macEndedBefore(let handle):
+            "この回答の中で \(handle) への依頼は結果なしで終わっています。もう一度頼まず、そのことを日本語でユーザーに伝えてください"
         }
     }
 }

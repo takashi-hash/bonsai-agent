@@ -3,25 +3,28 @@ public import PeerLink
 public import ToolKit
 
 /// Serves the session connections of the paired Macs (PeerService.sessions) for the requests this
-/// Mac answers (`requests`). On each connection from a Mac:
+/// Mac answers (`requests`). On each connection from a Mac (PeerConnections):
 /// - its sessions are opened again in the book with their request's id (after a restart the book is
 ///   empty: a late ack or cancel is then only dropped, and a request sent again comes as a copy,
 ///   which is left alone), and the latest message of each goes again with the same id (the other
 ///   side knows copies), so nothing sent while it was away is lost;
 /// - then what it sends: a request is opened, with its `received/<short id>/` as its own folder,
-///   unless that Mac already has PeerLimits.openRequests under way (refused as `busy`); a cancel and
-///   an ack go to their request; anything else ends the connection.
+///   unless that Mac already has `openRequests` under way (refused as `busy`); a cancel and an ack
+///   go to their request; anything else ends the connection.
 /// A session's new message goes at once when its Mac is connected, and on its next connection
 /// otherwise.
 @MainActor
 public final class RequestServer {
+    /// Requests from one Mac that this Mac takes on at once (running, or waiting for its person's
+    /// answer). More are refused (`FailureReason.busy`), so one Mac cannot queue up work that holds
+    /// the model for hours.
+    static let openRequests = 3
+
     /// The requests as conversations, with what the person does in them.
     public let requests: IncomingRequests
 
     private let mainFolder: @MainActor () -> URL
-    private let sessions = SessionBook()
-    /// The connection each paired Mac is on now, by device id.
-    private var connections: [String: PeerConnection] = [:]
+    private let connections: PeerConnections
     /// Requests refused for the limit: no conversation keeps their failure, so it is kept here and
     /// sent again until acked (while the app runs).
     private var refusals: [SessionKey: PeerMessage] = [:]
@@ -31,18 +34,34 @@ public final class RequestServer {
         let session: UUID
     }
 
+    /// - approvals: where the runs' cards are decided (and the notices of those approved without
+    ///   asking kept for their transcripts).
     /// - mainFolder: the main working folder (made if missing): received files go to its
     ///   `received/<short session id>/`.
-    /// - peers: the paired Macs (PeerService), with what the person chose for each.
-    /// - timeout: how long the return card waits (seconds); shorter in tests.
-    public init(
-        conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing,
-        mainFolder: @escaping @MainActor () -> URL, peers: @escaping @MainActor () -> [PairedPeer],
-        timeout: TimeInterval = IncomingRequests.replyTimeout
+    /// - returnsWithoutConfirmation: the paired Macs (device ids) whose answers go back without
+    ///   confirmation (PeerService).
+    public convenience init(
+        conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing, approvals: ApprovalCenter,
+        mainFolder: @escaping @MainActor () -> URL, returnsWithoutConfirmation: @escaping @MainActor () -> Set<String>
     ) {
-        requests = IncomingRequests(conversations: conversations, runner: runner, changes: changes, peers: peers, timeout: timeout)
+        self.init(
+            conversations: conversations, runner: runner, changes: changes, approvals: approvals, mainFolder: mainFolder,
+            returnsWithoutConfirmation: returnsWithoutConfirmation, timeout: IncomingRequests.replyTimeout)
+    }
+
+    /// - timeout: how long the return card waits (seconds); shorter in tests.
+    init(
+        conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing, approvals: ApprovalCenter,
+        mainFolder: @escaping @MainActor () -> URL, returnsWithoutConfirmation: @escaping @MainActor () -> Set<String>,
+        timeout: TimeInterval
+    ) {
+        let connections = PeerConnections(mainFolder: mainFolder)
+        requests = IncomingRequests(
+            conversations: conversations, runner: runner, changes: changes, approvals: approvals,
+            returnsWithoutConfirmation: returnsWithoutConfirmation, timeout: timeout
+        ) { Self.transmit($0, over: connections) }
         self.mainFolder = mainFolder
-        requests.outgoing = { [weak self] session in self?.transmit(session) }
+        self.connections = connections
     }
 
     /// Serves one session connection of a paired Mac until it ends. Returns the task, so tests can
@@ -50,22 +69,14 @@ public final class RequestServer {
     @discardableResult
     public func serve(_ channel: any PeerChannel, from peer: PairedPeer) -> Task<Void, Never> {
         Task {
-            guard let connection = try? PeerConnection(channel: channel, peer: peer, sessions: sessions) else { return channel.close() }
-            connections[peer.deviceID]?.close()
-            connections[peer.deviceID] = connection
-            let open = requests.sessions(from: peer.deviceID)
-            for session in open { sessions.open(session.id, with: peer, kept: [session.requestID]) }
-            await resend(open, to: connection)
-            do {
-                while let received = try await connection.receive(savingFilesWith: ReceivedFileWriter(folder: mainFolder())) {
-                    try take(received, from: peer)
-                }
-            } catch {
-                // A message out of order, from a session it does not share, or a file that broke
-                // the rules: the connection ends, and the other Mac dials again.
-            }
-            connection.close()
-            if connections[peer.deviceID] === connection { connections[peer.deviceID] = nil }
+            await connections.run(
+                channel, from: peer,
+                start: { connection in
+                    let open = requests.sessions(from: peer.deviceID)
+                    for session in open { connections.sessions.open(session.id, with: peer, kept: [session.requestID]) }
+                    await resend(open, to: connection)
+                },
+                take: { received, _ in try take(received, from: peer) })
         }
     }
 
@@ -75,12 +86,12 @@ public final class RequestServer {
         let session = received.session
         switch received.message.body {
         case .request(let text):
-            guard requests.underWay(from: peer.deviceID) < PeerLimits.openRequests else {
+            guard requests.underWay(from: peer.deviceID) < Self.openRequests else {
                 return turnAway(session, from: peer.deviceID, files: received.files)
             }
-            let paths = received.files.map { ReceivedFileWriter.path(of: $0, session: session) }
+            let paths = received.files.map { ReceivedFolder.path(of: $0, session: session) }
             // Spelled as the file tools spell paths (FileAccess.workingFolders), so they compare.
-            let folder = ReceivedFileWriter(folder: mainFolder().standardizedFileURL.resolvingSymlinksInPath()).folder(for: session)
+            let folder = ReceivedFolder(in: mainFolder().standardizedFileURL.resolvingSymlinksInPath()).folder(for: session)
             requests.open(text, files: paths, folder: folder, request: received.message.id, session: session, from: peer)
         case .cancel:
             requests.cancel(session, from: peer.deviceID)
@@ -103,24 +114,18 @@ public final class RequestServer {
 
     /// Sends a session's new message now when its Mac is connected. A send that fails ends the
     /// connection (PeerConnection), and so does its serving.
-    private func transmit(_ session: PeerSession) {
+    private static func transmit(_ session: PeerSession, over connections: PeerConnections) {
         guard let outgoing = session.outgoing, let connection = connections[session.peerID] else { return }
-        Task { try? await Self.send(outgoing, in: session.id, over: connection) }
+        Task { try? await connection.send(outgoing, in: session.id) }
     }
 
     private func resend(_ open: [PeerSession], to connection: PeerConnection) async {
         for session in open {
             guard let outgoing = session.outgoing else { continue }
-            try? await Self.send(outgoing, in: session.id, over: connection)
+            try? await connection.send(outgoing, in: session.id)
         }
         for (key, failure) in refusals where key.deviceID == connection.peer.deviceID {
             try? await connection.send(failure, in: key.session)
         }
-    }
-
-    /// Sends the files that are still there (one moved to the Trash or removed meanwhile is left out).
-    private static func send(_ outgoing: PeerSession.Outgoing, in session: UUID, over connection: PeerConnection) async throws {
-        let files = outgoing.files.filter { FileManager.default.fileExists(atPath: $0.path) }
-        try await connection.send(outgoing.message, in: session, files: files)
     }
 }

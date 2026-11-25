@@ -89,13 +89,6 @@ struct ChatTranscript: Equatable, Sendable, Codable {
         }
     }
 
-    /// The answer as the chat shows it: each of the assistant's messages, a paragraph each (the
-    /// tool rows between them left out).
-    var answer: String {
-        messages.filter { $0.kind == .assistant }.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }.joined(separator: "\n\n")
-    }
-
     /// After the person stopped the answer: tools still shown as running were stopped.
     mutating func stopRunningTools() {
         for index in messages.indices where messages[index].kind == .tool(running: true) {

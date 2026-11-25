@@ -1,7 +1,6 @@
-import Foundation
-
-/// Why pairing, a connection, a message or a received file failed. The text is for the person (the
-/// pairing screen, the request's card); none of it goes to the model.
+/// Why pairing, a connection, a message or a received file failed. Its description is short and
+/// technical (logs, test failures); the person reads PeerProblem's words (AgentUI), and none of it
+/// goes to the model.
 public enum PeerLinkError: Error, Equatable, Sendable, CustomStringConvertible {
     /// The keychain, the certificate or the TLS identity could not be made or read.
     case identityUnavailable(String)
@@ -64,34 +63,33 @@ public enum PeerLinkError: Error, Equatable, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .identityUnavailable(let reason): "この Mac の鍵を用意できません（\(reason)）"
-        case .notPaired: "ペアリングしていない Mac です"
-        case .keyChanged(let peer): "「\(peer.name)」の鍵が前と違います。本人か確かめてから、もう一度ペアリングしてください"
-        case .ownDevice: "この Mac 自身です"
-        case .unexpectedPeer: "別の Mac につながりました"
-        case .refusedByPeer: "相手の Mac が受け付けませんでした（ペアリングが解除されたか、ペアリングの受付が終わっています）"
-        case .pairingClosed: "ペアリングの受付は終わっています。もう一度受付を始めてください"
-        case .commitmentMismatch: "相手の鍵が最初に約束したものと違うため、ペアリングを中止しました"
-        case .confirmationFailed: "相手の確認が合わないため、ペアリングを中止しました"
-        case .pairingAborted: "相手がペアリングを中止しました"
-        case .localNetworkDenied:
-            "ローカルネットワークの使用が許可されていません。システム設定の［プライバシーとセキュリティ］＞［ローカルネットワーク］で Bonsai Agent をオンにしてください"
-        case .handshakeTimedOut: "相手の Mac が時間内に応答しませんでした"
-        case .connectionFailed(let reason): "つながりません（\(reason)）"
-        case .closed: "接続が切れました"
-        case .unsupportedVersion(let version): "相手のアプリの版（\(version)）とやり取りできません。両方のアプリを新しくしてください"
-        case .messageTooLarge(let bytes): "相手のメッセージが大きすぎます（\(bytes) バイト）"
-        case .malformedMessage(let reason): "相手のメッセージが読めません（\(reason)）"
-        case .unexpectedSequence(let expected, let received): "メッセージの順番が違います（\(expected) 番のはずが \(received) 番）"
-        case .unknownSession: "知らない依頼についてのメッセージです"
-        case .sessionInUse: "同じ依頼の中で 2 つ目の依頼が来ました"
-        case .tooManyFiles(let count): "ファイルが多すぎます（\(count) 個）"
-        case .quotaExceeded: "受け取るファイルが、1 つの依頼で受け取れる量を超えています"
-        case .notEnoughSpace: "ディスクの空きが足りないため、ファイルを受け取れません"
-        case .sizeMismatch(let name): "「\(name)」の大きさが知らされたものと違います"
-        case .hashMismatch(let name): "「\(name)」の中身が知らされたものと違います（途中で壊れたか、書き換えられました）"
-        case .unsafeFolder(let path): "受け取ったファイルの置き場所がフォルダではありません: \(path)"
-        case .cannotWrite(let reason): "受け取ったファイルを書けません（\(reason)）"
+        case .identityUnavailable(let reason): "identity unavailable: \(reason)"
+        case .notPaired: "not paired"
+        case .keyChanged(let peer): "key changed: \(peer.deviceID)"
+        case .ownDevice: "own device"
+        case .unexpectedPeer: "unexpected peer"
+        case .refusedByPeer: "refused by peer"
+        case .pairingClosed: "pairing closed"
+        case .commitmentMismatch: "commitment mismatch"
+        case .confirmationFailed: "confirmation failed"
+        case .pairingAborted: "pairing aborted"
+        case .localNetworkDenied: "local network denied"
+        case .handshakeTimedOut: "handshake timed out"
+        case .connectionFailed(let reason): "connection failed: \(reason)"
+        case .closed: "closed"
+        case .unsupportedVersion(let version): "unsupported version \(version)"
+        case .messageTooLarge(let bytes): "message too large: \(bytes) bytes"
+        case .malformedMessage(let reason): "malformed message: \(reason)"
+        case .unexpectedSequence(let expected, let received): "unexpected sequence: \(received), expected \(expected)"
+        case .unknownSession: "unknown session"
+        case .sessionInUse: "session in use"
+        case .tooManyFiles(let count): "too many files: \(count)"
+        case .quotaExceeded: "quota exceeded"
+        case .notEnoughSpace: "not enough space"
+        case .sizeMismatch(let name): "size mismatch: \(name)"
+        case .hashMismatch(let name): "hash mismatch: \(name)"
+        case .unsafeFolder(let path): "unsafe folder: \(path)"
+        case .cannotWrite(let reason): "cannot write: \(reason)"
         }
     }
 }

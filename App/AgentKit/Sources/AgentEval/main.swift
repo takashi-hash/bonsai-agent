@@ -107,7 +107,8 @@ do {
     var regressions: [String] = []
     if let baseline = BaselineFile.load(options.baselineFile) {
         regressions = BaselineComparison.regressions(summary, baseline: baseline)
-        Console.comparison(regressions, baselineID: baseline.runID)
+        Console.comparison(
+            regressions, notInBaseline: BaselineComparison.notInBaseline(summary, baseline: baseline), baselineID: baseline.runID)
     } else {
         Console.noBaseline()
     }

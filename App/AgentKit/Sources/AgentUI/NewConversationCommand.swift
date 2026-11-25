@@ -1,4 +1,4 @@
-import SwiftUI
+public import SwiftUI
 
 /// The File menu's 新しい会話 (⌘N), in place of the window group's "New Window": it acts on the
 /// chat window that has focus and is disabled while that window cannot start over, so ⌘N never

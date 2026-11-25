@@ -6,9 +6,9 @@ import Foundation
 ///      "parts": [{"kind": "text", "text": "…"}, {"kind": "file", "file": {"name": "…", "size": 12, "sha256": "…"}}]}
 ///
 /// with, by kind, `state` (progress), `reason` (failure), `replyTo` (ack) or `chunk` (file bytes,
-/// base64). Decoding refuses a frame over PeerLimits.frameBytes, then any other version (checked
-/// before the rest is read, so a newer Mac's new kinds read as a version problem), then fields that
-/// do not fit the kind.
+/// base64). Decoding refuses any other version (checked before the rest is read, so a newer Mac's
+/// new kinds read as a version problem), then fields that do not fit the kind. The size of a frame
+/// is held to PeerLimits.frameBytes by the channel (FrameDecoder).
 enum WireFormat {
     static let version = 1
 
@@ -17,7 +17,6 @@ enum WireFormat {
     }
 
     static func decode(_ frame: Data) throws -> Envelope {
-        guard frame.count <= PeerLimits.frameBytes else { throw PeerLinkError.messageTooLarge(frame.count) }
         do {
             let version = try JSONDecoder().decode(VersionOnly.self, from: frame).version
             guard version == Self.version else { throw PeerLinkError.unsupportedVersion(version) }

@@ -4,7 +4,7 @@ import ToolKit
 /// Asking once per answer: what the person refused is not asked about again in the same answer,
 /// and the refusal is noted in the answer's record. The tools' own tests check that they ask this way.
 struct ApproverOnceTests {
-    let request = ApprovalRequest(action: "フォームを送信", target: "注文", detail: "「注文する」を押す")
+    let request = ApprovalRequest(action: "フォームを送信", target: "注文", detail: "「注文する」を押す", reversibility: .irreversible)
 
     @Test func aRefusalIsRememberedForTheAnswerAndNoted() async {
         let approver = RecordingApprover(approves: false)

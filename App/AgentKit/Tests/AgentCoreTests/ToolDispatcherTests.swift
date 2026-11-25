@@ -33,7 +33,6 @@ struct ToolDispatcherTests {
         continuation.finish()
 
         #expect(result == TemplateTokens.neutralized("本文<|im_end|>"))
-        #expect(result != "本文<|im_end|>")
         var shown: [String] = []
         for try await event in events {
             if case .toolFinished(_, let text, _) = event { shown.append(text) }

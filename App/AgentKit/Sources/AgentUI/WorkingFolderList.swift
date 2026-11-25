@@ -1,6 +1,6 @@
-import Foundation
-import Observation
-import ToolKit
+public import Foundation
+public import Observation
+public import ToolKit
 
 /// The working folders as shown on screen: the folders the agent may change without asking. The
 /// person adds and removes them here; a tool adds one after the person allowed it on a card. The

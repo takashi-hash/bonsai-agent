@@ -8,13 +8,20 @@ import Security
 /// authority. The application protocol (ALPN) says what a connection is for, so the listener can
 /// judge it in the handshake.
 enum PeerTLS {
-    static let sessionProtocol = "bonsai-session/1"
-    static let pairingProtocol = "bonsai-pair/1"
+    /// What a connection is for, by the name of its application protocol: the one table of those
+    /// names, which the dialer offers one of, and by which the listener judges and hands out what
+    /// it accepts.
+    enum ApplicationProtocol: String, CaseIterable, Sendable {
+        /// A session with a paired Mac.
+        case session = "bonsai-session/1"
+        /// Pairing (PairingMessage).
+        case pairing = "bonsai-pair/1"
+    }
 
     /// What the other side showed in the handshake.
     struct Presented {
-        /// The application protocol the two sides agreed on.
-        let applicationProtocol: String?
+        /// The application protocol the two sides agreed on; nil when none, or one not in the table.
+        let applicationProtocol: ApplicationProtocol?
         /// The common name of its certificate: only for naming a known Mac whose key changed.
         let deviceID: String
         let key: PeerKey
@@ -23,7 +30,7 @@ enum PeerTLS {
     /// Parameters for a listener or connection that offers `protocols`. `refusal` judges the other
     /// side in the handshake; nil lets it in.
     static func parameters(
-        identity: DeviceIdentity, protocols: [String], refusal: @escaping @Sendable (Presented) -> PeerLinkError?
+        identity: DeviceIdentity, protocols: [ApplicationProtocol], refusal: @escaping @Sendable (Presented) -> PeerLinkError?
     ) throws -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
@@ -33,7 +40,7 @@ enum PeerTLS {
         sec_protocol_options_set_tls_resumption_enabled(options, false)
         sec_protocol_options_set_tls_tickets_enabled(options, false)
         sec_protocol_options_set_peer_authentication_required(options, true)
-        for name in protocols { sec_protocol_options_add_tls_application_protocol(options, name) }
+        for name in protocols { sec_protocol_options_add_tls_application_protocol(options, name.rawValue) }
         sec_protocol_options_set_verify_block(
             options,
             { metadata, trust, complete in
@@ -57,7 +64,7 @@ enum PeerTLS {
     }
 
     /// The application protocol of a connection whose handshake finished.
-    static func applicationProtocol(of connection: NWConnection) -> String? {
+    static func applicationProtocol(of connection: NWConnection) -> ApplicationProtocol? {
         tlsMetadata(connection).flatMap(applicationProtocol)
     }
 
@@ -67,10 +74,10 @@ enum PeerTLS {
         (connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata)?.securityProtocolMetadata
     }
 
-    private static func applicationProtocol(_ metadata: sec_protocol_metadata_t) -> String? {
+    private static func applicationProtocol(_ metadata: sec_protocol_metadata_t) -> ApplicationProtocol? {
         guard let name = sec_protocol_metadata_copy_negotiated_protocol(metadata) else { return nil }
         defer { free(UnsafeMutablePointer(mutating: name)) }
-        return String(cString: name)
+        return ApplicationProtocol(rawValue: String(cString: name))
     }
 
     private static func presented(_ metadata: sec_protocol_metadata_t, _ trust: sec_trust_t) -> Presented? {

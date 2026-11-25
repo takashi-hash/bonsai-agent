@@ -1,4 +1,4 @@
-import SwiftUI
+public import SwiftUI
 
 /// The ライブラリ window's identity and its Window menu item (⌘L), which opens it.
 public enum LibraryWindow {

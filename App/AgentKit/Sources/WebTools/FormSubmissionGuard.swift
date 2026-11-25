@@ -12,8 +12,8 @@ final class FormSubmissionGuard {
     private(set) var agentAction: String?
     /// The answer the agent's action belongs to, where refusals are remembered, and its
     /// conversation, which the card belongs to (with its rules, such as how long the card waits).
-    /// WebKit decides outside the tool's task, so they are taken from the tool's ToolCallContext and
-    /// handed on to the approver.
+    /// WebKit decides outside the tool's task, so the tool hands them in from its ToolCallContext,
+    /// and they are handed on to the approver.
     private var turn: TurnRecord?
     private var conversation: ConversationScope?
     /// Set when the person refused a submission, so the tool can report it.
@@ -25,11 +25,11 @@ final class FormSubmissionGuard {
         self.approver = approver
     }
 
-    /// Called from the tool's task, whose answer and conversation the action belongs to.
-    func beginAgentAction(_ description: String) {
+    /// - turn, conversation: the tool's answer and conversation, which the action belongs to.
+    func beginAgentAction(_ description: String, in turn: TurnRecord?, conversation: ConversationScope?) {
         agentAction = description
-        turn = ToolCallContext.turn
-        conversation = ToolCallContext.conversation
+        self.turn = turn
+        self.conversation = conversation
         refusedSubmission = false
     }
 
@@ -45,7 +45,7 @@ final class FormSubmissionGuard {
             action.request.httpMethod?.uppercased() == "POST"
         else { return .allow }
         let site = action.request.url?.host() ?? action.request.url?.absoluteString ?? ""
-        let request = ApprovalRequest(action: "フォームを送信", target: site, detail: agentAction)
+        let request = ApprovalRequest(action: "フォームを送信", target: site, detail: agentAction, reversibility: .irreversible)
         isAsking = true
         defer { isAsking = false }
         guard await askInTheActionsContext(request, key: "refused-form:\(site)") else {
