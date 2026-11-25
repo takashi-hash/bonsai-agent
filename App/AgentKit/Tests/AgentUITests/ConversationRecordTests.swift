@@ -1,12 +1,13 @@
 import AgentCore
 import Foundation
+import PeerLink
 import Testing
 import ToolKit
 
 @testable import AgentUI
 
 /// A record survives the trip through JSON unchanged: the transcript with its tool rows and undo
-/// marks, and the history with its tool calls.
+/// marks, the history with its tool calls, and the sessions with other Macs.
 struct ConversationRecordTests {
     @Test func survivesJSON() throws {
         var transcript = ChatTranscript()
@@ -14,9 +15,18 @@ struct ConversationRecordTests {
         for event in SampleEvents.answerWithTool { transcript.apply(event) }
         transcript.markUndoable(SampleEvents.createCall.id)
         let call = ToolCallRecord(id: "c1", name: "create_file", arguments: ["path": .string("memo.txt"), "count": .integer(1)])
-        let record = ConversationRecord(
+        let reply = PeerReply(text: "作りました", files: [URL(filePath: "/work/memo.txt")], shownAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let asked = AskingSession(
+            peerID: "mac-b", peerName: "Mac B", id: UUID(), task: "まとめて", sentAt: Date(timeIntervalSince1970: 1_800_000_000),
+            state: .ended(.result(text: "できました", files: [URL(filePath: "/work/received/1a2b3c4d/表.csv")])), endingID: UUID(), told: .request)
+        var record = ConversationRecord(
             transcript: transcript,
-            history: [.user("memo.txt を作って"), .assistant("", calls: [call]), .tool(result: "作成しました", call: call), .assistant("作りました", calls: [])])
+            history: [.user("memo.txt を作って"), .assistant("", calls: [call]), .tool(result: "作成しました", call: call), .assistant("作りました", calls: [])],
+            peer: PeerSession(
+                peerID: "mac-a", peerName: "Mac A", id: UUID(), requestID: UUID(), state: .confirming(reply),
+                outgoing: .init(message: PeerMessage(.progress(.working)), files: [])))
+        record.asked = [asked]
+        record.peerMode = true
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let decoder = JSONDecoder()
@@ -27,7 +37,25 @@ struct ConversationRecordTests {
         #expect(restored.id == record.id)
         #expect(restored.transcript == record.transcript)
         #expect(restored.history == record.history)
+        #expect(restored.peer == record.peer)
+        #expect(restored.asked == [asked] && restored.peerMode)
         #expect(restored.title == "memo.txt を作って")
+    }
+
+    /// A conversation saved in the format from before the sessions with other Macs were kept
+    /// still loads, as one of the person's own, with no requests and not in peer mode.
+    @Test func aConversationSavedInTheEarlierFormatLoads() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Support/conversation-2026-11.json")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let record = try decoder.decode(ConversationRecord.self, from: try Data(contentsOf: file))
+
+        #expect(record.title == "memo.txt を作って")
+        #expect(record.transcript.messages.map(\.kind) == [.user, .tool(running: false), .assistant, .notice(isError: false)])
+        #expect(record.transcript.messages[1].undo == .available)
+        #expect(record.history.count == 4 && record.contextTokens == 2_412)
+        #expect(record.peer == nil && !record.isRequest && record.asked.isEmpty && !record.peerMode)
     }
 
     @Test func theTitleSkipsDroppedPathsInFront() {

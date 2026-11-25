@@ -8,7 +8,8 @@ import PackageDescription
 //   3  AgentApp, AgentEval, BonsaiBench   the app / agent evaluation / speed check
 //   2  Agents, AgentUI, EvalKit           the assistant and its child agents / screens / evaluation machinery
 //   1  AgentCore, FileTools, WebTools,    model and conversation / file tools / web tools /
-//      CommandTools, MCPTools             command-line tools and MCP servers' tools from definition files
+//      CommandTools, MCPTools, PeerLink   command-line tools and MCP servers' tools from definition files /
+//                                         pairing with and talking to another Mac
 //   0  ToolKit, DocumentFixtures,         tool contract / sample documents for tests and evals /
 //      AgentFiles                         agent and skill definition files
 //
@@ -39,6 +40,8 @@ let package = Package(
         .target(name: "WebTools", dependencies: ["ToolKit"]),
         .target(name: "CommandTools", dependencies: ["ToolKit", "AgentFiles"]),
         .target(name: "MCPTools", dependencies: ["ToolKit", "AgentFiles"]),
+        // System frameworks only (Network, Security, CryptoKit, CommonCrypto); no UI and no agent.
+        .target(name: "PeerLink"),
         .target(
             name: "AgentCore",
             dependencies: [
@@ -57,12 +60,12 @@ let package = Package(
             name: "Agents", dependencies: ["AgentCore", "FileTools", "WebTools", "CommandTools", "MCPTools", "ToolKit", "AgentFiles"],
             // The agents and skills that come with the app, in the same layout as the person's folder.
             resources: [.copy("BuiltIn")]),
-        .target(name: "AgentUI", dependencies: ["AgentCore", "ToolKit", "AgentFiles"]),
+        .target(name: "AgentUI", dependencies: ["AgentCore", "PeerLink", "ToolKit", "AgentFiles"]),
         .target(name: "EvalKit", dependencies: ["AgentCore", "FileTools", "WebTools", "ToolKit", "DocumentFixtures", "AgentFiles"]),
         // 3
         .target(
             name: "AgentApp",
-            dependencies: ["Agents", "AgentUI", "AgentCore", "FileTools", "WebTools", "MCPTools", "ToolKit", "AgentFiles"]),
+            dependencies: ["Agents", "AgentUI", "AgentCore", "FileTools", "WebTools", "MCPTools", "PeerLink", "ToolKit", "AgentFiles"]),
         .executableTarget(name: "AgentEval", dependencies: ["Agents", "EvalKit", "AgentCore", "MCPTools", "ToolKit", "AgentFiles"]),
         .executableTarget(name: "BonsaiBench", dependencies: ["EvalKit", "AgentCore", "ToolKit"]),
 
@@ -77,9 +80,13 @@ let package = Package(
             name: "MCPToolsTests", dependencies: ["MCPTools", "ToolKit", "AgentFiles"],
             // The stand-in server the tests start (found from #filePath, not a resource).
             exclude: ["Support/fake_mcp_server.py"]),
+        .testTarget(name: "PeerLinkTests", dependencies: ["PeerLink"]),
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "AgentCore", "FileTools", "MCPTools", "ToolKit", "AgentFiles"]),
-        .testTarget(name: "AgentUITests", dependencies: ["AgentUI", "AgentCore", "ToolKit", "AgentFiles"]),
-        .testTarget(name: "AgentAppTests", dependencies: ["AgentApp", "AgentUI", "AgentCore", "AgentFiles"]),
+        .testTarget(
+            name: "AgentUITests", dependencies: ["AgentUI", "AgentCore", "PeerLink", "ToolKit", "AgentFiles"],
+            // A conversation saved in an earlier format (found from #filePath, not a resource).
+            exclude: ["Support/conversation-2026-11.json"]),
+        .testTarget(name: "AgentAppTests", dependencies: ["AgentApp", "AgentUI", "AgentCore", "PeerLink", "AgentFiles"]),
         // Agents (the same layer as EvalKit) only for ScenarioDatasetTests, which checks the scenario
         // files against the tools the shipped agents have.
         .testTarget(name: "EvalKitTests", dependencies: ["EvalKit", "Agents", "AgentCore", "FileTools", "ToolKit", "AgentFiles"]),
@@ -90,7 +97,7 @@ let package = Package(
 
 let layerOf: [String: Int] = [
     "ToolKit": 0, "DocumentFixtures": 0, "AgentFiles": 0,
-    "AgentCore": 1, "FileTools": 1, "WebTools": 1, "CommandTools": 1, "MCPTools": 1,
+    "AgentCore": 1, "FileTools": 1, "WebTools": 1, "CommandTools": 1, "MCPTools": 1, "PeerLink": 1,
     "Agents": 2, "AgentUI": 2, "EvalKit": 2,
     "AgentApp": 3, "AgentEval": 3, "BonsaiBench": 3,
 ]

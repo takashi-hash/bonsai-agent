@@ -2,6 +2,7 @@ import AgentCore
 import AgentFiles
 import Foundation
 import Testing
+import ToolKit
 
 @testable import AgentUI
 
@@ -213,6 +214,76 @@ struct ChatModelTests {
         #expect(model.messages.map(\.kind) == [.user, .notice(isError: false)])
     }
 
+    /// While other work has the model (a request from another Mac), the answer shows 順番待ち, until
+    /// it ends.
+    @Test func showsThatTheAnswerWaitsItsTurn() async throws {
+        let model = ChatModel { _ in ScriptedConversation(events: [.waitingForModel], hangs: true) }
+        await model.begin()
+        model.input = "こんにちは"
+        let answer = model.send()
+        await waitUntil { model.isWaitingForModel }
+        #expect(model.isWaitingForModel)
+        model.stop()
+        await answer?.value
+        #expect(!model.isWaitingForModel)
+    }
+
+    /// A request from another Mac is shown in place of the chat without ever being its
+    /// conversation (not at launch either), also while the chat answers; it cannot be removed while
+    /// it runs.
+    @Test func aRequestIsShownBesideTheChatNotInItsPlace() async throws {
+        var transcript = ChatTranscript()
+        transcript.addRequest("まとめて", from: "Mac A", files: [])
+        let request = ConversationRecord(
+            transcript: transcript, peer: PeerSession(
+                peerID: "mac-a", peerName: "Mac A", id: UUID(), requestID: UUID(), state: .running))
+        let model = ChatModel(conversations: ConversationList(records: [request], currentID: request.id)) { _ in
+            ScriptedConversation(hangs: true)
+        }
+        let chat = model.conversations.currentID
+        #expect(chat != request.id)
+        await model.begin()
+        model.input = "こんにちは"
+        let answer = model.send()
+
+        await model.open(request.id)
+        #expect(model.shownRequest == request.id && model.conversations.currentID == chat)
+        #expect(!model.canDelete(request))
+
+        model.stop()
+        await answer?.value
+        await model.open(chat)
+        #expect(model.shownRequest == nil)
+    }
+
+    /// The cards an answer's tools ask for, and a procedure's, belong to the conversation they run
+    /// in (ToolCallContext.conversation): that is where they are shown and what 停止 declines.
+    @Test func whatAnAnswerOrAProcedureAsksBelongsToItsConversation() async throws {
+        let approvals = ApprovalCenter()
+        let model = ChatModel(procedures: ScriptedProcedures(asks: approvals)) { _ in
+            ScriptedConversation(events: [.text("はい"), .finished(TurnStats(seconds: 0.5, passes: []))], asks: approvals)
+        }
+        await model.begin()
+        let shown = model.conversations.currentID
+
+        model.input = "memo.txt を書き換えて"
+        let answer = model.send()
+        for _ in 0..<1_000 where approvals.pending.isEmpty {
+            await Task.yield()
+        }
+        #expect(approvals.pending(in: shown).map(\.request.target) == ["memo.txt"])
+        approvals.denyAll(in: shown)
+        await answer?.value
+
+        let run = model.runProcedure(Self.report, inputs: [:])
+        for _ in 0..<1_000 where approvals.pending.isEmpty {
+            await Task.yield()
+        }
+        #expect(approvals.pending(in: shown).map(\.request.target) == ["~/Desktop"])
+        approvals.denyAll(in: shown)
+        await run?.value
+    }
+
     /// Text is shown in batches: what came since the last one is still shown when the answer is stopped.
     @Test func stopKeepsTheTextThatWasNotShownYet() async throws {
         let sent = SentMessages()
@@ -308,6 +379,72 @@ struct ChatModelTests {
         }
         #expect(progress.error == "検査に落ちました: 「課題」がありません")
         #expect(model.messages.last?.undo == .available)
+    }
+
+    /// "@mac:<name> task" becomes a request to that Mac instead of a turn: the person's message and
+    /// the request's card show, the dropped file goes along under its name, and the model hears of
+    /// the request with the next message. A handle no paired Mac has only gets a notice.
+    @Test func aMessageForAPairedMacBecomesARequestNotATurn() async throws {
+        let sent = SentMessages()
+        let studio = try TestMac("Studio").asPeer
+        let conversations = ConversationList()
+        let asking = PeerAsking(requests: OutgoingRequests(conversations: conversations)) { [studio] }
+        let model = ChatModel(conversations: conversations, asking: asking) { _ in
+            ScriptedConversation(events: [.text("はい"), .finished(TurnStats(seconds: 0.5, passes: []))], received: sent)
+        }
+        await model.begin()
+        let file = URL(filePath: "/work/notes/会議 資料.txt")
+        asking.attach([file], shownAs: ["notes/会議 資料.txt"])
+
+        model.input = "@mac:Studio \"notes/会議 資料.txt\" をまとめて"
+        #expect(model.send() == nil)
+
+        let session = try #require(model.conversations.current.asked.first)
+        #expect(model.messages.map(\.kind) == [.user, .asked(to: "Studio")])
+        #expect(model.conversations.current.transcript == model.transcript)
+        #expect(session.task == "\"notes/会議 資料.txt\" をまとめて" && session.state == .sending)
+        #expect(session.outgoing?.message.body == .request(text: "\"会議 資料.txt\" をまとめて") && session.outgoing?.files == [file])
+
+        model.input = "@mac:Nobody これも"
+        #expect(model.send() == nil)
+        #expect(model.messages.last?.kind == .notice(isError: false) && model.conversations.current.asked.count == 1)
+
+        model.input = "ありがとう"
+        await model.send()?.value
+        let messages = await sent.all
+        #expect(messages.count == 1)
+        #expect(messages.first?.hasPrefix("［ユーザーが Studio に依頼しました: ") == true && messages.first?.hasSuffix("］\nありがとう") == true)
+    }
+
+    /// Once a reply from the other Mac came, the conversation's answers run in peer mode, the
+    /// handover is asked for in peer mode, and the conversation stays in peer mode after it.
+    @Test func aReplyFromAnotherMacTurnsThePeerModeOnForGood() async throws {
+        let seen = SeenContexts()
+        let handovers = PeerModes()
+        let studio = try TestMac("Studio").asPeer
+        let conversations = ConversationList()
+        let requests = OutgoingRequests(conversations: conversations)
+        let stats = TurnStats(seconds: 1, passes: [PassStats(cachedPromptTokens: 1_800, newPromptTokens: 200, generatedTokens: 50)])
+        let model = ChatModel(
+            conversations: conversations, compaction: Compaction(limit: 2_050, compactor: ScriptedCompactor(result: [], asked: handovers)),
+            asking: PeerAsking(requests: requests) { [studio] }
+        ) { _ in ScriptedConversation(events: [.text("はい"), .finished(stats)], seen: seen) }
+        await model.begin()
+        model.input = "@mac:Studio まとめて"
+        model.send()
+        let asked = try #require(model.conversations.current.asked.first)
+
+        _ = requests.end(asked.id, with: .result(text: "できました", files: []), id: UUID(), from: studio.deviceID)
+        model.input = "続けて"
+        await model.send()?.value
+        await model.handover?.task?.value
+        model.input = "もう一度"
+        await model.send()?.value
+        await model.handover?.task?.value
+
+        #expect(model.conversations.current.peerMode)
+        #expect(await handovers.all.first == true)
+        #expect(await seen.scopes.map { $0?.peerMode } == [true, true])
     }
 
     /// Writes the report, then checks it.

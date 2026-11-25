@@ -6,6 +6,10 @@ public import ToolKit
 /// the 8.6 GB pack and warms up the GPU (see ModelLoader), which should happen only once.
 public actor ModelHost {
     public private(set) var config: AgentConfig
+    /// Where the work on the model takes its turn: each turn of its conversations, finding or
+    /// building a conversation's prelude, and the work that holds the model across turns (a
+    /// procedure run).
+    public nonisolated let queue = ModelQueue()
     private var container: ModelContainer?
     private var loading: Task<ModelContainer, Error>?
     private let preludes: PreludeStore
@@ -32,7 +36,11 @@ public actor ModelHost {
     /// about 110 tokens/s), or from `saved` (its computation written at the end of that run; only
     /// the new message is read then). The instructions and tool definitions are read by the model
     /// once and then reused by every conversation with the same ones (see Prelude); the first
-    /// time takes about 14 s for the parent.
+    /// time takes about 14 s for the parent. Finding the prelude takes its turn on the model
+    /// (`queue`; at once inside work that has it, such as a child asked from a tool call): the
+    /// store shares a build in progress with whoever asks next, so only work that has the model may
+    /// start one. A build started outside it would wait for the model while work that has it
+    /// waited for that build.
     public func makeConversation(
         tools: [any AgentTool] = [], instructions: String, history: [HistoryEntry] = [], saved: SavedCache? = nil
     ) async throws -> Conversation {
@@ -44,10 +52,12 @@ public actor ModelHost {
             start = saved
         } else {
             let key = PreludeKey(modelDirectory: config.modelDirectory, setup: setup)
-            let prelude = try await preludes.prelude(for: key) { try await PreludeBuilder.build(setup, container: container) }
+            let prelude = try await queue.run {
+                try await preludes.prelude(for: key) { try await PreludeBuilder.build(setup, container: container) }
+            }
             start = prelude.map(SessionStart.prelude) ?? .fresh
         }
-        return Conversation(container: container, setup: setup, tools: tools, start: start, history: history)
+        return Conversation(container: container, setup: setup, tools: tools, start: start, history: history, queue: queue)
     }
 
     /// How many tokens a conversation with these instructions and tools starts with (what its

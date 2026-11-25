@@ -5,6 +5,7 @@ import Agents
 import FileTools
 import Foundation
 import MCPTools
+import PeerLink
 import Synchronization
 import WebTools
 
@@ -64,8 +65,59 @@ enum Composition {
                 removeSiteData: { await WebBrowser.removeSiteData() },
                 removeNetworkCache: { URLCache.shared.removeAllCachedResponses() },
                 removeSettings: { UserDefaults.standard.removePersistentDomain(forName: bundleID) },
-                trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }))
+                trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }, keys: peerKeys))
     }()
+
+    /// This copy's keys for other Macs, in the login keychain under a name of this library's own.
+    static let peerKeys = KeychainKeyStore(service: LibraryFolder.keychainService)
+
+    /// The person's other Macs (Settings > ほかの Mac): this Mac's identity, the Macs it paired with,
+    /// and listening for them while the person has it on. Pairing shows the computer's name unless
+    /// the person gives another.
+    static let peers = PeerService(keys: peerKeys, defaultName: Host.current().localizedName ?? "Mac")
+
+    /// At launch: listens for the other Macs when the person left that on, answers the requests of
+    /// the paired ones, and delivers this Mac's own (both pick up what the sessions of the last run
+    /// left).
+    static func startPeers() {
+        let client = requestClient
+        peers.peersReady = { client.dialNow() }
+        peers.start()
+        let server = requestServer
+        Task {
+            for await session in peers.sessions { server.serve(session.channel, from: session.peer) }
+        }
+        client.start()
+    }
+
+    /// The requests the person sends the paired Macs ("@mac:<name> …"), kept in the conversations
+    /// they were asked from; those of removed conversations that may still be answered are kept in
+    /// the preferences until acked (ForgottenSessionStorage).
+    static let outgoingRequests = OutgoingRequests(
+        conversations: conversations, forgotten: ForgottenSessionStorage.load(), onForgottenChange: ForgottenSessionStorage.save)
+
+    /// The chat's way to ask the paired Macs: the composer's handles, and the messages it takes
+    /// instead of the model.
+    static let asking = PeerAsking(requests: outgoingRequests) { peers.peersToAsk }
+
+    /// Delivers the requests: one connection to each paired Mac with requests waiting for it,
+    /// dialed with this Mac's identity; the files that come back go into the main working folder's
+    /// `received/`.
+    static let requestClient = RequestClient(requests: outgoingRequests, dialer: peers.makeDialer(), mainFolder: mainFolder)
+
+    /// The main working folder, made if missing: where the files from other Macs go (`received/`).
+    private static func mainFolder() -> URL {
+        try? FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
+        return workingFolders.folders[0]
+    }
+
+    /// Runs the paired Macs' requests, each in a request conversation of its own beside the chat:
+    /// the parent assistant made as for a new conversation (startRequestConversation), on the same
+    /// model queue, folders, approvals and history of changes. Received files go into the main
+    /// working folder's `received/`.
+    static let requestServer = RequestServer(
+        conversations: conversations, runner: RequestRunner(queue: host.queue) { try await startRequestConversation() },
+        changes: changes, mainFolder: mainFolder)
 
     /// The conversations, shown in the sidebar; the chat moves between them. Saved as they change
     /// (ConversationStorage), the one shown last opening again at launch.
@@ -139,8 +191,7 @@ enum Composition {
     /// - record: the conversation to start the model's side of: from its history when it was used
     ///   before, and from its saved computation when it is the one shown at the last quit.
     static func startConversation(for record: ConversationRecord) async throws -> any AgentConversation {
-        try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
-        let workspace = FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
+        let workspace = try newWorkspace()
         let source = await TeamSource.read(personsFolder: agents.folder, servers: servers, approver: approvals)
         let listing = ListingStorage.load()
         loaded.withLock { $0 = (source, listing) }
@@ -150,6 +201,22 @@ enum Composition {
         return try await Assistant.startConversation(
             host: host, team: team, workspace: workspace, browser: browser, history: record.history,
             saved: ConversationStorage.saved(for: record))
+    }
+
+    /// The conversation a request from another Mac runs in: the parent as `startConversation` makes
+    /// one (the definition files read again, a workspace of its own), from an empty history. The
+    /// ライブラリ window keeps showing the chat's conversation's definitions.
+    static func startRequestConversation() async throws -> any AgentConversation {
+        let workspace = try newWorkspace()
+        let source = await TeamSource.read(personsFolder: agents.folder, servers: servers, approver: approvals)
+        let team = source.team(listing: ListingStorage.load(), workspace: workspace, browser: browser)
+        return try await Assistant.startRequestConversation(host: host, team: team, workspace: workspace, browser: browser)
+    }
+
+    /// A workspace of a conversation's own (see startConversation), the main folder made first.
+    private static func newWorkspace() throws -> FileWorkspace {
+        try FileManager.default.createDirectory(at: workingFolders.folders[0], withIntermediateDirectories: true)
+        return FileWorkspace(home: .homeDirectory, folders: workingFolders, approver: approvals, changes: changes)
     }
 
     /// Reads the definition files again and shows them in the ライブラリ window, with the MCP servers

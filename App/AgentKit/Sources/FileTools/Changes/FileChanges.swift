@@ -7,9 +7,9 @@ import ToolKit
 ///   moved                     → undo moves it back
 ///   trashed                   → undo takes it out of the trash
 /// Changes are grouped by the tool call that made them (`ToolCallContext`): the chat's 元に戻す
-/// button takes back one call. Does not decide what may be changed; `FileWorkspace` asks
-/// `FileAccess` first.
-public actor FileChanges: ChangeUndoing {
+/// button takes back one call, and a request from the other Mac lists the files of its call to send
+/// back. Does not decide what may be changed; `FileWorkspace` asks `FileAccess` first.
+public actor FileChanges: ChangeUndoing, ChangeListing {
     struct Record: Sendable {
         let change: Change
         let callID: UUID?
@@ -83,6 +83,21 @@ public actor FileChanges: ChangeUndoing {
 
     public func canUndo(callID: UUID) -> Bool {
         records.contains { $0.callID == callID && !$0.undone }
+    }
+
+    /// Each path the call created, edited or moved something to, once, that is a file now. A file
+    /// it trashed later (or moved on) is no longer at that path, so it drops out with the folders.
+    public func files(changedBy callID: UUID) -> [URL] {
+        var files: [URL] = []
+        for record in records where record.callID == callID && !record.undone {
+            switch record.change {
+            case .created(let url), .edited(let url, _), .moved(_, let url):
+                if !files.contains(url) { files.append(url) }
+            case .trashed:
+                break
+            }
+        }
+        return files.filter { $0.exists && !$0.isDirectory }
     }
 
     /// Takes back the call's changes, newest first. Stops at a change that cannot be taken back

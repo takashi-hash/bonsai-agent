@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import ToolKit
 
@@ -60,10 +61,13 @@ struct MCPToolTests {
         await server.stop()
     }
 
-    @Test func doesNotAskWhenTheFileSaysNoAndCutsALongResult() async throws {
+    /// In peer mode (a conversation that holds the other Mac's text) the file's `confirm: no` does
+    /// not count, but a read-only tool still runs without asking.
+    @Test func doesNotAskWhenTheFileSaysNoOutsidePeerModeAndCutsALongResult() async throws {
         let approver = RecordingApprover(approves: false)
         let (server, tools) = try await tools(confirms: false, approver: approver)
         let addNote = try #require(tools["fake-add_note"])
+        let lookup = try #require(tools["fake-lookup"])
 
         let long = String(repeating: "a", count: 9_000)
         let result = try await addNote.call(ToolArguments(["text": .string(long), "count": .integer(1)]))
@@ -71,6 +75,13 @@ struct MCPToolTests {
         let note = "…（長いので先頭だけ）"
         #expect(result.hasPrefix("added: aaa") && result.hasSuffix(note) && result.count == 8_000 + note.count)
         #expect(await approver.requests.isEmpty)
+
+        let found = try await ToolCallContext.$conversation.withValue(ConversationScope(id: UUID(), peerMode: true)) {
+            await #expect(throws: MCPError.refused) { try await addNote.call(ToolArguments(["text": .string("hi"), "count": .integer(1)])) }
+            return try await lookup.call(ToolArguments(["term": .string("HRL")]))
+        }
+        #expect(found == "HRL: 北陸物流株式会社")
+        #expect(await approver.requests.map(\.target) == ["fake-add_note(count: 1, text: hi)"])
         await server.stop()
     }
 }

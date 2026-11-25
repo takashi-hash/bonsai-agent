@@ -9,9 +9,12 @@ import ToolKit
 /// carries out the procedures the person starts (a card in the transcript), moves between the
 /// conversations of `ConversationList`, saving the transcript and the model's history into the
 /// record each time; past the limit it hands the conversation over to a new one
-/// (ConversationHandover). Reaches the model only through `AgentConversation`, the procedures only
-/// through `ProcedureRunning` and the files only through `ChangeUndoing`, so tests drive it with
-/// stand-ins.
+/// (ConversationHandover). A request from another Mac is shown read-only in its place
+/// (`shownRequest`) while the chat's own conversation goes on as it is. A message for a paired Mac
+/// ("@mac:<name> …") becomes a request there instead of a turn (PeerAsking); once a reply came
+/// back, the conversation's answers and procedures run in peer mode. Reaches the model only
+/// through `AgentConversation`, the procedures only through `ProcedureRunning` and the files only
+/// through `ChangeUndoing`, so tests drive it with stand-ins.
 @MainActor
 @Observable
 final class ChatModel {
@@ -41,6 +44,11 @@ final class ChatModel {
     private(set) var contextTokens: Int?
     /// How far a long read of the message (or of a tool's result) has come; nil otherwise.
     private(set) var reading: ReadingProgress?
+    /// The answer waits until other work is done with the model (a request from another Mac): 順番待ち.
+    private(set) var isWaitingForModel = false
+    /// The request conversation the window shows instead of the chat's own; nil shows the chat. It
+    /// runs beside the chat (RequestServer), so it can be looked at whatever the chat is doing.
+    private(set) var shownRequest: UUID?
     var input = ""
 
     let conversations: ConversationList
@@ -50,6 +58,8 @@ final class ChatModel {
     private let undoer: (any ChangeUndoing)?
     /// Carries out the procedures the person starts; nil when the app has none.
     private let procedures: (any ProcedureRunning)?
+    /// Sends the messages for paired Macs to them; nil when the app has none.
+    let asking: PeerAsking?
     private var conversation: (any AgentConversation)?
     /// The answer being written, so the person can stop it.
     private var answering: Task<Void, Never>?
@@ -61,12 +71,13 @@ final class ChatModel {
 
     init(
         undoer: (any ChangeUndoing)? = nil, conversations: ConversationList = ConversationList(), compaction: Compaction? = nil,
-        procedures: (any ProcedureRunning)? = nil, start: @escaping Start
+        procedures: (any ProcedureRunning)? = nil, asking: PeerAsking? = nil, start: @escaping Start
     ) {
         self.undoer = undoer
         self.conversations = conversations
         self.handover = compaction.map(ConversationHandover.init)
         self.procedures = procedures
+        self.asking = asking
         self.transcript = conversations.current.transcript
         self.contextTokens = conversations.current.contextTokens
         self.start = start
@@ -126,21 +137,43 @@ final class ChatModel {
     /// Starts over in a new conversation; the old one stays in the list.
     func newConversation() async {
         guard canStartOver else { return }
+        showChat()
         conversations.startNew()
         await show(conversations.current)
     }
 
-    /// Shows another conversation and starts it from its history.
+    /// Shows another conversation and starts it from its history. A request conversation is only
+    /// shown: the chat keeps its own, so this works while the chat is busy too.
     func open(_ id: UUID) async {
-        guard canSwitch, id != conversations.currentID, let record = conversations.record(id) else { return }
+        guard let record = conversations.record(id) else { return }
+        guard !record.isRequest else {
+            shownRequest = id
+            return
+        }
+        showChat()
+        guard canSwitch, id != conversations.currentID else { return }
         conversations.open(id)
         await show(record)
     }
 
-    /// Removes a conversation; when it was the one shown, the one used last is shown.
+    /// Shows the chat's own conversation again instead of a request conversation.
+    func showChat() {
+        shownRequest = nil
+    }
+
+    /// Whether the conversation can be removed now: one of the person's own while another can be
+    /// shown (`canSwitch`), a request once it is no longer running or waiting for the person.
+    func canDelete(_ record: ConversationRecord) -> Bool {
+        record.isRequest ? record.peer?.isUnderWay != true : canSwitch
+    }
+
+    /// Removes a conversation; when it was the one shown, the one used last is shown. Its requests
+    /// to other Macs are canceled and forgotten (OutgoingRequests.forget).
     func delete(_ id: UUID) async {
-        guard canSwitch else { return }
+        guard let record = conversations.record(id), canDelete(record) else { return }
         let wasCurrent = id == conversations.currentID
+        if shownRequest == id { showChat() }
+        asking?.requests.forget(record)
         conversations.remove(id)
         if wasCurrent { await show(conversations.current) }
     }
@@ -179,9 +212,16 @@ final class ChatModel {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         input = ""
         transcript.addUserMessage(text)
-        let message = notesForNextMessage.map { $0 + "\n" }.joined() + text
+        let owner = conversations.currentID
+        if asking?.take(text, in: owner, into: &transcript) == true {
+            save(history: conversations.current.history)
+            return nil
+        }
+        let notes = notesForNextMessage + (asking?.requests.notes(for: owner) ?? [])
+        let message = notes.map { $0 + "\n" }.joined() + text
         notesForNextMessage = []
         isAnswering = true
+        let scope = self.scope
         let task = Task {
             // Pieces of text are shown in batches: every piece redrawn on its own kept the main
             // thread busy laying out the whole growing message (measured on a long code answer).
@@ -189,7 +229,15 @@ final class ChatModel {
             var shown = ContinuousClock.now
             var failure: (any Error)?
             do {
-                for try await event in conversation.send(message) {
+                // The answer runs in the task its stream is made with (AnswerStream), which takes
+                // the id along: the cards its tools ask for belong to this conversation.
+                let events = ToolCallContext.$conversation.withValue(scope) { conversation.send(message) }
+                for try await event in events {
+                    if case .waitingForModel = event {
+                        isWaitingForModel = true
+                        continue
+                    }
+                    isWaitingForModel = false
                     if case .reading(let done, let total) = event {
                         reading = ReadingProgress.after(done: done, of: total)
                         continue
@@ -225,6 +273,7 @@ final class ChatModel {
                 transcript.addNotice("止めました")
             }
             reading = nil
+            isWaitingForModel = false
             await save(history: conversation.history())
             isAnswering = false
             answering = nil
@@ -238,10 +287,10 @@ final class ChatModel {
     /// the composer): its card follows the steps, the model hears what it made with the next
     /// message, and the record keeps the card. The runner's tools record their changes under the
     /// card's id (ToolCallContext, as a tool's are under its row's), so the card offers 元に戻す like a
-    /// tool row, also after a run that wrote its file and then failed or was stopped. Not while
-    /// the model is answering or the files may be in use: a notice says so. Not before the model
-    /// is ready either; the screen shows why then. Returns the task, so tests can wait for it; nil
-    /// when the run could not start.
+    /// tool row, also after a run that wrote its file and then failed or was stopped; what they ask
+    /// belongs to this conversation, as an answer's cards do. Not while the model is answering or
+    /// the files may be in use: a notice says so. Not before the model is ready either; the screen
+    /// shows why then. Returns the task, so tests can wait for it; nil when the run could not start.
     @discardableResult
     func runProcedure(_ definition: ProcedureDefinition, inputs: [String: String]) -> Task<Void, Never>? {
         // Silent while an answer streams: a notice would split its bubble (send() is silent too).
@@ -251,14 +300,17 @@ final class ChatModel {
             return nil
         }
         let id = transcript.startProcedure(name: definition.name, steps: definition.steps.map { (title: $0.title, detail: $0.detail) })
+        let scope = self.scope
         isRunningProcedure = true
         let task = Task {
             do {
-                try await ToolCallContext.$callID.withValue(id) {
-                    for try await event in procedures.run(definition.name, inputs: inputs) {
-                        transcript.apply(event)
-                        if case .finished(let result) = event {
-                            notesForNextMessage.append("［定型処理「\(definition.name)」を実行しました: \(result.summary)］")
+                try await ToolCallContext.$conversation.withValue(scope) {
+                    try await ToolCallContext.$callID.withValue(id) {
+                        for try await event in procedures.run(definition.name, inputs: inputs) {
+                            transcript.apply(event)
+                            if case .finished(let result) = event {
+                                notesForNextMessage.append("［定型処理「\(definition.name)」を実行しました: \(result.summary)］")
+                            }
                         }
                     }
                 }
@@ -280,6 +332,12 @@ final class ChatModel {
         return task
     }
 
+    /// The current conversation, as its tools' work runs in: in peer mode once a reply from another
+    /// Mac came into it.
+    private var scope: ConversationScope {
+        ConversationScope(id: conversations.currentID, peerMode: conversations.current.peerMode)
+    }
+
     /// Keeps the record up to date with what is on screen and what the model saw.
     private func save(history: [HistoryEntry]) {
         var record = conversations.current
@@ -294,7 +352,7 @@ final class ChatModel {
     /// brings the handover up again).
     private func compactIfNeeded() {
         guard let handover, let conversation, handover.isDue(contextTokens) else { return }
-        handover.start(conversation, record: conversations.current) { result in
+        handover.start(conversation, record: { [conversations] in conversations.current }) { result in
             switch result {
             case .success(let record):
                 self.conversations.update(record)

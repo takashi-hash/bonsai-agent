@@ -85,11 +85,30 @@ struct FileAccessTests {
         try await ToolCallContext.$turn.withValue(turn) {
             try await access.checkChangeable(test.url("new.txt"), action: "作る", changesExisting: false)
             for _ in 0..<2 {
-                #expect(await fileError { try await access.checkChangeable(test.url("todo.txt"), action: "ゴミ箱に移す", changesExisting: true) } == .changeAfterWebRefused("todo.txt"))
+                #expect(await fileError { try await access.checkChangeable(test.url("todo.txt"), action: "ゴミ箱に移す", changesExisting: true) } == .changeRefused("todo.txt", after: .webPage))
             }
         }
         #expect(await test.approver.requests.map(\.action) == ["ウェブページを読んだ後の変更"])
         #expect(turn.refusals == 1)
+    }
+
+    /// In peer mode (the conversation holds the other Mac's text) the reach is the working folders:
+    /// a change elsewhere in the home folder is refused without asking to add the folder, which
+    /// would outlast the conversation. In them every change is asked about, adding something new
+    /// too, and a refusal holds for the answer. The other Mac's text was there from the answer's
+    /// start, so the card names it even after a web page came in.
+    @Test func staysInTheWorkingFoldersAndAsksBeforeEveryChangeInPeerMode() async throws {
+        let test = try TestWorkspace(approves: false)
+        defer { test.remove() }
+        let access = test.workspace.access
+        await inPeerMode {
+            ToolCallContext.turn?.noteUntrustedText()
+            #expect(await fileError { try await access.checkChangeable(test.url("~/other/a.txt"), action: "作る", changesExisting: false) } == .outsideWorkingFolders("~/other/a.txt"))
+            for _ in 0..<2 {
+                #expect(await fileError { try await access.checkChangeable(test.url("new.txt"), action: "作る", changesExisting: false) } == .changeRefused("new.txt", after: .otherMac))
+            }
+        }
+        #expect(await test.approver.requests.map(\.action) == ["ほかの Mac から来た文の後の変更"])
     }
 
     /// Refused without asking: adding the home folder would allow changing everything in it.

@@ -138,6 +138,44 @@ struct ProcedureRunnerTests {
         }
     }
 
+    /// A run has the model from its first step to its end (ModelQueue): other work that comes
+    /// meanwhile waits for the whole run, and the run's child and asks, turns of their own that
+    /// take the model too, run inside it without waiting (waiting there would never end).
+    @Test(.timeLimit(.minutes(1))) func aRunHasTheModelForAllItsAsks() async throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
+        let queue = ModelQueue()
+        let order = MessageLog()
+        let (otherIsInLine, signal) = AsyncStream<Void>.makeStream()
+        let workspace = test.workspace
+        let runner = ProcedureRunner(
+            ask: { _ in try await queue.run { order.add("ask"); return "まとめ" } },
+            askAgent: { _, _, _, _ in
+                for await _ in otherIsInLine { break }
+                return try await queue.run { order.add("child"); return "## 結論\n北陸物流" }
+            },
+            queue: queue, workspace: { workspace }, procedures: { [Self.childThenCombine] })
+
+        var other: Task<Void, Error>?
+        for try await event in runner.run("child-then-combine", inputs: [:]) {
+            guard case .stepStarted(0, _) = event else { continue }
+            other = Task {
+                try await queue.run(waiting: { signal.yield() }) {
+                    order.add("other")
+                    signal.yield()
+                }
+            }
+        }
+        try await other?.value
+
+        #expect(order.all == ["child", "ask", "other"])
+    }
+
+    static let childThenCombine = ProcedureDefinition(
+        name: "child-then-combine", description: "子に調べさせてまとめる", inputs: [],
+        steps: [.askAgent(name: "web", request: "各社の最新情報を調べる"), .combine(request: "一つにまとめる")],
+        file: URL(fileURLWithPath: "/definitions/Procedures/child-then-combine.md"))
+
     static let research = ProcedureDefinition(
         name: "research", description: "メモの内容を子に調べさせて確かめる", inputs: [],
         steps: [

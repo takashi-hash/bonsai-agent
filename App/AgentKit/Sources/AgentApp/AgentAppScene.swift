@@ -16,9 +16,9 @@ public struct AgentAppScene: Scene {
             ChatView(
                 folders: Composition.workingFolders, approvals: Composition.approvals, undo: Composition.changes,
                 page: Composition.browser.page, agents: Composition.agents, requests: Composition.requests,
-                conversations: Composition.conversations,
-                attachments: Composition.attachments, compaction: Composition.compaction, procedures: Composition.procedures,
-                modelSetup: Composition.modelSetup
+                conversations: Composition.conversations, attachments: Composition.attachments,
+                incomingRequests: Composition.requestServer.requests, compaction: Composition.compaction, procedures: Composition.procedures,
+                asking: Composition.asking, modelSetup: Composition.modelSetup
             ) { record in
                 try await Composition.startConversation(for: record)
             }
@@ -42,7 +42,7 @@ public struct AgentAppScene: Scene {
         }
         .windowResizability(.contentSize)
         Settings {
-            SettingsView(modelSetup: Composition.modelSetup)
+            SettingsView(modelSetup: Composition.modelSetup, peers: Composition.peers)
         }
         Window("アンインストールのしかた", id: UninstallHelpView.windowID) {
             UninstallHelpView(places: Composition.eraser.locations)

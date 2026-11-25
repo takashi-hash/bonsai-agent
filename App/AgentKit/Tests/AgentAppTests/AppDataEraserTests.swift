@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import AgentApp
+@testable import PeerLink
 
 /// What "アプリのデータを消す" removes, and what it leaves.
 @MainActor
@@ -23,7 +24,7 @@ struct AppDataEraserTests {
             "WebKit/cookies", "NetCache/Cache.db", "settings.plist",
         ] { try test.put(path) }
         let calls = Calls()
-        let eraser = AppDataEraser(places: test.places(pack: Self.pack), system: test.system(calls))
+        let eraser = AppDataEraser(places: test.places(pack: Self.pack), system: test.system(calls, keys: InMemoryKeyStore()))
 
         #expect(
             eraser.items(in: .everything).map(\.name)
@@ -39,13 +40,34 @@ struct AppDataEraserTests {
         #expect(eraser.hasErased)
     }
 
+    /// The keys for other Macs (this Mac's identity and the Macs it paired with) go with the
+    /// conversations, before the Mac is handed on. They are keychain items, not a file: only the key
+    /// store removes them, and no file is trashed or removed for them.
+    @Test func theKeysForOtherMacsGoThroughTheKeyStoreOnly() async throws {
+        let test = TestPlaces()
+        try test.put("library/設計メモ.md")
+        let keys = InMemoryKeyStore()
+        let identity = try DeviceIdentity.loadOrCreate(in: keys)
+        let other = try DeviceIdentity.loadOrCreate(in: InMemoryKeyStore())
+        try PeerStore(store: keys).add(PairedPeer(deviceID: other.deviceID, name: "Mac B", key: other.key, pairedAt: .now))
+        let calls = Calls()
+        let eraser = AppDataEraser(places: test.places(pack: Self.pack), system: test.system(calls, keys: keys))
+
+        #expect(eraser.items(in: .conversations).map(\.place) == [.keychain])
+        _ = try await eraser.erase(.conversations)
+
+        #expect(try PeerStore(store: keys).all.isEmpty && DeviceIdentity.loadOrCreate(in: keys).deviceID != identity.deviceID)
+        #expect(calls.made.isEmpty && test.contents("trash").isEmpty)
+        #expect(test.contents("") == ["library"] && test.contents("library") == ["設計メモ.md"])
+    }
+
     /// A folder the person chose may hold other things: only the pack's files go.
     @Test func theModelGoesFromAChosenFolderWithoutWhatElseIsThere() async throws {
         let test = TestPlaces()
         try test.put("ssd/tiny-pack/weights.bin")
         try test.put("ssd/tiny-pack/写真.jpg")
         let places = test.places(pack: Self.pack, modelFolder: test.root.appending(path: "ssd/tiny-pack"))
-        let eraser = AppDataEraser(places: places, system: test.system(Calls()))
+        let eraser = AppDataEraser(places: places, system: test.system(Calls(), keys: InMemoryKeyStore()))
 
         _ = try await eraser.erase(.model)
         #expect(test.contents("ssd/tiny-pack") == ["写真.jpg"])
@@ -76,7 +98,7 @@ private struct TestPlaces {
             networkCache: root.appending(path: "NetCache"), settings: root.appending(path: "settings.plist"))
     }
 
-    func system(_ calls: Calls) -> AppDataEraser.System {
+    func system(_ calls: Calls, keys: any KeyStore) -> AppDataEraser.System {
         let trash = root.appending(path: "trash")
         return .init(
             removeSiteData: { calls.add("site data") }, removeNetworkCache: { calls.add("network cache") },
@@ -84,7 +106,7 @@ private struct TestPlaces {
             trash: { url in
                 try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
                 try FileManager.default.moveItem(at: url, to: trash.appending(path: url.lastPathComponent))
-            })
+            }, keys: keys)
     }
 }
 

@@ -1,0 +1,8 @@
+/// Where text nobody here vetted came from. A change after it is asked about, and the card and the
+/// refusal name it (see FileAccess).
+public enum UntrustedSource: Sendable, Equatable {
+    /// A web page or search result, or a child's answer, which may repeat one.
+    case webPage
+    /// The other Mac: the conversation holds a request or a reply from it (peer mode).
+    case otherMac
+}

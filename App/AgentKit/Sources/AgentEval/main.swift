@@ -57,10 +57,10 @@ do {
     Console.startTokens(starts)
 
     let runner = ScenarioRunner(
-        handover: { environment, conversation in
+        handover: { environment, conversation, peerMode in
             // A turn with "compact": the old conversation sums itself up, a new one starts from that.
             let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)
-            let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history())
+            let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history(), peerMode: peerMode)
             return try await Assistant.startConversation(
                 host: host, team: team, workspace: environment.workspace, browser: environment.browser, history: history)
         },
@@ -75,6 +75,12 @@ do {
                 if case .finished(let result) = event { return result }
             }
             throw AgentError.invalidRequest("定型処理「\(name)」が結果を返さずに終わりました")
+        },
+        startRequest: { environment in
+            // A turn with "peerRequest": the conversation the app answers another Mac's request in.
+            let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)
+            return try await Assistant.startRequestConversation(
+                host: host, team: team, workspace: environment.workspace, browser: environment.browser)
         }
     ) { environment in
         let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)

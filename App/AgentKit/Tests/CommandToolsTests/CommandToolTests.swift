@@ -23,7 +23,8 @@ struct CommandToolTests {
         CommandTool(definition: definition, folders: InMemoryWorkingFolders([folder.work]), approver: approver, home: folder.root)
     }
 
-    /// Relative paths start in the main working folder and "~/" in the home folder; `confirm: no` asks nobody.
+    /// Relative paths start in the main working folder and "~/" in the home folder; `confirm: no`
+    /// asks nobody, except in peer mode (a conversation that holds the other Mac's text).
     @Test func runsInTheMainWorkingFolderWithTheValuesFilledIn() async throws {
         let folder = try TestFolder()
         defer { folder.remove() }
@@ -33,6 +34,11 @@ struct CommandToolTests {
         #expect(try await tool.call(path) == "3 notes/a.md")
         #expect(try await tool.call(ToolArguments(["path": .string("~/work/notes/a.md")])) == "3 \(folder.work.path)/notes/a.md")
         #expect(await approver.requests.isEmpty)
+
+        await ToolCallContext.$conversation.withValue(ConversationScope(id: UUID(), peerMode: true)) {
+            await #expect(throws: CommandToolError.refused) { try await tool.call(path) }
+        }
+        #expect(await approver.requests.map(\.action) == ["コマンドを実行"])
     }
 
     /// The card shows the command as it will run. A refusal is told to the model like the file

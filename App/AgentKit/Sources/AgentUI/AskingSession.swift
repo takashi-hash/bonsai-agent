@@ -1,0 +1,54 @@
+import Foundation
+import PeerLink
+
+/// A request this Mac sent another Mac, kept in the record of the conversation it was asked from
+/// (ConversationRecord.asked) so it outlives the app: which Mac, which session, what the person
+/// asked, how far it has come, what came back, and how much of it the model has heard. Its card in
+/// the chat (AskedRow) shows it; OutgoingRequests changes it (AskingEvent), RequestClient sends its
+/// `outgoing`.
+struct AskingSession: Codable, Equatable, Sendable {
+    enum State: Codable, Equatable, Sendable {
+        /// Nothing heard from the other Mac yet: the request goes on every connection (依頼中).
+        case sending
+        /// The other Mac has it, waiting its turn for the model (順番待ち) or working on it (作業中).
+        case progressing(PeerMessage.TaskState)
+        /// It is over: what came back, or that the person canceled it here.
+        case ended(Ending)
+    }
+
+    enum Ending: Codable, Equatable, Sendable {
+        /// The reply the other Mac's person sent, and where its files were saved.
+        case result(text: String, files: [URL])
+        case failure(PeerMessage.FailureReason)
+    }
+
+    /// How much of it the model has heard (UnheardNotes), in front of the person's next message.
+    enum Told: Int, Codable, Sendable {
+        case nothing
+        case request
+        case ending
+    }
+
+    /// The other Mac's device id (what identifies it) and the name it gave when pairing.
+    let peerID: String
+    let peerName: String
+    /// The session's id, picked here at random (A2A's contextId).
+    let id: UUID
+    /// What the person asked, with this Mac's paths: the card and the model's note show it.
+    let task: String
+    let sentAt: Date
+    var state: State
+    /// What goes to the other Mac: the request with its files until it has heard of it, then a
+    /// cancel once if the person cancels.
+    var outgoing: PeerSession.Outgoing?
+    /// The id of the ending the other Mac sent: after a restart the session is opened with it
+    /// (SessionBook), so a copy sent again because the ack was lost is known, and acked again.
+    var endingID: UUID?
+    var endedAt: Date?
+    var told: Told = .nothing
+
+    /// Still waiting for the other Mac: RequestClient keeps a connection to it meanwhile.
+    var isOpen: Bool {
+        if case .ended = state { false } else { true }
+    }
+}

@@ -8,6 +8,8 @@ import Foundation
 /// conversation with one line of instructions and no tools, so every ask starts from the cached
 /// prelude and the model never holds more than one document (or the answers so far) at a time.
 /// A 子に頼む step asks a child agent instead (ChildAsk), in a conversation of its own with its tools.
+/// A run has the model from its first step to its end (ModelQueue): other work waits for the whole
+/// run, and the asks and children inside it do not wait for it.
 public struct ProcedureRunner: ProcedureRunning {
     /// Asks the model one question in a conversation of its own and returns the answer.
     typealias Ask = @Sendable (String) async throws -> String
@@ -22,6 +24,7 @@ public struct ProcedureRunner: ProcedureRunning {
 
     private let ask: Ask
     private let askAgent: AskAgent
+    private let queue: ModelQueue
     /// Made anew for each run, so a folder the person refused during one run is asked about again
     /// in the next, as it is in a new conversation.
     private let workspace: @Sendable () -> FileWorkspace
@@ -34,24 +37,29 @@ public struct ProcedureRunner: ProcedureRunning {
         procedures: @escaping @Sendable () -> [ProcedureDefinition], team: @escaping @Sendable (FileWorkspace) -> Team
     ) {
         self.init(
-            ask: { try await Self.askModel(host, text: $0) }, askAgent: ChildAsk.make(host: host, team: team),
+            ask: { try await Self.askModel(host, text: $0) }, askAgent: ChildAsk.make(host: host, team: team), queue: host.queue,
             workspace: workspace, procedures: procedures)
     }
 
     /// - ask, askAgent: stand in for the model and the children in tests.
+    /// - queue: where a run waits for the model (`ModelHost.queue`).
     init(
-        ask: @escaping Ask, askAgent: @escaping AskAgent, workspace: @escaping @Sendable () -> FileWorkspace,
-        procedures: @escaping @Sendable () -> [ProcedureDefinition]
+        ask: @escaping Ask, askAgent: @escaping AskAgent, queue: ModelQueue = ModelQueue(),
+        workspace: @escaping @Sendable () -> FileWorkspace, procedures: @escaping @Sendable () -> [ProcedureDefinition]
     ) {
         self.ask = ask
         self.askAgent = askAgent
+        self.queue = queue
         self.workspace = workspace
         self.procedures = procedures
     }
 
-    /// Stopping the stream cancels the run, and with it a running ask (AnswerStream).
+    /// Stopping the stream cancels the run (also while it waits for the model), and with it a
+    /// running ask (AnswerStream).
     public func run(_ name: String, inputs: [String: String]) -> AsyncThrowingStream<ProcedureEvent, Error> {
-        AnswerStream.run { try await perform(name, inputs: inputs, into: $0) }
+        AnswerStream.run { continuation in
+            try await queue.run { try await perform(name, inputs: inputs, into: continuation) }
+        }
     }
 
     private func perform(

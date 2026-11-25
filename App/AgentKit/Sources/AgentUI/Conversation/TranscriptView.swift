@@ -8,7 +8,12 @@ struct TranscriptView: View {
     let isAnswering: Bool
     /// How far a long read has come, shown with the typing dots.
     var reading: ReadingProgress?
+    /// The answer waits for other work on the model: 順番待ち with the typing dots.
+    var isWaiting = false
     let canUndo: Bool
+    /// The requests the conversation sent other Macs, by session id, for their cards.
+    var asked: [UUID: AskingSession] = [:]
+    var onCancel: (UUID) -> Void = { _ in }
     let onUndo: (UUID) -> Void
 
     @State private var follows = true
@@ -27,11 +32,11 @@ struct TranscriptView: View {
                     ForEach(messages) { message in
                         MessageRow(
                             message: message, isStreaming: isAnswering && message.id == messages.last?.id,
-                            canUndo: canUndo
-                        ) { onUndo(message.id) }
+                            canUndo: canUndo, onUndo: { onUndo(message.id) }, asked: asked[message.id]
+                        ) { onCancel(message.id) }
                     }
                     if isAnswering, messages.last?.kind != .assistant {
-                        TypingIndicator(reading: reading)
+                        TypingIndicator(reading: reading, isWaiting: isWaiting)
                     }
                     Color.clear.frame(height: 1).id(Self.end)
                 }

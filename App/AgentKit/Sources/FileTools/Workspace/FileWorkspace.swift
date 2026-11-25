@@ -62,8 +62,7 @@ public struct FileWorkspace: Sendable {
     }
 
     func move(_ source: URL, to destination: URL) async throws {
-        try await access.checkChangeable(source, action: "移動する", changesExisting: true)
-        try await access.checkChangeable(destination, action: "移動する", changesExisting: false)
+        try await access.checkMovable(source, to: destination)
         try await changes.move(source, to: destination)
     }
 

@@ -60,14 +60,16 @@ actor TeamConversation: AgentConversation {
         }
     }
 
-    /// The lines in front of the message that are notes for the parent (each one 「［…］」 on a line
-    /// of its own, as the chat writes them), and the message itself.
+    /// The notes for the parent in front of the message, and the message itself. Each note is
+    /// 「［…］」 from the start of a line to the end of one, as the chat writes them; one may run over
+    /// several lines (a reply from another Mac), whose text has its ］ escaped, so no line inside
+    /// it ends with one.
     static func notesAndRequest(in text: String) -> (notes: [String], request: String) {
         var lines = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
         var notes: [String] = []
-        while let line = lines.first, line.hasPrefix("［"), line.hasSuffix("］") {
-            notes.append(String(line))
-            lines = lines.dropFirst()
+        while lines.first?.hasPrefix("［") == true, let end = lines.firstIndex(where: { $0.hasSuffix("］") }) {
+            notes.append(lines[...end].joined(separator: "\n"))
+            lines = lines[(end + 1)...]
         }
         return (notes, lines.joined(separator: "\n"))
     }

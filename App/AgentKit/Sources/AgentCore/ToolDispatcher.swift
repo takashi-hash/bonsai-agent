@@ -3,7 +3,8 @@ import MLXLMCommon
 import ToolKit
 
 /// Runs the tools the model calls during a turn and reports each call as events.
-/// This is the handler ChatSession calls between generation passes.
+/// This is the handler ChatSession calls between generation passes. A result goes back with the
+/// chat template's marks broken (TemplateTokens): it may carry a page's or a file's text.
 struct ToolDispatcher: Sendable {
     let tools: [String: any AgentTool]
 
@@ -27,9 +28,10 @@ struct ToolDispatcher: Sendable {
             continuation.yield(.toolStarted(invocation))
             let started = Date()
             do {
-                let result = try await ToolRunner.run(
-                    name: name, arguments: arguments, tools: tools, callID: invocation.id, turn: turn, budget: budget,
-                    relay: { continuation.yield(.inside(invocation, $0)) })
+                let result = TemplateTokens.neutralized(
+                    try await ToolRunner.run(
+                        name: name, arguments: arguments, tools: tools, callID: invocation.id, turn: turn, budget: budget,
+                        relay: { continuation.yield(.inside(invocation, $0)) }))
                 continuation.yield(.toolFinished(invocation, result: result, seconds: Date().timeIntervalSince(started)))
                 return result
             } catch {

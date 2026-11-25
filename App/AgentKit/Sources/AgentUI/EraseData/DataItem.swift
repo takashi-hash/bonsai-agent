@@ -9,18 +9,26 @@ public struct DataItem: Sendable, Identifiable, Equatable {
         case trash
     }
 
+    /// Where it is.
+    public enum Place: Hashable, Sendable {
+        /// A file, or a folder with everything in it.
+        case file(URL)
+        /// Items in the login keychain. Not a file, and never removed as one: the keychain's own
+        /// file holds the person's other passwords.
+        case keychain
+    }
+
     /// "会話", "定義ファイル（Agents）"
     public let name: String
-    /// Where it is (for a folder, the folder).
-    public let location: URL
+    public let place: Place
     public let bytes: Int64
     public let disposal: Disposal
 
-    public var id: URL { location }
+    public var id: Place { place }
 
-    public init(name: String, location: URL, bytes: Int64, disposal: Disposal) {
+    public init(name: String, place: Place, bytes: Int64, disposal: Disposal) {
         self.name = name
-        self.location = location
+        self.place = place
         self.bytes = bytes
         self.disposal = disposal
     }

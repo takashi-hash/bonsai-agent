@@ -1,0 +1,75 @@
+import Foundation
+import PeerLink
+import Testing
+
+@testable import AgentUI
+
+/// The other Macs for the app's life: the switch and the listener it runs, and where what the
+/// listener lets in goes.
+@MainActor
+final class PeerServiceTests {
+    /// Preferences of their own, removed after the test.
+    private let suite = "peer-service-test-\(UUID().uuidString)"
+    private lazy var defaults = UserDefaults(suiteName: suite)!
+
+    deinit {
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    private func service(_ network: FakePeerNetwork) -> PeerService {
+        PeerService(keys: InMemoryKeyStore(), defaultName: "テストの Mac", network: network.network, defaults: defaults)
+    }
+
+    /// On starts the listener and off stops it; the switch is kept, so the next launch listens again.
+    @Test func theSwitchRunsTheListenerAndIsKeptForTheNextLaunch() async {
+        let network = FakePeerNetwork()
+        let peers = service(network)
+        peers.turn(true)
+        await waitUntil { peers.port != nil }
+        #expect(network.listens == 1 && peers.port == FakePeerNetwork.port)
+
+        let nextLaunch = FakePeerNetwork()
+        let relaunched = service(nextLaunch)
+        relaunched.start()
+        await waitUntil { relaunched.port != nil }
+        #expect(relaunched.isOn && nextLaunch.listens == 1)
+
+        peers.beFound()
+        peers.turn(false)
+        #expect(network.stops == 1 && peers.port == nil && peers.pairing.state == .idle && !peers.pairing.window.isOpen)
+        #expect(!defaults.bool(forKey: PeerService.onKey))
+        relaunched.turn(false)
+    }
+
+    /// When macOS does not let the app use the local network, the switch goes back off and says why.
+    @Test func aListenerThatCannotStartTurnsTheSwitchBackOff() async {
+        let network = FakePeerNetwork()
+        network.listenFailure = .localNetworkDenied
+        let peers = service(network)
+        peers.turn(true)
+        await waitUntil { !peers.isOn }
+        #expect(!peers.isOn && peers.problem == .localNetworkDenied && !defaults.bool(forKey: PeerService.onKey))
+    }
+
+    /// A paired Mac's session goes to `sessions`, a paired Mac with another key to the warnings
+    /// (once), and a pairing nobody waits for is closed.
+    @Test func whatTheListenerLetsInGoesWhereItBelongs() async throws {
+        let network = FakePeerNetwork()
+        let peers = service(network)
+        peers.turn(true)
+        await waitUntil { peers.port != nil }
+        let other = try TestMac("Mac B")
+        let peer = other.asPeer
+        let (session, _) = InMemoryPeerChannel.pair(other.key, other.key)
+        let (pairing, pairingFromB) = InMemoryPeerChannel.pair(other.key, other.key)
+
+        network.letIn(.session(session, peer))
+        var sessions = peers.sessions.makeAsyncIterator()
+        #expect(await sessions.next()?.peer == peer)
+        network.letIn(.keyChanged(peer))
+        network.letIn(.keyChanged(peer))
+        network.letIn(.pairing(pairing))
+        #expect(try await pairingFromB.receive() == nil)
+        #expect(peers.keyChanges == [peer])
+    }
+}

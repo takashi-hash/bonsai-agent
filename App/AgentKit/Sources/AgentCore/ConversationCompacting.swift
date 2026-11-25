@@ -5,5 +5,7 @@
 public protocol ConversationCompacting: Sendable {
     /// - conversation: the one to sum up, still running; it writes the summary itself.
     /// - history: what it saw (the record's history), for keeping the last turn as it was.
-    func handover(from conversation: any AgentConversation, history: [HistoryEntry]) async throws -> [HistoryEntry]
+    /// - peerMode: it holds text from another Mac, which the summary keeps apart, marked as
+    ///   information only.
+    func handover(from conversation: any AgentConversation, history: [HistoryEntry], peerMode: Bool) async throws -> [HistoryEntry]
 }

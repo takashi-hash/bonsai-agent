@@ -14,9 +14,22 @@
 		A1000000000000000000000D /* BonsaiAgent.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BonsaiAgent.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A1000000000000000000001C /* Exceptions for "BonsaiAgent" folder in "BonsaiAgent" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A1000000000000000000000F /* BonsaiAgent */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A1000000000000000000000E /* BonsaiAgent */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1000000000000000000001C /* Exceptions for "BonsaiAgent" folder in "BonsaiAgent" target */,
+			);
 			path = BonsaiAgent;
 			sourceTree = "<group>";
 		};
@@ -180,8 +193,10 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BonsaiAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bonsai Agent";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "同じネットワークにある、あなたのほかの Mac の Bonsai Agent とやり取りするために使います。";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -204,8 +219,10 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BonsaiAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bonsai Agent";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "同じネットワークにある、あなたのほかの Mac の Bonsai Agent とやり取りするために使います。";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

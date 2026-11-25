@@ -6,6 +6,9 @@ import ToolKit
 /// It keeps the history and the KV cache, so a follow-up message only reads what is new
 /// (measured: 0.5 s instead of 38 s after a 4,000-token document). Keep one Conversation per chat;
 /// a new one starts from zero or from a saved history. Create it with `ModelHost.makeConversation`.
+/// A turn waits for the model first (ModelQueue): while another conversation or a procedure run
+/// has it, and not inside a turn that has it (a child agent asked from a tool call). What a turn
+/// hands the model, its message and each tool's result, goes through TemplateTokens.
 public actor Conversation: AgentConversation {
     /// ChatSession is not thread-safe and not Sendable. The actor and `isAnswering` keep it to one
     /// operation at a time (answering, or saving its cache); the marker only lets the actor call
@@ -17,12 +20,18 @@ public actor Conversation: AgentConversation {
     /// The tokens one pass may write, named when a tool call was cut off there.
     private let outputLimit: Int?
     private let today: (@Sendable () -> Date)?
+    private let queue: ModelQueue
     private var isAnswering = false
 
     /// - start: the computation to start from; the session computes only what comes after it.
     /// - history: what the model saw in an earlier run of this conversation; the first turn reads
     ///   it again (after the prelude), or from a saved cache only what is new.
-    init(container: ModelContainer, setup: SessionSetup, tools: [any AgentTool], start: SessionStart, history: [HistoryEntry]) {
+    /// - queue: where each turn waits for the model (`ModelHost.queue`).
+    init(
+        container: ModelContainer, setup: SessionSetup, tools: [any AgentTool], start: SessionStart, history: [HistoryEntry],
+        queue: ModelQueue
+    ) {
+        self.queue = queue
         self.dispatcher = ToolDispatcher(tools: tools)
         self.toolNames = tools.map(\.name)
         self.outputLimit = setup.parameters.maxTokens
@@ -63,7 +72,8 @@ public actor Conversation: AgentConversation {
     }
 
     /// Sends a user message. The stream yields the answer as it is written and ends with
-    /// `.finished`. One message at a time: sending during an answer fails with `AgentError.busy`.
+    /// `.finished`; it starts with `.waitingForModel` when the model has other work first. One
+    /// message at a time: sending during an answer fails with `AgentError.busy`.
     public nonisolated func send(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         AnswerStream.run { try await self.answer(text, into: $0) }
     }
@@ -74,7 +84,13 @@ public actor Conversation: AgentConversation {
         guard !isAnswering else { throw AgentError.busy }
         isAnswering = true
         defer { isAnswering = false }
+        try await queue.run(waiting: { continuation.yield(.waitingForModel) }) {
+            try await answerWithTheModel(text, into: continuation)
+        }
+    }
 
+    /// The turn, once the model is free for it.
+    private func answerWithTheModel(_ text: String, into continuation: AnswerStream.Continuation) async throws {
         session.toolDispatch = dispatcher.handler(reporting: continuation)
         // Called by the library between the chunks it reads, so a long read can show how far it is.
         session.generateParameters.prefill.progress = { done, total in
@@ -83,7 +99,7 @@ public actor Conversation: AgentConversation {
         let start = Date()
         var passes: [PassStats] = []
         var answer = ThinkTagFilter()
-        let message = today.map { MessageDate.line(for: $0()) + "\n" + text } ?? text
+        let message = TemplateTokens.neutralized(today.map { MessageDate.line(for: $0()) + "\n" + text } ?? text)
         do {
             for try await generation in session.streamDetails(to: message) {
                 switch generation {

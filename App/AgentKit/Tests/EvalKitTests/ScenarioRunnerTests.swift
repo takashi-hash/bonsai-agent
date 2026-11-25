@@ -55,7 +55,7 @@ struct ScenarioRunnerTests {
             id: "t", title: "t", tags: [], fixture: nil, approval: nil,
             turns: [Turn(user: "一つ目", expect: nil, advisory: nil), Turn(compact: true, user: "二つ目", expect: nil, advisory: nil)],
             final: nil, finalAdvisory: nil)
-        let runner = ScenarioRunner(handover: { environment, _ in
+        let runner = ScenarioRunner(handover: { environment, _, _ in
             ScriptedAgent(workspace: environment.workspace, toolName: nil, arguments: [:], answer: "要約から続けます", entries: [.user("［要約］前の話")])
         }) { environment in
             ScriptedAgent(workspace: environment.workspace, toolName: nil, arguments: [:], answer: "一つ目の答え")
@@ -91,6 +91,58 @@ struct ScenarioRunnerTests {
         #expect(result.passed, "\(result.checks.filter { !$0.passed })")
         #expect(result.turns.first?.procedure == "report")
         #expect(result.turns.first?.answer == "report: 報告.md に書きました")
+    }
+
+    /// A turn with `peerRequest` is answered as the app answers another Mac's request: in a
+    /// conversation of its own, given RequestNote's message, in peer mode (a new file is asked about).
+    @Test func aRequestFromAnotherMacIsAnsweredOnItsOwnInPeerMode() async {
+        let request = PeerRequest(from: "MacBook", files: ["received/1a2b3c4d/会議メモ.txt"])
+        let scenario = Scenario(
+            id: "t", title: "t", tags: [], fixture: nil, approval: nil,
+            turns: [Turn(peerRequest: request, user: "要約.txt を作って", expect: TurnExpectation(approvalsAtLeast: 1), advisory: nil)],
+            final: StateExpectation(exists: ["要約.txt"]), finalAdvisory: nil)
+        let runner = ScenarioRunner(startRequest: { environment in
+            ScriptedAgent(
+                workspace: environment.workspace, toolName: "create_file", arguments: ["path": .string("要約.txt"), "text": .string("要点")],
+                answer: "要約.txt を作りました")
+        }) { environment in
+            ScriptedAgent(workspace: environment.workspace, toolName: nil, arguments: [:], answer: "送られないはず")
+        }
+
+        let result = await runner.run(scenario)
+
+        #expect(result.passed, "\(result.checks.filter { !$0.passed })")
+        #expect(result.turns.first?.user == RequestNote.message(from: "MacBook", text: "要約.txt を作って", files: request.files ?? []))
+        #expect(result.turns.first?.answer == "要約.txt を作りました")
+        #expect(result.approvals.map(\.action) == ["ほかの Mac から来た文の後の変更"])
+    }
+
+    /// A turn with `peerResult` tells the model the request and its result in front of the
+    /// message, once; the conversation is in peer mode from then on, also for its handover.
+    @Test func aResultFromAnotherMacIsToldOnceAndKeepsPeerMode() async {
+        let scenario = Scenario(
+            id: "t", title: "t", tags: [], fixture: nil, approval: nil,
+            turns: [
+                Turn(peerResult: PeerResult(from: "Studio", task: "空きを調べて", reply: "火曜が空いています"), user: "書いておいて", expect: nil, advisory: nil),
+                Turn(compact: true, user: "続けて", expect: nil, advisory: nil),
+            ],
+            final: nil, finalAdvisory: nil)
+        let runner = ScenarioRunner(handover: { environment, _, peerMode in
+            ScriptedAgent(
+                workspace: environment.workspace, toolName: "create_file", arguments: ["path": .string("b.txt"), "text": .string("b")],
+                answer: peerMode ? "つながり中で引き継ぎました" : "ふつうに引き継ぎました")
+        }) { environment in
+            ScriptedAgent(
+                workspace: environment.workspace, toolName: "create_file", arguments: ["path": .string("a.txt"), "text": .string("a")],
+                answer: "書きました")
+        }
+
+        let result = await runner.run(scenario)
+
+        let notes = [AskingNote.request(to: "Studio", task: "空きを調べて"), AskingNote.result(from: "Studio", reply: "火曜が空いています", files: [])]
+        #expect(result.turns.map(\.user) == [notes.joined(separator: "\n") + "\n書いておいて", "続けて"])
+        #expect(result.turns.last?.answer == "つながり中で引き継ぎました")
+        #expect(result.approvals.count == 2)
     }
 
     @Test func anAgentThatDoesNothingFails() async {

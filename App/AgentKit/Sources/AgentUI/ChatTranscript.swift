@@ -13,6 +13,12 @@ struct ChatTranscript: Equatable, Sendable, Codable {
             case notice(isError: Bool)
             /// A procedure the person started; its card follows the steps.
             case procedure(ProcedureProgress)
+            /// The request another Mac sent, with the name it goes by: what a request conversation
+            /// answers. The run's changes are recorded under its id, so its 元に戻す takes them back.
+            case request(from: String)
+            /// A request this conversation sent another Mac, with the name it goes by; its id is the
+            /// session's, whose record (AskingSession) holds where it stands and what came back.
+            case asked(to: String)
         }
 
         /// Whether a tool call's changes can be taken back, or already were.
@@ -56,6 +62,28 @@ struct ChatTranscript: Equatable, Sendable, Codable {
         messages.append(Message(kind: .notice(isError: isError), text: text))
     }
 
+    /// Opens a request conversation with the other Mac's request: its text as the other person
+    /// wrote it, and the attached files as the run's model reads their paths. Returns the row's id,
+    /// which the run records its changes under.
+    @discardableResult
+    mutating func addRequest(_ text: String, from name: String, files: [String]) -> UUID {
+        let message = Message(kind: .request(from: name), text: text, detail: files.isEmpty ? nil : "添付: " + files.joined(separator: "、"))
+        messages.append(message)
+        return message.id
+    }
+
+    /// The card of a request sent to another Mac: what the person asked, under the session's id.
+    mutating func addAsked(_ session: AskingSession) {
+        messages.append(Message(id: session.id, kind: .asked(to: session.peerName), text: session.task))
+    }
+
+    /// The answer as the chat shows it: each of the assistant's messages, a paragraph each (the
+    /// tool rows between them left out).
+    var answer: String {
+        messages.filter { $0.kind == .assistant }.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     /// After the person stopped the answer: tools still shown as running were stopped.
     mutating func stopRunningTools() {
         for index in messages.indices where messages[index].kind == .tool(running: true) {
@@ -91,6 +119,8 @@ struct ChatTranscript: Equatable, Sendable, Codable {
             finishTool(call, result: result)
         case .inside:
             break  // the child's answer reaches the chat as the parent's tool result
+        case .waitingForModel:
+            break  // shown by ChatModel while it lasts (順番待ち), not kept in the chat
         case .reading:
             break  // shown by ChatModel while it lasts, not kept in the chat
         case .finished(let stats):

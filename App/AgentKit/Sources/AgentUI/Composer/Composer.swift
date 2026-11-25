@@ -3,11 +3,12 @@ import SwiftUI
 /// Where the person types: a glass field that grows with the text, and one round button that
 /// sends, or stops the answer being written. The button sits at the end of the last line, centered
 /// on it, however many lines there are. Return sends; Option-Return starts a new line. Typing "@"
-/// offers the child agents to address directly, "/" the skills whose steps to send along. While a
-/// file is dragged over the conversation the glass takes the accent color and the field is
-/// disabled: dropped on the field, the file would otherwise be taken by the text field's own drop
-/// handling (its raw absolute path, selected) instead of the conversation's (ChatView), which
-/// writes the path the way the model reads it. (Merely refusing hits left the drop with no taker.)
+/// offers the child agents to address directly and the paired Macs to ask, "/" the skills whose
+/// steps to send along. While a file is dragged over the conversation the glass takes the accent
+/// color and the field is disabled: dropped on the field, the file would otherwise be taken by the
+/// text field's own drop handling (its raw absolute path, selected) instead of the conversation's
+/// (ChatView), which writes the path the way the model reads it. (Merely refusing hits left the
+/// drop with no taker.)
 struct Composer: View {
     @Binding var text: String
     let suggestions: [Suggestion]

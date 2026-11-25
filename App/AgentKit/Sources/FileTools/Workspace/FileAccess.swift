@@ -10,8 +10,10 @@ import ToolKit
 ///                      directly in it is left alone
 ///   neither            outside the home folder (unless it is a working folder), and through any
 ///                      symbolic link: a link can lead anywhere, even to a file that does not exist yet
-/// And after a web page came into the same answer, changing an existing file is asked about: the
-/// page may have told the model to do it (see TurnRecord).
+/// And after untrusted text came into the same answer (a web page), changing an existing file is
+/// asked about: the text may have told the model to do it (see TurnRecord).
+/// In peer mode (the conversation holds the other Mac's text) the reach is the working folders only
+/// and every change is asked about (AccessRules).
 public actor FileAccess {
     let home: URL
     let folders: any WorkingFolders
@@ -39,8 +41,9 @@ public actor FileAccess {
     public func checkReadable(_ url: URL) async throws {
         let workingFolders = await workingFolders()
         let names = pathNames(workingFolders)
-        guard let scope = Self.innermost(containing: url, in: workingFolders + [home]) else {
-            throw FileToolError.outsideReach(names.shown(url))
+        let rules = AccessRules.now
+        guard let scope = Self.innermost(containing: url, in: rules.reachesHome ? workingFolders + [home] : workingFolders) else {
+            throw rules.outside(names.shown(url))
         }
         try checkNoLinks(from: scope, to: url, names: names)
     }
@@ -50,23 +53,38 @@ public actor FileAccess {
     /// - changesExisting: whether the change alters something that exists (edit, move, trash)
     ///   rather than adding something new.
     public func checkChangeable(_ url: URL, action: String, changesExisting: Bool) async throws {
+        let shown = try await checkInReach(url, action: action)
+        if changesExisting || AccessRules.now.asksAboutNewThings {
+            try await askAfterUntrustedText(url, shown: shown, action: action)
+        }
+    }
+
+    /// Throws unless `source` may be moved to `destination`. A move is one change, so it gets one
+    /// card after untrusted text, about what moves; the destination only has to be in reach.
+    public func checkMovable(_ source: URL, to destination: URL) async throws {
+        try await checkChangeable(source, action: "移動する", changesExisting: true)
+        _ = try await checkInReach(destination, action: "移動する")
+    }
+
+    /// Throws unless `url` is in reach for a change; outside the working folders, asks the person
+    /// first whether the folder may become one. Returns how the model sees `url`.
+    private func checkInReach(_ url: URL, action: String) async throws -> String {
         let workingFolders = await workingFolders()
         let names = pathNames(workingFolders)
+        let rules = AccessRules.now
         if url.path == home.path || workingFolders.contains(where: { $0.isWithin(url) }) {
             throw FileToolError.cannotChangeWorkingFolder(names.shown(url))
         }
         if let folder = Self.innermost(containing: url, in: workingFolders) {
             try checkNoLinks(from: folder, to: url, names: names)
         } else {
-            guard url.isWithin(home) else { throw FileToolError.outsideReach(names.shown(url)) }
+            guard rules.reachesHome, url.isWithin(home) else { throw rules.outside(names.shown(url)) }
             try checkNoLinks(from: home, to: url, names: names)
             let folder = url.nearestExistingFolder
             guard folder.path != home.path else { throw FileToolError.homeFolderTop(names.shown(url)) }
             try await askToAdd(folder, shown: names.fromHome(folder), for: "\(action): \(names.shown(url))")
         }
-        if changesExisting {
-            try await askAfterUntrustedText(url, action: action, names: names)
-        }
+        return names.shown(url)
     }
 
     private func pathNames(_ workingFolders: [URL]) -> PathNames {
@@ -84,13 +102,29 @@ public actor FileAccess {
         await folders.add(folder)
     }
 
-    /// Asked only when a web page came into this answer; a refusal holds for the rest of the answer.
-    private func askAfterUntrustedText(_ url: URL, action: String, names: PathNames) async throws {
-        guard let turn = ToolCallContext.turn, turn.sawUntrustedText else { return }
-        let shown = names.shown(url)
-        let request = ApprovalRequest(action: "ウェブページを読んだ後の変更", target: shown, detail: action)
+    /// Asked only after untrusted text came into this answer (in peer mode, always); the card names
+    /// where the first of it came from, and a refusal holds for the rest of the answer.
+    private func askAfterUntrustedText(_ url: URL, shown: String, action: String) async throws {
+        guard let source = Self.untrustedSource else { return }
+        let request = ApprovalRequest(action: Self.cardAction(after: source), target: shown, detail: action)
         guard await approver.requestApprovalOnce(request, key: "refused-change:\(url.path)") else {
-            throw FileToolError.changeAfterWebRefused(shown)
+            throw FileToolError.changeRefused(shown, after: source)
+        }
+    }
+
+    /// Where the untrusted text in the work running now came from first; nil when none came in. In
+    /// peer mode the other Mac's text is in the conversation from the answer's start, so it comes
+    /// first; otherwise it is a web page the answer read (TurnRecord).
+    private static var untrustedSource: UntrustedSource? {
+        if ToolCallContext.peerMode { return .otherMac }
+        return ToolCallContext.turn?.sawUntrustedText == true ? .webPage : nil
+    }
+
+    /// The card's title: a change after what.
+    private static func cardAction(after source: UntrustedSource) -> String {
+        switch source {
+        case .webPage: "ウェブページを読んだ後の変更"
+        case .otherMac: "ほかの Mac から来た文の後の変更"
         }
     }
 

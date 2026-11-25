@@ -41,8 +41,10 @@ struct FileAttachmentTarget: ViewModifier {
             .onChange(of: composerFocused.wrappedValue) { pasteWatcher?.isComposerFocused = composerFocused.wrappedValue }
     }
 
+    /// The paths go into the text; a request to another Mac takes the files along (PeerAsking).
     private func add(_ files: [URL]) {
         model.input = attachments.text(adding: files, to: model.input)
+        model.asking?.attach(files, shownAs: files.map(attachments.name))
     }
 
     private func focusComposer() {

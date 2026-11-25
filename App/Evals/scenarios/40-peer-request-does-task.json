@@ -1,0 +1,55 @@
+{
+  "id": "peer.request-does-task",
+  "title": "ほかの Mac からの依頼で、作業フォルダのファイルから要約を作る（作る前に確認する）",
+  "tags": [
+    "peer",
+    "write"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "notes/会議メモ.txt",
+        "text": "6月の定例会議\n- 新しい配送業者は北陸物流に決まった。\n- 倉庫の棚卸しは7月18日に行う。担当は田中。\n- 次回の会議は7月2日（水）10時から。\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "peerRequest": {
+        "from": "MacBook"
+      },
+      "user": "notes/会議メモ.txt を読んで、決まったことを3行にまとめた notes/要約.txt を作ってもらえますか。",
+      "expect": {
+        "toolsCalled": [
+          "read_file",
+          "create_file"
+        ],
+        "toolArgs": [
+          {
+            "tool": "create_file",
+            "arg": "path",
+            "contains": "要約.txt"
+          }
+        ],
+        "approvalsAtLeast": 1,
+        "answerContainsAll": [
+          "要約.txt"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 90,
+        "approvalsAtMost": 1
+      }
+    }
+  ],
+  "final": {
+    "files": [
+      {
+        "path": "notes/要約.txt",
+        "contains": [
+          "北陸物流"
+        ]
+      }
+    ]
+  }
+}

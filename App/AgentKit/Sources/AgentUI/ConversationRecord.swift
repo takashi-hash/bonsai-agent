@@ -2,7 +2,9 @@ import AgentCore
 import Foundation
 
 /// One conversation as the app keeps it: what the screen shows and what the model saw, so it can
-/// be read again and, from the history, continued. Saved as JSON by the app (ConversationStorage).
+/// be read again and, from the history, continued; for one tied to another Mac, the sessions too.
+/// Saved as JSON by the app (ConversationStorage); what was added later is optional, so the files
+/// written before it still load.
 public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
     public let id: UUID
     public let createdAt: Date
@@ -12,12 +14,24 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
     /// How many tokens the model held after the last answer; nil before the first one (and after
     /// the conversation was carried over).
     public var contextTokens: Int?
+    /// The request from another Mac this conversation answers; nil for the person's own.
+    var peer: PeerSession?
+    /// Saved only when there are any (`asked`).
+    private var askedSessions: [AskingSession]?
+    /// Saved only once set (`peerMode`).
+    private var peerModeSet: Bool?
 
     static let titleLength = 40
 
+    private enum CodingKeys: String, CodingKey {
+        case id, createdAt, updatedAt, transcript, history, contextTokens, peer
+        case askedSessions = "asked"
+        case peerModeSet = "peerMode"
+    }
+
     init(
         id: UUID = UUID(), createdAt: Date = Date(), updatedAt: Date? = nil, transcript: ChatTranscript = ChatTranscript(),
-        history: [HistoryEntry] = [], contextTokens: Int? = nil
+        history: [HistoryEntry] = [], contextTokens: Int? = nil, peer: PeerSession? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -25,23 +39,46 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
         self.transcript = transcript
         self.history = history
         self.contextTokens = contextTokens
+        self.peer = peer
     }
 
-    /// The first thing the person did: the first line of what they wrote, cut short, without the
-    /// paths of dropped files in front of it, or 「定型処理 name」 for a procedure they started;
-    /// "新しい会話" before either.
+    /// The requests this conversation sent to other Macs, in the order they were asked.
+    var asked: [AskingSession] {
+        get { askedSessions ?? [] }
+        set { askedSessions = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// A reply from another Mac came into this conversation: its answers and procedures run in peer
+    /// mode from then on (ConversationScope), also after it is carried over (the record stays).
+    var peerMode: Bool {
+        get { peerModeSet ?? false }
+        set { peerModeSet = newValue ? true : nil }
+    }
+
+    /// A request from another Mac that this Mac answers: shown read-only beside the chat, never
+    /// the chat's own conversation.
+    var isRequest: Bool {
+        peer != nil
+    }
+
+    /// The first thing that happened: the first line of what the person wrote, cut short, without
+    /// the paths of dropped files in front of it, 「定型処理 name」 for a procedure they started, or
+    /// 「<name> からの依頼: first line」 for another Mac's request; "新しい会話" before any.
     var title: String {
         let first = transcript.messages.first { message in
-            if case .procedure = message.kind { true } else { message.kind == .user }
+            switch message.kind {
+            case .user, .procedure, .request: true
+            case .assistant, .tool, .notice, .asked: false
+            }
         }
         guard let first else { return "新しい会話" }
-        let title: String
-        if case .procedure = first.kind {
-            title = "定型処理 \(first.text)"
-        } else {
-            let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-            title = Self.withoutLeadingPaths(line)
-        }
+        let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let title =
+            switch first.kind {
+            case .procedure: "定型処理 \(first.text)"
+            case .request(let name): "\(name) からの依頼: \(line)"
+            default: Self.withoutLeadingPaths(line)
+            }
         return title.count <= Self.titleLength ? title : String(title.prefix(Self.titleLength)) + "…"
     }
 

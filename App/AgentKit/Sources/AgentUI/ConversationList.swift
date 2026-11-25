@@ -4,6 +4,8 @@ import Observation
 
 /// The conversations the app has, newest last used first, and which one the chat shows. Starting a
 /// new one reuses the current one while it is still empty, so empty conversations do not pile up.
+/// Requests from another Mac are conversations here too (RequestServer adds and updates them), but
+/// never the chat's: the window shows them read-only beside it (ChatModel.shownRequest).
 /// Every change is reported to `onChange` (the app saves it). The list does not talk to the model:
 /// ChatModel opens a record's history when it switches, and leaves the live session here so the
 /// app can save its computation when it quits.
@@ -19,21 +21,21 @@ public final class ConversationList {
     public internal(set) var isWorking = false
     private let onChange: @MainActor (ConversationChange) -> Void
 
-    /// - records: the saved conversations; an empty list gets a new one.
-    /// - currentID: the one to show; the one used last when nil or unknown.
+    /// - records: the saved conversations; a new one is added when none of them is the person's own.
+    /// - currentID: the one to show; the one used last when nil, unknown or a request.
     public init(
         records: [ConversationRecord] = [], currentID: UUID? = nil,
         onChange: @escaping @MainActor (ConversationChange) -> Void = { _ in }
     ) {
         self.onChange = onChange
-        if records.isEmpty {
-            let first = ConversationRecord()
-            self.records = [first]
-            self.currentID = first.id
-        } else {
+        let chats = records.filter { !$0.isRequest }
+        if let current = chats.first(where: { $0.id == currentID }) ?? Self.newest(of: chats) {
             self.records = records
-            let newest = records.max { $0.updatedAt < $1.updatedAt }!
-            self.currentID = records.contains { $0.id == currentID } ? currentID! : newest.id
+            self.currentID = current.id
+        } else {
+            let first = ConversationRecord()
+            self.records = records + [first]
+            self.currentID = first.id
         }
     }
 
@@ -52,6 +54,12 @@ public final class ConversationList {
         var record = record
         record.updatedAt = Date()
         records[index] = record
+        onChange(.saved(record))
+    }
+
+    /// Adds a conversation without showing it: a request from another Mac, which runs beside the chat.
+    func add(_ record: ConversationRecord) {
+        records.append(record)
         onChange(.saved(record))
     }
 
@@ -75,20 +83,24 @@ public final class ConversationList {
     }
 
     /// Removes it; when it was the current one, the one used last becomes current (a new one when
-    /// none is left).
+    /// none of the person's own is left).
     func remove(_ id: UUID) {
         records.removeAll { $0.id == id }
         onChange(.removed(id))
         guard id == currentID else { return }
-        if let newest = records.max(by: { $0.updatedAt < $1.updatedAt }) {
+        if let newest = Self.newest(of: records.filter { !$0.isRequest }) {
             currentID = newest.id
         } else {
             let record = ConversationRecord()
-            records = [record]
+            records.append(record)
             currentID = record.id
             onChange(.saved(record))
         }
         onChange(.opened(currentID))
+    }
+
+    private static func newest(of records: [ConversationRecord]) -> ConversationRecord? {
+        records.max { $0.updatedAt < $1.updatedAt }
     }
 
     /// The conversations to list, split by day, only those containing `filter` when it is not empty.

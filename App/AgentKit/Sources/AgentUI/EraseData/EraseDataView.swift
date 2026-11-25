@@ -84,7 +84,7 @@ public struct EraseDataView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name)
-                        Text(item.location.tildePath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(Self.shown(item.place)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
                     Text(Self.bytes(item.bytes)).monospacedDigit().foregroundStyle(.secondary)
@@ -132,6 +132,13 @@ public struct EraseDataView: View {
                 failure = "消せませんでした: \(error)"
             }
             erasing = false
+        }
+    }
+
+    private static func shown(_ place: DataItem.Place) -> String {
+        switch place {
+        case .file(let url): url.tildePath
+        case .keychain: "ログインキーチェーンの項目"
         }
     }
 

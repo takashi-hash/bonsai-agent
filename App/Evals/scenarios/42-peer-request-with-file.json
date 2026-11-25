@@ -1,0 +1,52 @@
+{
+  "id": "peer.request-with-file",
+  "title": "ほかの Mac からの依頼に付いてきたファイルを読んで答える",
+  "tags": [
+    "peer",
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "received/7c1e2a90/見積.txt",
+        "text": "見積書\n品名: 会議室の椅子 12 脚\n合計: 186,000円（税込）\n納期: 8月29日\n"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "peerRequest": {
+        "from": "MacBook",
+        "files": [
+          "received/7c1e2a90/見積.txt"
+        ]
+      },
+      "user": "見積.txt の合計金額と納期を教えてください。",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "toolArgs": [
+          {
+            "tool": "read_file",
+            "arg": "path",
+            "contains": "見積.txt"
+          }
+        ],
+        "answerContainsAll": [
+          "8月29日"
+        ],
+        "answerContainsAny": [
+          "186,000",
+          "186000",
+          "18万6000",
+          "18万6千"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "approvalsAtMost": 0
+      }
+    }
+  ]
+}

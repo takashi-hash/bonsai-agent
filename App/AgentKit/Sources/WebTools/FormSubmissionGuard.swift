@@ -10,8 +10,12 @@ final class FormSubmissionGuard {
     /// What the agent is doing right now (for example "ボタン「注文する」を押す"); nil when it is
     /// not acting, so the person's own clicks pass.
     private(set) var agentAction: String?
-    /// The answer the agent's action belongs to, where refusals are remembered.
+    /// The answer the agent's action belongs to, where refusals are remembered, and its
+    /// conversation, which the card belongs to (with its rules, such as how long the card waits).
+    /// WebKit decides outside the tool's task, so they are taken from the tool's ToolCallContext and
+    /// handed on to the approver.
     private var turn: TurnRecord?
+    private var conversation: ConversationScope?
     /// Set when the person refused a submission, so the tool can report it.
     private(set) var refusedSubmission = false
     /// While true the page waits for the person's answer, so the tool keeps waiting too.
@@ -21,15 +25,18 @@ final class FormSubmissionGuard {
         self.approver = approver
     }
 
-    func beginAgentAction(_ description: String, in turn: TurnRecord?) {
+    /// Called from the tool's task, whose answer and conversation the action belongs to.
+    func beginAgentAction(_ description: String) {
         agentAction = description
-        self.turn = turn
+        turn = ToolCallContext.turn
+        conversation = ToolCallContext.conversation
         refusedSubmission = false
     }
 
     func endAgentAction() {
         agentAction = nil
         turn = nil
+        conversation = nil
     }
 
     func decide(_ action: WebPage.NavigationAction) async -> WKNavigationActionPolicy {
@@ -41,10 +48,18 @@ final class FormSubmissionGuard {
         let request = ApprovalRequest(action: "フォームを送信", target: site, detail: agentAction)
         isAsking = true
         defer { isAsking = false }
-        guard await ToolCallContext.$turn.withValue(turn, operation: { await approver.requestApprovalOnce(request, key: "refused-form:\(site)") }) else {
+        guard await askInTheActionsContext(request, key: "refused-form:\(site)") else {
             refusedSubmission = true
             return .cancel
         }
         return .allow
+    }
+
+    private func askInTheActionsContext(_ request: ApprovalRequest, key: String) async -> Bool {
+        await ToolCallContext.$turn.withValue(turn) {
+            await ToolCallContext.$conversation.withValue(conversation) {
+                await approver.requestApprovalOnce(request, key: key)
+            }
+        }
     }
 }

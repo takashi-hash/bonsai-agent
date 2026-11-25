@@ -12,7 +12,7 @@ import WebKit
 /// below its minimum and pushed the sidebar off).
 /// - folders: the working folders, shown and edited from the toolbar.
 /// - approvals: where tools wait for the person (adding a folder, sending a web form); each
-///   request is shown as a card over the composer.
+///   request of the conversation shown is a card over the composer.
 /// - undo: takes back what a tool call changed (the 元に戻す buttons).
 /// - page: the agent's web page, shown beside the conversation once it has opened one.
 /// - agents: the child agents, skills and procedures (for the composer's completions and "/name"
@@ -21,9 +21,13 @@ import WebKit
 ///   to type, a procedure to run).
 /// - conversations: the conversations, shown in the sidebar.
 /// - attachments: how files dropped on the conversation or pasted into the composer are named.
+/// - incomingRequests: the requests from other Macs; one picked in the sidebar is shown read-only
+///   with its cards and return card (RequestConversationView).
 /// - compaction: when a conversation that grew long is summed up and started over; nil never does.
 /// - procedures: carries out the procedures the person starts (the ライブラリ window's 実行, or
 ///   "/name" alone in the composer); nil when the app has none.
+/// - asking: sends "@mac:<name> …" to that paired Mac, whose handles the composer completes; each
+///   request is a card in the conversation; nil when the app has none.
 /// - start: creates the model's side of a conversation from its record; the model loads on first use.
 public struct ChatView: View {
     @State private var model: ChatModel
@@ -37,31 +41,34 @@ public struct ChatView: View {
     private let agents: AgentDirectory
     private let requests: ChatRequests
     private let attachments: FileAttachments
+    private let incomingRequests: IncomingRequests
     private let modelSetup: ModelSetup?
 
     public init(
         folders: WorkingFolderList, approvals: ApprovalCenter, undo: any ChangeUndoing, page: WebPage,
         agents: AgentDirectory, requests: ChatRequests, conversations: ConversationList, attachments: FileAttachments,
-        compaction: Compaction? = nil,
-        procedures: (any ProcedureRunning)? = nil,
+        incomingRequests: IncomingRequests, compaction: Compaction? = nil,
+        procedures: (any ProcedureRunning)? = nil, asking: PeerAsking? = nil,
         modelSetup: ModelSetup? = nil,
         start: @escaping @Sendable (ConversationRecord) async throws -> any AgentConversation
     ) {
         _model = State(
             initialValue: ChatModel(
-                undoer: undo, conversations: conversations, compaction: compaction, procedures: procedures, start: start))
+                undoer: undo, conversations: conversations, compaction: compaction, procedures: procedures, asking: asking,
+                start: start))
         self.folders = folders
         self.approvals = approvals
         self.page = page
         self.agents = agents
         self.requests = requests
         self.attachments = attachments
+        self.incomingRequests = incomingRequests
         self.modelSetup = modelSetup
     }
 
     public var body: some View {
         NavigationSplitView {
-            ConversationSidebar(model: model)
+            ConversationSidebar(model: model, approvals: approvals)
         } detail: {
             HStack(spacing: 0) {
                 conversation.frame(minWidth: Self.conversationWidth, maxWidth: .infinity)
@@ -76,8 +83,8 @@ public struct ChatView: View {
         .frame(minWidth: 960, minHeight: 600)
         .focusedSceneValue(\.newConversation, newConversation)
         .task { await model.begin() }
-        // Told to the list both windows share, so the erase window knows the chat is busy.
-        .onChange(of: model.canStop, initial: true) { _, working in model.conversations.isWorking = working }
+        // Told to the list both windows share, so the erase window knows the chat (or a request) is busy.
+        .onChange(of: model.canStop || incomingRequests.isRunning, initial: true) { _, working in model.conversations.isWorking = working }
         .onChange(of: model.status) {
             if model.status == .ready { composerFocused = true }
         }
@@ -88,12 +95,14 @@ public struct ChatView: View {
         }
         .onChange(of: requests.address) {
             guard let address = requests.takeAddress() else { return }
+            model.showChat()
             model.insertAddress(address)
             composerFocused = true
             ChatWindow.activate()
         }
         .onChange(of: requests.procedure) {
             guard let request = requests.takeProcedure() else { return }
+            model.showChat()
             model.runProcedure(request.definition, inputs: request.inputs)
             ChatWindow.activate()
         }
@@ -104,10 +113,11 @@ public struct ChatView: View {
     /// The sidebar (260), the conversation and the page.
     static let widthWithPage: CGFloat = 260 + conversationWidth + pageWidth
 
-    /// Drops the conversation and whatever the tools were waiting for, and starts a new one. The
-    /// toolbar button and the File menu's 新しい会話 (⌘N) both do this.
+    /// Drops the conversation and whatever its tools were waiting for, and starts a new one. The
+    /// toolbar button and the File menu's 新しい会話 (⌘N) both do this. A request conversation shown
+    /// meanwhile is never the current one, so its cards keep waiting.
     private func startOver() {
-        approvals.denyAll()
+        approvals.denyAll(in: model.conversations.currentID)
         Task { await model.newConversation() }
     }
 
@@ -116,12 +126,27 @@ public struct ChatView: View {
         model.canStartOver ? { startOver() } : nil
     }
 
+    @ViewBuilder
     private var conversation: some View {
-        TranscriptView(messages: model.messages, isAnswering: model.isAnswering, reading: model.reading, canUndo: model.canUndo) { model.undo($0) }
+        if let id = model.shownRequest, let record = model.conversations.record(id) {
+            RequestConversationView(record: record, approvals: approvals, requests: incomingRequests)
+        } else {
+            chat
+        }
+    }
+
+    private var chat: some View {
+        TranscriptView(
+            messages: model.messages, isAnswering: model.isAnswering, reading: model.reading, isWaiting: model.isWaitingForModel,
+            canUndo: model.canUndo, asked: Dictionary(uniqueKeysWithValues: model.conversations.current.asked.map { ($0.id, $0) }),
+            onCancel: { model.asking?.requests.cancel($0) }
+        ) { model.undo($0) }
             .safeAreaBar(edge: .bottom) {
                 ComposerBar(
                     model: model, approvals: approvals, folders: folders,
-                    suggestions: Suggestion.matching(model.input, agents: agents.agents, skills: agents.skills, procedures: agents.procedures),
+                    suggestions: Suggestion.matching(
+                        model.input, agents: agents.agents, skills: agents.skills, procedures: agents.procedures,
+                        macs: model.asking?.handles ?? []),
                     isDropTarget: isDropTarget, focus: $composerFocused, onSend: { model.submit(procedures: agents.procedures) })
             }
             .modifier(

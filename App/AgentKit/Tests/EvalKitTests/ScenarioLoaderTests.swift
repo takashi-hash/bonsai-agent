@@ -46,6 +46,20 @@ struct ScenarioLoaderTests {
         #expect(throws: ScenarioLoader.Problem.self) { try ScenarioLoader.loadAll(from: empty) }
     }
 
+    /// The keys of a request or a result from another Mac are checked like the rest, and a turn
+    /// cannot have a procedure and a request both in place of its message.
+    @Test func peerTurnsAreChecked() throws {
+        for turn in [
+            #"{"user":"u","peerRequest":{"form":"MacBook"}}"#,
+            #"{"user":"u","peerResult":{"from":"Studio","task":"t","replay":"r"}}"#,
+            #"{"user":"u","peerRequest":{"from":"MacBook"},"procedure":{"name":"report"}}"#,
+        ] {
+            let folder = try Self.folder(with: ["a.json": #"{"id":"x","title":"t","tags":[],"turns":["# + turn + "]}"])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            #expect(throws: ScenarioLoader.Problem.self, "\(turn)") { try ScenarioLoader.loadAll(from: folder) }
+        }
+    }
+
     @Test func duplicateIdsAreRejected() throws {
         let scenario = #"{"id":"same","title":"t","tags":[],"turns":[{"user":"u"}]}"#
         let folder = try Self.folder(with: ["a.json": scenario, "b.json": scenario])

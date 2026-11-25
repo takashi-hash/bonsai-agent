@@ -3,17 +3,20 @@ import AppKit
 import SwiftUI
 
 /// The settings window (⌘,): where the model is and choosing another folder, how long a conversation
-/// grows before it is summed up, and erasing the app's data or the steps to uninstall it.
+/// grows before it is summed up, the person's other Macs (PeerSettingsSection), and erasing the
+/// app's data or the steps to uninstall it.
 public struct SettingsView: View {
     private let modelSetup: ModelSetup
+    private let peers: PeerService
     @AppStorage(Compaction.limitKey) private var compactAt = Compaction.defaultLimit
     @State private var choosingFolder = false
     /// Said after the folder changed: the loaded model stays until the app starts again.
     @State private var folderNote: String?
     @Environment(\.openWindow) private var openWindow
 
-    public init(modelSetup: ModelSetup) {
+    public init(modelSetup: ModelSetup, peers: PeerService) {
         self.modelSetup = modelSetup
+        self.peers = peers
     }
 
     public var body: some View {
@@ -61,6 +64,7 @@ public struct SettingsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            PeerSettingsSection(peers: peers)
             Section("データ") {
                 HStack {
                     Button("アプリのデータを消す…") { openWindow(id: EraseDataView.windowID) }

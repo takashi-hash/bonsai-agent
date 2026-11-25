@@ -49,4 +49,31 @@ struct FileChangesTests {
         #expect(try test.read("final.md") == "下書き")
         #expect(await test.workspace.changes.canUndo(callID: id))
     }
+
+    /// What a call left created or changed, for the card that sends files back to the other Mac:
+    /// files it made (also in a new folder), edited or moved, where they are now; not a file it
+    /// trashed, not the folder, not another call's file, and nothing once the call was taken back.
+    @Test func listsTheFilesACallLeftCreatedOrChanged() async throws {
+        let test = try TestWorkspace()
+        defer { test.remove() }
+        try test.write("c.txt", "前の内容")
+        try test.write("d.txt", "動かす")
+        let run = UUID()
+        try await ToolCallContext.$callID.withValue(run) {
+            _ = try await CreateFileTool(workspace: test.workspace).call(args(["path": .string("a.txt"), "text": .string("a")]))
+            _ = try await CreateFileTool(workspace: test.workspace).call(args(["path": .string("new/b.txt"), "text": .string("b")]))
+            _ = try await EditFileTool(workspace: test.workspace).call(
+                args(["path": .string("c.txt"), "replace": .string("前の"), "with": .string("新しい")]))
+            _ = try await MoveTool(workspace: test.workspace).call(args(["from": .string("d.txt"), "to": .string("e.txt")]))
+            _ = try await CreateFileTool(workspace: test.workspace).call(args(["path": .string("f.txt"), "text": .string("f")]))
+            _ = try await MoveToTrashTool(workspace: test.workspace).call(args(["path": .string("f.txt")]))
+        }
+        _ = try await ToolCallContext.$callID.withValue(UUID()) {
+            try await CreateFileTool(workspace: test.workspace).call(args(["path": .string("g.txt"), "text": .string("g")]))
+        }
+
+        #expect(await test.workspace.changes.files(changedBy: run).map(\.path) == ["a.txt", "new/b.txt", "c.txt", "e.txt"].map { test.url($0).path })
+        try await test.workspace.changes.undo(callID: run)
+        #expect(await test.workspace.changes.files(changedBy: run).isEmpty)
+    }
 }

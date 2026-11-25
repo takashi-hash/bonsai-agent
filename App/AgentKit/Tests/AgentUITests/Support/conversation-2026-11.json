@@ -1,0 +1,101 @@
+{
+  "contextTokens" : 2412,
+  "createdAt" : "2026-11-20T09:15:02Z",
+  "history" : [
+    {
+      "user" : {
+        "_0" : "［作業フォルダ: ~/Documents/BonsaiAgent（相対パスの起点）］\nmemo.txt を作って"
+      }
+    },
+    {
+      "assistant" : {
+        "_0" : "",
+        "calls" : [
+          {
+            "arguments" : {
+              "path" : "memo.txt",
+              "text" : "会議は10時から"
+            },
+            "id" : "call-1",
+            "name" : "create_file"
+          }
+        ]
+      }
+    },
+    {
+      "tool" : {
+        "call" : {
+          "arguments" : {
+            "path" : "memo.txt",
+            "text" : "会議は10時から"
+          },
+          "id" : "call-1",
+          "name" : "create_file"
+        },
+        "result" : "作成しました: memo.txt（8文字）"
+      }
+    },
+    {
+      "assistant" : {
+        "_0" : "memo.txt を作成しました。",
+        "calls" : [
+
+        ]
+      }
+    }
+  ],
+  "id" : "6F1D2C3B-4A59-4E68-8D7C-1B2A3C4D5E6F",
+  "transcript" : {
+    "messages" : [
+      {
+        "id" : "0B6C1E52-3F1A-4C8E-9D2B-7A1E5F3C9D10",
+        "isNested" : false,
+        "kind" : {
+          "user" : {
+
+          }
+        },
+        "text" : "memo.txt を作って"
+      },
+      {
+        "detail" : "memo.txt · 作成しました: memo.txt（8文字）",
+        "id" : "5D2A8C41-7B3E-4F19-A6C0-2E8D1B4F7A35",
+        "isNested" : false,
+        "kind" : {
+          "tool" : {
+            "running" : false
+          }
+        },
+        "symbol" : "doc.badge.plus",
+        "text" : "ファイルを作る",
+        "undo" : {
+          "available" : {
+
+          }
+        }
+      },
+      {
+        "detail" : "4.2 秒",
+        "id" : "9E4F2B17-6C8D-4A3E-B1F5-0D7C3A9E2B64",
+        "isNested" : false,
+        "kind" : {
+          "assistant" : {
+
+          }
+        },
+        "text" : "memo.txt を作成しました。"
+      },
+      {
+        "id" : "C3A7E9D1-2B5F-4E8A-9C6D-1F4B7E2A8D53",
+        "isNested" : false,
+        "kind" : {
+          "notice" : {
+            "isError" : false
+          }
+        },
+        "text" : "止めました"
+      }
+    ]
+  },
+  "updatedAt" : "2026-11-20T09:15:40Z"
+}

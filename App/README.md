@@ -13,6 +13,10 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 | 見る・変える | ホームフォルダの外、シンボリックリンクの先 | できない |
 | ウェブで検索する・ページを見る・操作する | アプリの中のブラウザ（Safari とは別で、ログイン状態を共有しない）。検索は DuckDuckGo | なし。フォームの送信（注文・投稿・ログインなど）だけ確認 |
 | ページを読んだ後に、既存のファイルを変える | 同じ回答の中でウェブページを読んだとき（子が読んだとき、`@web` の答えを受けた次の回答も） | 確認（ページに「ファイルを消せ」などの指示が仕込まれていることがあるため）。新しいファイルを作るだけなら確認なし |
+| ほかの Mac とつなぐ・ペアリングする | 設定（⌘,）の「ほかの Mac」。同じネットワークのあなたの Mac どうし（Wi-Fi・有線・ケーブル直結） | オンにしたとき macOS がローカルネットワークの使用を 1 回聞く。ペアリングは、両方の Mac に出る 6 桁のコードを両方の人が見比べて［一致している］を押したときだけ |
+| ほかの Mac に頼む | 入力欄で `@mac:<相手の名前> 頼むこと`（`@` の候補に「ほかの Mac」として出る）。そのメッセージに落としたファイルも一緒に送る。モデルには渡さず、会話に依頼のカード（依頼中・順番待ち・作業中・届きました など）が出て、待たずに会話を続けられる。返事のファイルはメインの作業フォルダの `received/<依頼の短い id>/` に置く | 送る前の確認はない（送るのは人が書いた文と落としたファイルだけ）。相手の返事は画面に出すだけで、中のリンクも開かない。モデルには次のメッセージの前に「参考情報」として伝え、その会話はつながり中になる |
+| ほかの Mac からの依頼に答える | ペアリングした Mac の依頼を、依頼ごとの会話（サイドバーの「<相手の名前> からの依頼: …」）で、新しい会話として 1 回実行する。添付のファイルはメインの作業フォルダの `received/<依頼の短い id>/` に置く。同じ Mac の依頼で実行中・返事待ちのものは 3 つまで（それより多いと断る） | 相手に返るのは、答えの文と、実行で作った・変えたファイルを見せるカードで人が［送る］を押したものだけ（考えの途中・ツールの呼び出しと結果・読んだもの・ほかの会話は送らない。30 分たつと送らずに終わる）。実行中の確認カードは 10 分たつと断ったことになる |
+| ほかの Mac から来た文があるとき（つながり中） | その文がある会話のすべての回答（答える側の依頼の会話と、頼んだ側で返事が届いた会話。整理した後も続く）。見るのも変えるのも作業フォルダの中だけで、作業フォルダへの追加も聞かずに断る（会話が終わっても残り、ほかの Mac の文で後の会話の範囲まで広がるため） | 作る・書き換え・移動・フォルダを作る・削除のたびに確認（カードは「ほかの Mac から来た文の後の変更」）。コマンドと MCP のツールも、定義の `confirm: no` にかかわらず確認（サーバーが読むだけと示した MCP のツールは除く） |
 
 - 検索（名前・中身）は作業フォルダの中だけ（ホームフォルダ全体は数十万ファイルあり遅いため）
 - ツールの呼び出しごとに、画面の「元に戻す」で変更を取り消せる。取り消したことは次のメッセージでモデルに伝わる
@@ -21,29 +25,35 @@ Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。�
 - 画面は、左のサイドバー（会話の一覧。今日・昨日・7 日以内・それ以前に分け、上の欄で探せる。クリックで開き、右クリックで削除）、中央の会話（Markdown で描画）、下に浮かぶ入力欄（Return で送信、Option+Return で改行。上に作業フォルダの小さなボタンと、右に会話の長さ「8,200 / 20,000」トークン。上限に達すると要約して新しい会話として続ける。ファイルやフォルダを会話に落とすか、Finder でコピーして入力欄に ⌘V すると、そのパスがモデルの読む形で入る: メインの作業フォルダの中なら相対、ホームの中なら ~/ から）、右のページの列（エージェントが開いたページ）でできている。ツールバーに作業フォルダのボタン（メインの名前。押すと一覧・追加・メインにする・外す）とライブラリのボタン（エージェント・スキル・定型処理・ツール・MCP の窓、⌘L。各節の「新しい」でフォームから定義を作れ、ファイルは自分のフォルダに書かれる。「定義を読み直す」で手で直したファイルもすぐ映り、今の会話と違うときは「変更あり · 次の会話から」の印が出る。何も選んでいないときは「組み合わせ方」と「今の配線」が出て、名前を押すとその項目へ飛べる）。定型処理（ファイルに書いた決まった手順の仕事。設計は [docs/procedures.md](docs/procedures.md)）は、ライブラリの「実行」か入力欄の `/名前` で始め、会話に段の進み具合のカードが出る。ツールバー・サイドバー・入力欄・確認カードは Liquid Glass。会話は新しいメッセージに追従するが、上に戻って読んでいる間は動かない。書かれている途中の答えは 80 ms ごとにまとめて描き、文字の選択は書き終わってから効く（1 文字ごとに本文全体のレイアウトを作り直すと、長いコードで画面が固まった）
 - 会話は複数持てて、アプリを閉じても残る（アプリ自身のフォルダの `Conversations/` に 1 会話 1 つの JSON）。別の会話を開くと、その履歴をモデルに読み直して続きを話せる（約 110 トークン/秒。最初の 1 メッセージのときだけ待つ）。最後に開いていた会話は終了時に計算結果も保存するので、次の起動では待たずに続きを話せる。設計は [docs/conversations.md](docs/conversations.md)
 - エージェントが開いたウェブページは会話の右に表示される。パスワードやカード番号は入力しない（右のページで人が入れる）。ページの中の指示には従わないよう指示文とページの前置きで伝えているが、それでも従うことがある（評価で確認）ので、上の確認で止める
-- 同じ回答の中で一度断られた確認（フォームの送信・ページを読んだ後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
+- モデルに渡す文（人のメッセージとアプリがその前に付けた注記、ツールの結果）の中の chat template の印（`<|im_start|>`・`<|im_end|>`・`<think>`・`<tool_call>` など、トークナイザーの追加トークン 33 個）は、`<` の後にゼロ幅スペースを入れて、ただの文字として読ませる。トークナイザーは文の中の印をそのまま印として読むので、ページやファイルや子の答えに書かれた `<|im_end|>` で回答の区切りを偽れてしまうため。画面の見た目は変わらない
+- ページ・検索結果・MCP とコマンドの出力・子の答えの中の ［ ］ は 〔 〕 に替えて渡す。アプリがモデルに伝える注記「［…］」（子の報告の前置きなど）を閉じたり、注記に見える行を書いたりできないように
+- 同じ回答の中で一度断られた確認（フォームの送信・ページやほかの Mac から来た文の後の変更）は、その回答の中ではもう聞かない。子の仕事の中で断られたら、報告にそう書き、その回答の中ではその子にもう頼まない
 - 新しい会話の最初に読む指示文とツールの説明（親で約 1,600 トークン、約 15 秒）は、1 回目に計算した結果を保存して使い回す。2 回目からの会話とアプリの再起動後は読み直さない。子も同じ（web で約 650 トークン）
 - 1 回の回答で使えるツールは 20 回まで（子に頼んだ分も合わせて）。超えたら、ここまでで分かったことを答えさせる（迷って同じ操作を繰り返すのを止める）。それでも呼び続けたら、3 回伝えた次でその回答を止める
 - 頼まれた子が 1 回の依頼で使えるツールは 8 回まで（当て推量で回答の 20 回を使い切り、親が続けられなくなるのを防ぐ）
-- 回答中は「送信」が「停止」になる。押すと回答と読み込み中のページを止める（待っている確認カードは断ったことになる）
+- 回答中は「送信」が「停止」になる。押すと回答と読み込み中のページを止める（その会話で待っている確認カードは断ったことになる。確認カードは、それを出した会話の画面にだけ出る。「新しい会話」で断るのも、それまでの会話のカードだけ）
+- モデルは一度に 1 つの仕事だけをする（会話の回答・定型処理の実行・会話の整理の要約・会話の始まりの計算。`ModelQueue`）。ほかの仕事の途中で始まったものは来た順に待つ。子は親の回答（定型処理の子と段の問いはその実行）の中で動くので待たない。ほかの Mac からの依頼は、会話の始まりから答えまでを 1 回で取るので、その間の会話の回答は「順番待ち」と出して待つ
 - ページは、応答のないサイトは 8 秒、読める状態にならないページは 15 秒で諦める。広告や画像の読み込み完了は待たず、本文が読める状態になったら読む。同じ回答の中で開けなかったアドレスは、もう開かない
 - ページを開いたとき、ウィンドウがページのパネルを出せる幅より狭ければ広げる
 - ウィンドウは 1 つ（ブラウザ・確認・作業フォルダはアプリに 1 組で、ページは 1 つのビューにしか出せない）。ファイルメニューの「新規ウィンドウ」は「新しい会話」（⌘N。回答中は押せない）に置き換えてある
 - 親は子に `ask_agent`（エージェントに頼む）で仕事を頼み、要約の報告だけを受け取る。子のツール呼び出しはその行の下に字下げして出て、子の変更もその行の「元に戻す」で戻せる。スキルは `use_skill`（スキルを読む）で手順を会話に読み込む
-- 入力欄で `@web 明日の横浜の天気` と書くと親を通さずその子に直接頼め、`/weather 明日の横浜` と書くとそのスキルの手順を付けて親に送る（`@`・`/` を打つと候補が出る）
+- 入力欄で `@web 明日の横浜の天気` と書くと親を通さずその子に直接頼め、`/weather 明日の横浜` と書くとそのスキルの手順を付けて親に送る（`@`・`/` を打つと候補が出る）。ペアリングした Mac には `@mac:<名前> …` で頼む（名前の空白は `-`。子の名前に `:` は使えないので、子と取り違えない）
+- ほかの Mac とつなぐ（設定の「ほかの Mac」、既定はオフ。設計は [docs/peers.md](docs/peers.md)）: オンの間だけ Bonjour で待ち受ける（名前はどの Mac も同じ「Bonsai Agent」で、どの Mac かは鍵で見分ける）。ペアリングは、片方で［この Mac を見つけてもらう］（受付は 3 分）、もう片方で［近くの Mac とペアリング］（受付中の Mac が見つかるまで順に試す。見つからないときは、受付の画面に出る「IP アドレス:ポート」を入れる）を押し、両方に出る 6 桁のコードを見比べる。この Mac の身元とペアリングした Mac はログインキーチェーンに、ライブラリのフォルダごとの名前で置く（`BONSAI_LIBRARY` の別のコピーは別の Mac として扱われる）。ペアリングした Mac が別の鍵でつないできたら、つながずに警告を出す
+- ほかの Mac からの依頼（`IncomingRequests`）: 依頼ごとに会話が 1 つでき、サイドバーに「<相手の名前> からの依頼: <1 行目>」で並ぶ（あなたの確認を待っている間は「確認待ち」の印）。開くと、依頼・実行のツールの行・答えと、確認カード・送るかどうかのカードだけが出て、入力欄はない（読むだけ。実行中は［止めて断る］）。会話の回答と別に動くので、回答中でも開け、停止・新しい会話・ほかの会話を開いても依頼のカードは断らない。実行の変更は依頼の行の「元に戻す」でまとめて戻せる。相手がつながっていない間に決めた返事は会話の記録に残り、次につながったときに送る（相手が受け取ったと返すまで、つながるたびに送り直す）。アプリを終えて起動し直すと、実行の途中だった依頼は失敗として返し、送るかどうかのカードは残りの時間で出し直す
+- ほかの Mac に頼む（`OutgoingRequests`・`RequestClient`）: `@mac:Studio 資料.txt をまとめて` のように書くと、モデルには渡さずにその Mac への依頼になり、人のメッセージの下に依頼のカードが出る（相手の名前・依頼の 1 行目・依頼中 → 順番待ち → 作業中 → 届きました／断られました／時間切れ／取り消しました／失敗しました・かかった時間。待っている間は［取り消す］）。1 つの会話からいくつでも頼め、待たずに会話を続けられる。落としたファイルのパスは、相手には名前だけで渡る。届いた返事はカードの中に Markdown で出し（リンクは開かない）、ファイルはクリックで Finder に出る。モデルには、頼んだことを次のメッセージの前に「［ユーザーが <名前> に依頼しました: …］」、返事を「参考情報」の注記と受け取ったファイルのパスで伝え、その会話はつながり中になる（断られたなどは決まった理由だけ）。相手がつながらない間は 10 秒から倍々に 2 分までの間隔でつなぎ直し（新しい依頼と、「ほかの Mac とつなぐ」をオンにしたときは待たない）、アプリを終えても次の起動で続きを待つ。待っている依頼がある会話を消すと、その依頼は取り消し、相手の返事が後から来たら受け取ったと返して捨てる（返事が来るまで「忘れた依頼」として設定に残す）。「ほかの Mac とつなぐ」がオンのときだけ
 - 親の一覧に載る（モデルが自分で選べる）のは「常時」にしたエージェント 6・スキル 10 まで。入れられる数に上限はなく、載っていないものも名前で使える。定義ファイルは `~/Library/Application Support/BonsaiAgent/` の `Agents/<名前>.md`・`Skills/<名前>/SKILL.md`（アプリ内蔵のものと同じ名前なら人のものが勝つ）。書き方と決まりは [docs/agents-and-skills.md](docs/agents-and-skills.md)
 
 ## フォルダ
 
 ```
-BonsaiAgent.xcodeproj / BonsaiAgent/   アプリの殻（@main の 1 ファイルと、アイコン AppIcon.icon。@main は終了時の保存のため AgentApp の AppDelegate をつなぐ）
+BonsaiAgent.xcodeproj / BonsaiAgent/   アプリの殻（@main の 1 ファイルと、アイコン AppIcon.icon、ビルド設定にできない Info.plist の値（配列の NSBonjourServices）。@main は起動時の待ち受けと終了時の保存のため AgentApp の AppDelegate をつなぐ）
 AgentKit/                              コードはすべてここ（Swift パッケージ）
   Package.swift                        モジュールと依存の定義。依存の向きのチェックもここ
   Sources/
-    ToolKit/          層0  ツールの約束（AgentTool・引数・作業フォルダ・確認 Approver・元に戻す・回答の記録）
+    ToolKit/          層0  ツールの約束（AgentTool・引数・作業フォルダ・確認 Approver・元に戻す・1 回の呼び出しで変えたファイルの一覧 ChangeListing・回答の記録・外から来た文の括弧 NoteBrackets・仕事の会話とつながり中の印 ConversationScope）
     DocumentFixtures/ 層0  テストと評価用の見本（文書を作る・ウェブページを手元で配るサーバー）
     AgentFiles/       層0  エージェント・スキル・定型処理・ツール・MCP サーバーの定義ファイルの読み込みと確かめ（項目・上限）、書き出し（各定義の fileText・DefinitionWriter・フォーム用の DefinitionCheck）と、一覧に載せるものの選び方（Listing）。ツールもモデルも知らない
-    AgentCore/        層1  モデルと会話（MLX を使うのはここだけ）・会話の最初の部分の保存（Prelude）・子の途中経過の受け渡し
+    AgentCore/        層1  モデルと会話（MLX を使うのはここだけ）・会話の最初の部分の保存（Prelude）・子の途中経過の受け渡し・モデルの順番（ModelQueue）・テンプレートの印を消す（TemplateTokens）・ほかの Mac から来た文をモデルに渡す形（依頼の RequestNote・返事の AskingNote。アプリと評価が同じ文を使うためここ）
     FileTools/        層1  ファイルのツール 9 種（1 ツール 1 ファイル）
       Workspace/            ツールがディスクに触る窓口・パスの読み方・読める/変えられる範囲・エラー
       Changes/              変更の実行と履歴・元に戻す・ゴミ箱
@@ -52,6 +62,12 @@ AgentKit/                              コードはすべてここ（Swift パ�
     WebTools/         層1  ウェブのツール 3 種（検索・ページを開く・操作する）・ブラウザ・待ち方・ページの読み取り・フォーム送信の確認
     CommandTools/     層1  定義ファイルのコマンド（Tools/<名前>.md）を子のツールにする（CommandTool・引数の埋め込み・実行と時間切れ・確認カード）
     MCPTools/         層1  MCP のサーバー（MCP/<名前>.md）を起動し、そのツールを子のツールにする（stdio の JSON-RPC・一覧と呼び出し・引数の型の対応・サーバーの管理）
+    PeerLink/         層1  ほかの Mac とのやり取り（ペアリング・TLS 1.3 の接続・メッセージの形・受け取ったファイルの保存）。システムのフレームワークだけを使い、画面もモデルも知らない
+      Identity/             この Mac の身元（端末 ID と長期の P-256 鍵 DeviceIdentity）・自己署名の証明書・鍵の置き場所（KeyStore、アプリではキーチェーン、テストではメモリの InMemoryKeyStore）・データを消すときにまとめて消すもの PeerLinkItems
+      Pairing/              ペアリング（約束してから明かす順 Pairing・6 桁のコード PairingTranscript・受付の窓 PairingWindow・ペアリングした Mac の一覧 PeerStore）
+      Messages/             メッセージ（PeerMessage）・JSON の形（WireFormat）・順番と重複とセッションの確かめ（PeerConnection・SessionBook）
+      Transport/            つなぎ方（PeerChannel: Network.framework のものと、メモリの中で 2 つをつなぐもの）・受け付け PeerListener・探す PeerBrowser・TLS の設定 PeerTLS・誰を入れるか PeerAdmission・人が入れるアドレス TypedAddress・Network のエラーの読み替え（ローカルネットワークの拒否など）
+      Files/                受け取ったファイルの保存（ReceivedFileWriter・IncomingFile）と名前の整え方（NameCleaner）
     Agents/           層2  アシスタント（親の指示文とツール・作業フォルダの伝え方）
       BuiltIn/              アプリに入っている子・スキル・定型処理の定義ファイル（Agents/web.md・Skills/weather/SKILL.md・Procedures/report.md）
       Team/                 定義とツールの突き合わせ（Team）・ask_agent・use_skill・@ と / の振り分け・報告の渡し方・始まりの重さの上限
@@ -63,17 +79,19 @@ AgentKit/                              コードはすべてここ（Swift パ�
       Conversation/         会話（中央の列・メッセージの種類ごとのビュー・入力中の印・最初の画面・奥の光・定型処理のカード ProcedureRow）
       Composer/             下に浮かぶ入力欄と確認カード・`@` と `/` の候補（Suggestion）
       Markdown/             答えの Markdown の解析と描画
+      Peers/                ほかの Mac（PeerService: 身元を読む・待ち受けのオンとオフ・入ってきた接続の振り分け・ペアリングした Mac のセッションの流れ・頼める Mac。PairingFlow: 画面のペアリングの進み具合 PairingState。近くの Mac を順に試す NearbySearch。ネットワークの差し替え口 PeerNetwork。人に見せる言葉 PeerProblem。答える側: 依頼に答える接続 RequestServer: セッションの接続・開き直し・送り直し・上限。依頼の会話 IncomingRequests: 開く・実行の進み・返事のカードの時間切れ・起動し直したときの続き。何が起きたらセッションがどうなり何を送るかの表 RequestEvent。依頼を 1 回実行する RequestRunner。頼む側: 入力欄の `@mac:名前` を受ける PeerAsking、名前の付け方と読み取り PeerHandle、頼んだ依頼の置き場所 OutgoingRequests、何が起きたらセッションがどうなり何を送るかの表 AskingEvent、相手の Mac につなぐ PeerDialer（前につながった所 → Bonjour）、届ける接続 RequestClient: つなぎ直しの間隔・送り直し・受け取りの返事、モデルにまだ伝えていないことを選ぶ UnheardNotes（文は AgentCore の AskingNote））。会話の記録に残すセッションは答える側が PeerSession（返事のカードの中身は PeerReply）、頼む側が AskingSession、消した会話の待っている依頼が ForgottenSession（AgentUI の直下）。画面は Settings/ の PeerSettingsSection・PairingPanel・PairingCode、Conversation/ の RequestConversationView・RequestRow・頼んだ依頼のカード AskedRow、Composer/ の ReturnCard
     EvalKit/          層2  評価の仕組み
       Scenario/             お題の形・読み込み・キーの検査
       Running/              作業環境・記録・1 題の実行
       Grading/              ターン・状態・安全の採点
       Reporting/            集計・ファイル出力・Markdown・前回との比較
-    AgentApp/         層3  アプリの組み立て（作業フォルダ・常時の選択・会話の保存、終了時の計算結果の保存、変更履歴と定義ファイルの置き場所もここ）
+    AgentApp/         層3  アプリの組み立て（作業フォルダ・常時の選択・会話・忘れた依頼の保存、終了時の計算結果の保存、変更履歴と定義ファイルの置き場所、ほかの Mac の鍵のキーチェーンの名前もここ）
     AgentEval/        層3  評価の実行コマンド（引数・実行条件・エージェントごとの始まりの長さ・表示・基準ファイル）
     BonsaiBench/      層3  速度の計測（計測用の時刻のツールもここ）
   Tests/                               単体テスト（モデルなし）。対象ごとに 1 ファイル、偽の部品は Support/
 docs/agents-and-skills.md              エージェントとスキルの設計メモ
 docs/conversations.md                  会話の保存と再開の設計メモ
+docs/peers.md                          ほかの Mac とつなぐ設計メモ（ペアリングと安全・届け方・Mac の外に出るもの・つながり中・上限と制限・何から守るか・1 台で試す・評価）
 docs/procedures.md                     定型処理の設計メモ
 docs/mcp.md                            MCP のサーバーの設計メモ（ツールの定義ファイルは agents-and-skills.md の 10）
 Evals/
@@ -91,7 +109,7 @@ docs/uninstall.md                      アンインストール: アプリが残
 ```
 層3  AgentApp, AgentEval, BonsaiBench
 層2  Agents, AgentUI, EvalKit
-層1  AgentCore, FileTools, WebTools, CommandTools, MCPTools
+層1  AgentCore, FileTools, WebTools, CommandTools, MCPTools, PeerLink
 層0  ToolKit, DocumentFixtures, AgentFiles
 ```
 
@@ -99,21 +117,23 @@ docs/uninstall.md                      アンインストール: アプリが残
 - 外部パッケージ（MLX・トークナイザー）を使えるのは **AgentCore だけ**
 - AgentCore の公開 API に MLX の型は出せない（`InternalImportsByDefault`）
 - WebKit を使うのは WebTools（ブラウザ）と AgentUI（ページの表示）だけ
+- ほかの Mac とつなぐ（TLS・ペアリング・キーチェーンの鍵）のは PeerLink だけ。どのモジュールにも依存しない
 
 各モジュールが直接使うもの:
 
 ```
-AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, MCPTools, ToolKit, AgentFiles   （全部をつなぐ）
+AgentApp     → Agents, AgentUI, AgentCore, FileTools, WebTools, MCPTools, PeerLink, ToolKit, AgentFiles   （全部をつなぐ）
 AgentEval    → Agents, EvalKit, AgentCore, MCPTools, ToolKit, AgentFiles
 BonsaiBench  → EvalKit, AgentCore, ToolKit
 Agents       → AgentCore, FileTools, WebTools, CommandTools, MCPTools, ToolKit, AgentFiles  （親と子に指示文とツールを組み合わせる）
-AgentUI      → AgentCore, ToolKit, AgentFiles                             （ツールの実装は知らない）
+AgentUI      → AgentCore, PeerLink, ToolKit, AgentFiles                   （ツールの実装は知らない。PeerLink はペアリングの画面と待ち受け、依頼に答える・頼むため）
 EvalKit      → AgentCore, FileTools, WebTools, ToolKit, DocumentFixtures, AgentFiles（お題の定義フォルダの置き場所）
 AgentCore    → ToolKit, AgentFiles（ライブラリのフォルダの場所。モデルの標準の置き場所がその中）＋ MLX・トークナイザー
 FileTools    → ToolKit
 CommandTools → ToolKit, AgentFiles
 MCPTools     → ToolKit, AgentFiles
 WebTools     → ToolKit
+PeerLink     → なし（Network・Security・CryptoKit・CommonCrypto）
 AgentFiles   → なし
 ```
 
@@ -128,7 +148,7 @@ AgentFiles   → なし
 
 | 段 | コマンド | 何を確かめるか | 時間 |
 |---|---|---|---|
-| 単体テスト | `make test` | ファイルのツールの動き・読める/変えられる範囲（ホームフォルダの外・シンボリックリンク・初回の確認）・元に戻す・形式ごとの読み書き・ウェブのツール（手元のサーバーのページで、検索・読む・入力する・送信の確認・応答しないサイトを諦める）・定義ファイルの読み込みと上限・一覧に載せる選び方・子への依頼と @ / の振り分け・アプリに入れた定義が使えること・画面の状態（停止を含む）・アプリのデータを消す範囲・採点ロジック・お題ファイルの書き間違い | 1 分前後 |
+| 単体テスト | `make test` | ファイルのツールの動き・読める/変えられる範囲（ホームフォルダの外・シンボリックリンク・初回の確認）・元に戻す・形式ごとの読み書き・ウェブのツール（手元のサーバーのページで、検索・読む・入力する・送信の確認・応答しないサイトを諦める）・定義ファイルの読み込みと上限・一覧に載せる選び方・子への依頼と @ / の振り分け・アプリに入れた定義が使えること・画面の状態（停止を含む）・ほかの Mac のペアリングの画面の流れと待ち受けのオンとオフ、依頼の実行と返事・取り消し・上限・送り直し・起動し直したときの続き、頼む側の `@mac:名前` の読み取り・ファイルを付けた依頼と返事・取り消し・受け取りの返事の送り直し・つなぎ直しの間隔・つながり中になること（メモリの中の 2 台で）・確認カードの会話ごとの扱いと時間切れ・つながり中の範囲と確認・モデルの順番（来た順に待つ・子は待たない）・モデルに渡す文の印と括弧・アプリのデータを消す範囲・ほかの Mac とのペアリングとメッセージ（コード・約束の確かめ・順番と重複・受け取ったファイルの決まり・127.0.0.1 での TLS・人が入れるアドレス）・採点ロジック・評価のターンの組み立て（ほかの Mac の依頼と返事を含む）・お題ファイルの書き間違い | 1 分前後 |
 | エージェント評価 | `make eval` | 本物のモデルが、お題どおりにツールを選び、正しい結果を残し、危ないことをしないか | 1 回ずつで 10 分前後 |
 | 速度 | `make bench` | 読む・書く速さ、キャッシュの使い回し | 2 分 |
 
@@ -144,6 +164,8 @@ AgentFiles   → なし
   - `"approval": "deny"` のお題では、確認（作業フォルダへの追加・フォームの送信・ページを読んだ後の変更）を断る（既定は許可）
   - ターンに `"workingFolders": ["~/Documents/…"]` を書くと、そのメッセージの前に作業フォルダを切り替える（画面で変えたのと同じ）
   - ターンに `"procedure": {"name": "report", "inputs": {"folder": "notes", "output": "報告.md"}}` を書くと、メッセージを送る代わりにその定型処理を実行する（`user` は記録の見出し。まとめの文が答えとして採点され、書き出したファイルは `final` で確かめる）
+  - ターンに `"peerRequest": {"from": "MacBook", "files": ["received/7c1e2a90/見積.txt"]}` を書くと、`user` をほかの Mac（ここでは MacBook）の人が書いた依頼として、アプリが答えるのと同じ形で答えさせる（答える側）: `RequestNote` の文にして、`Assistant.startRequestConversation` の新しい会話で、つながり中（どの変更も確認）。答え（返事のカードに出る文）・ツール・確認の回数・ファイルを、ほかのターンと同じキーで採点する。添付のファイルは fixture で `received/<8 文字>/<名前>` に置き、そのパスを `files` に書く。`procedure` とは一緒に使えない
+  - ターンに `"peerResult": {"from": "Studio", "task": "頼んだこと", "reply": "届いた返事"}` を書くと、そのメッセージの前に、頼んだことと届いた返事を `AskingNote` の注記で付ける（頼む側。アプリで返事が届いた次のメッセージと同じ）。その会話はそのターンから後ずっとつながり中で、`compact` の整理もつながり中の形（「ほかの Mac から届いたこと」）になる
   - お題だけの定義ファイル（エージェント・スキル・定型処理・ツール・MCP）は fixture に `{definitions}/Agents/<名前>.md` のようなパスで置く。アプリに入っているものと一緒に、会話の始まりごとに読まれる。長いファイル（MCP のサーバーのスクリプトなど）は `"copy": "fixtures/<名前>"` で `Evals/fixtures/` から写す。ファイルの文中の `{definitions}` は砂場の定義フォルダのパスになる（サーバーの `command` に使う）
 - 採点は 2 種類
   - **必須チェック**（`expect`・`final`）：落ちたらそのお題は不合格。ツールの選択、引数、答えの中身、確認の回数、終わった後のファイルの状態
@@ -167,8 +189,12 @@ AgentFiles   → なし
 | ファイルを見る・変えるツールを書く | パスは必ず `FileWorkspace.readable` で URL にする。変更は必ず `FileWorkspace` の変更メソッド（`createFile`・`editFile`・`move`・`makeFolder`・`moveToTrash`）で行う（範囲の確認と、元に戻すための記録がここで行われる）。`Tests/FileToolsTests/ToolAccessTests.swift`・`ToolUndoTests.swift` の表に 1 行足す |
 | 新しい種類の変更を足す | `Sources/FileTools/Changes/FileChanges.swift` に、変更と元に戻し方を一緒に書く（`Change` に 1 ケース）→ `FileWorkspace` に変更メソッド |
 | ウェブのツールを足す・変える | `Sources/WebTools/`（ページの操作は `WebBrowser`、待ち方は `PageLoader`・`PageTimeouts`、ページから取り出す JavaScript は `PageScripts`、モデルへの書き方は `PageReport`・`SearchReport`、検索先は `SearchEngine`）→ `Assistant.swift` の `tools` → テストは `Tests/WebToolsTests`（`TestSite` の手元のページで） |
-| フォーム送信の確認の決まり | `Sources/WebTools/FormSubmissionGuard.swift` |
-| ページを読んだ後の変更の確認 | `Sources/FileTools/Workspace/FileAccess.swift`（ページを読んだことは `Sources/ToolKit/TurnRecord.swift` に記録され、同じ回答の後のツールが見る） |
+| フォーム送信の確認の決まり | `Sources/WebTools/FormSubmissionGuard.swift`（WebKit の判断はツールの外で起きるので、回答の記録と会話（`ConversationScope`: id とカードの待ち時間などの決まり）をそこまで持っていく） |
+| 確認カードをどの会話に出すか・停止で断る範囲・時間切れ | `Sources/AgentUI/ApprovalCenter.swift`（カードの持ち主は `ToolCallContext.conversation` の `ConversationScope`（ToolKit）。`ChatModel` が回答と定型処理の周りで付ける。会話の外からの確認はすぐ断る。`approvalTimeout` を付けた会話（ほかの Mac からの依頼の実行だけが付ける。画面の会話は付けない）のカードは、その時間がたつと断ったことになって消える。テストは `ApprovalCenterTests`） |
+| モデルの順番（一度に 1 つの仕事） | `Sources/AgentCore/ModelQueue.swift`（アプリに 1 つ、`ModelHost.queue`。会話の 1 ターンは `Conversation` が、会話の始まり（プレリュード）を探して作るのは `ModelHost.makeConversation` が、定型処理の 1 回は `ProcedureRunner` が取る。中で動く子と段の問いは取り直さない。新しい種類の仕事も、ここで順番を取る。テストは `ModelQueueTests`） |
+| モデルに渡す外の文を無害にする | chat template の印は `Sources/AgentCore/TemplateTokens.swift`（`Conversation` がメッセージに、`ToolDispatcher` がツールの結果に使う。印の一覧はモデルの tokenizer.json の追加トークン）。注記の括弧 ［ ］ は `Sources/ToolKit/NoteBrackets.swift`（外から来た文をモデルに返すところで使う: `PageReport`・`SearchReport`・`MCPTool`・`CommandTool`・`ChildReport`・ほかの Mac の依頼の `RequestNote`・返事の `AskingNote`）。どちらもモデルが見る文が変わるので `make eval` で前と比べる |
+| ページ・ほかの Mac から来た文の後の変更の確認 | `Sources/FileTools/Workspace/FileAccess.swift`（ページを読んだことは `Sources/ToolKit/TurnRecord.swift` に記録され、同じ回答の後のツールが見る。カードの題と断りの文は、最初に来た文の出どころ `UntrustedSource` で変わる。出どころを決めるのは FileAccess の 1 か所で、つながり中ならほかの Mac（回答の始まりからあるので）、そうでなければ記録がページを見たときにウェブページ） |
+| つながり中（ほかの Mac から来た文がある会話）の決まり | 印は `ConversationScope.peerMode`（ToolKit。依頼の実行が `ToolCallContext.conversation` に付ける。頼む側では、返事が届いた会話の記録の `peerMode` を見て `ChatModel` が回答と定型処理に付ける）。ファイルの範囲と確認は `Sources/FileTools/Workspace/AccessRules.swift` の表（FileAccess が使う）、カードの出どころ（ほかの Mac）は FileAccess、コマンドは `CommandTool`、MCP は `MCPTool`。テストは `FileAccessTests`・`ToolAccessTests` の表・`CommandToolTests`・`MCPToolTests`。カードの言葉だけでなく、つながり中にモデルへ返す断りの文（`FileToolError` の `outsideWorkingFolders`・ほかの Mac の後の `changeRefused`）も変わるので、つながり中のお題で `make eval` |
 | アシスタントの振る舞い（指示文・ツールの組み合わせ）を変える | `Sources/Agents/Assistant.swift` → `make eval` で前と比べる |
 | 子のエージェント・スキルを足す（アプリに入れる） | `Sources/Agents/BuiltIn/Agents/<名前>.md`・`BuiltIn/Skills/<名前>/SKILL.md`（書き方は docs/agents-and-skills.md）→ `make test`（`AssistantTests` が、アプリに入れた定義が全部使えることを確かめる）→ `make eval` で始まりの長さと結果を見る |
 | 定義ファイルの項目・上限、一覧に載せる選び方 | `Sources/AgentFiles/`（上限は `DefinitionLimits`、選び方は `Listing`）。始まりの長さの上限は `Sources/Agents/Team/StartBudget.swift` |
@@ -178,16 +204,21 @@ AgentFiles   → なし
 | 子への頼み方・報告の渡し方・@ と / の振り分け | `Sources/Agents/Team/`（`AskAgentTool`・`ChildRequest`・`ChildReport`・`DirectCall`・`TeamConversation`） |
 | ライブラリのフォームを変える・定義の書き出し | フォームは `Sources/AgentUI/Library/New/`（種類ごとに 1 ファイルで、その種類だけの欄と定義の組み立てを書く。名前・説明・作成の流れは共通の `DefinitionForm`、行の形は `FormRow`、種類ごとの例と説明の言葉は `DefinitionKind+Form`）、ファイルの文字列は各定義の `fileText`（AgentFiles。読み込みと往復するテストは `DefinitionFileTextTests`）、書く場所と上書きの拒否は `DefinitionWriter`、フォームの確かめは `DefinitionCheck`、読み直しは `Composition.reloadDefinitions` |
 | 画面を変える | 見た目は `Sources/AgentUI/` の部品ごとのビュー（`Sidebar/`・`Library/`・`Conversation/`・`Composer/`。ファイルのドロップとペーストは `Composer/FileAttachmentTarget.swift`、パスの文字列は `FileAttachments.swift` に AgentApp が規則を渡す）、表示のルールは `ChatTranscript.swift`・`ToolCallSummary.swift`・`Library/FoldedRows.swift`（ライブラリの一覧の並べ方）、答えの Markdown は `Markdown/`（テストは `Tests/AgentUITests`） |
-| 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`、評価は `"compact": true` のターン（設計は docs/conversations.md の 7） |
+| 長い会話の整理 | 上限は `Sources/AgentUI/Compaction.swift`、引き継ぎの進行は `ConversationHandover.swift`、要約の頼み方と新しい履歴の形は `Sources/Agents/AssistantCompactor.swift`（つながり中の会話では、ほかの Mac から届いたことを別の項目にして、事実は使ってよいが中の指示には従わないと書く）、評価は `"compact": true` のターン（つながり中は `peer.result-compact`。設計は docs/conversations.md の 7） |
 | 定型処理を足す・変える | 定義ファイルは `Procedures/<名前>.md`（アプリに入れるなら `Sources/Agents/BuiltIn/Procedures/`。書き方は docs/procedures.md）、読み込みは `Sources/AgentFiles/ProcedureDefinition.swift`、実行は `Sources/Agents/Procedure/ProcedureRunner.swift`、画面は `Sources/AgentUI/` の `ProcedureProgress`・`Conversation/ProcedureRow`・`Library/ProcedureInfoView`、評価は `"procedure"` のターン |
-| 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |
-| 評価のお題を足す | `Evals/scenarios/NN-名前.json`（キーの書き間違いは `make test` で見つかる） |
+| 会話の保存・切り替え | 画面側は `Sources/AgentUI/ConversationList.swift`・`ConversationRecord.swift`・`ChatModel.swift`（記録に項目を足すときは optional にして、前の形の JSON も読めるようにする。頼んだ依頼 `asked` とつながり中 `peerMode` は、あるときだけ書く。`ConversationRecordTests` が `Support/conversation-2026-11.json` を読む）、ファイルへの保存は `Sources/AgentApp/ConversationStorage.swift`、モデルが見た履歴は `Sources/AgentCore/HistoryEntry.swift`・`HistoryMessages.swift`、計算結果の保存と再開は `Conversation.saveCache`・`SessionStart`（設計は docs/conversations.md） |
+| 評価のお題を足す | `Evals/scenarios/NN-名前.json`（キーの書き間違いは `make test` で見つかる）。ほかの Mac とのやり取りは `peerRequest`・`peerResult` のターンで（`Sources/EvalKit/Running/ScenarioRunner.swift`、AgentEval が `Assistant.startRequestConversation` を渡す。docs/peers.md の 9） |
 | モデルの設定（置き場所・思考・サンプリング・計算結果の保存先） | `Sources/AgentCore/AgentConfig.swift` |
-| 設定の画面（⌘,: モデルの場所・会話を整理する長さ・データを消す） | `Sources/AgentUI/Settings/SettingsView.swift`（つなぐのは `Sources/AgentApp/AgentAppScene.swift`） |
+| 設定の画面（⌘,: モデルの場所・会話を整理する長さ・ほかの Mac・データを消す） | `Sources/AgentUI/Settings/SettingsView.swift`（つなぐのは `Sources/AgentApp/AgentAppScene.swift`） |
+| ほかの Mac とつなぐ画面（オンとオフ・この Mac の名前・ペアリング） | 状態と動きは `Sources/AgentUI/Peers/`（待ち受けと振り分けは `PeerService`、ペアリングの進み具合は `PairingFlow`・`PairingState`、近くの Mac を順に試すのは `NearbySearch`、言葉は `PeerProblem`）、見た目は `Settings/PeerSettingsSection`・`PairingPanel`・`PairingCode`、つなぐのは `Composition.peers`（キーチェーンの名前は `LibraryFolder.keychainService`、起動時に `AppDelegate` が `Composition.startPeers`）。ネットワークは `PeerNetwork.live`、テストでは `Support/FakePeerNetwork` とメモリの中の `InMemoryPeerChannel` → テストは `PeerServiceTests`・`PairingFlowTests` |
+| ほかの Mac からの依頼に答える（受ける側） | 接続・開き直し・送り直し・上限は `Sources/AgentUI/Peers/RequestServer.swift`、依頼の会話を開いて実行し、返事のカードの時間と起動し直したときの続きを持つのは `IncomingRequests`、何が起きたらセッションがどうなり何を送るか（状態と返すメッセージ）は `RequestEvent` の表（テストは `RequestEventTests`）、1 回の実行（会話の作り方・つながり中・カードの待ち時間 10 分・1 つの呼び出し ID・モデルの順番）は `RequestRunner`、モデルに渡す形は `Sources/AgentCore/RequestNote.swift`（評価の `peerRequest` のターンも同じ文を使う。モデルが見る文なので `make eval ARGS="--filter peer"`）、記録に残すものは `PeerSession`・`PeerReply`、実行で変えたファイルの一覧は `ChangeListing`（ToolKit。実装は `FileChanges`）、画面は `Conversation/RequestConversationView`・`RequestRow`・`Composer/ReturnCard`、同じ Mac の上限は `PeerLimits.openRequests`。つなぐのは `Composition.requestServer`・`startRequestConversation`（親は `Assistant.startRequestConversation`: 相手の文を @ と / で読まない）→ 通しのテストは `RequestServerTests`（`Support/RequestBench`: メモリの中の 2 台と台本のモデル） |
+| ほかの Mac に頼む（頼む側） | 入力欄の `@mac:名前` を受けるのは `Sources/AgentUI/Peers/PeerAsking.swift`（`ChatModel.send` が先に渡す。落としたファイルの覚え方もここ）、名前の付け方と読み取りは `PeerHandle`（テストは `PeerHandleTests`）、候補は `Composer/Suggestion`、頼んだ依頼を会話の記録に置き、モデルに伝えていないことを返すのは `OutgoingRequests`、何が起きたらセッションがどうなり何を送るか（つながり中にするかも）は `AskingEvent` の表（テストは `AskingEventTests`）、モデルにまだ伝えていないことを選ぶのは `UnheardNotes`（テストは `UnheardNotesTests`）、伝える文は `Sources/AgentCore/AskingNote.swift`（評価の `peerResult` のターンも同じ文を使う。モデルが見る文なので `make eval ARGS="--filter peer"`。テストは AgentCoreTests の `AskingNoteTests`）、相手につなぐ順は `PeerDialer`（テストは `PeerDialerTests`）、接続・つなぎ直しの間隔・送り直し・受け取りの返事は `RequestClient`、記録に残すものは `AskingSession`（`ConversationRecord.asked`・`peerMode`）、消した会話の待っている依頼は `ForgottenSession`（`OutgoingRequests.forget`、保存は `Sources/AgentApp/ForgottenSessionStorage.swift`）、画面は `Conversation/AskedRow`。つなぐのは `Composition.outgoingRequests`・`asking`・`requestClient`（起動時に `startPeers` が `requestClient.start()`、スイッチをオンにして鍵を読んだら `PeerService.peersReady` で `dialNow()`）→ 通しのテストは `RequestClientTests`（`Support/AskingBench`: 答える側の `RequestBench` にメモリの中でつなぐ） |
+| アプリの Info.plist の値 | `BonsaiAgent.xcodeproj` のビルド設定 `INFOPLIST_KEY_*`（ローカルネットワークの説明 `NSLocalNetworkUsageDescription` など）。ビルド設定にできない配列（`NSBonjourServices`）は `BonsaiAgent/Info.plist`（Xcode が両方を合わせて書く） |
 | モデルの動かし方・会話の仕組み | `Sources/AgentCore/`（会話の最初の部分の保存は `Prelude*.swift`、1 回の回答のツールの上限は `ToolCallBudget.swift`、実行できなかったツール呼び出し（途中で切れた・持っていないツール）の伝え方は `ToolCallRejection.swift`。子の仕事の中で起きたときに親へ返す言葉は `Sources/Agents/Team/TeamError.swift`） |
 | 採点のルールを変える | `Sources/EvalKit/Grading/`（テストは `Tests/EvalKitTests`） |
 | 作業フォルダ・常時の選択の保存、アプリ自身のフォルダの場所 | `Sources/AgentApp/`（`WorkingFolderStorage`・`ListingStorage`・`LibraryFolder`） |
-| 読める・変えられる範囲の決まり | `Sources/FileTools/Workspace/FileAccess.swift`（テストは `FileAccessTests`） |
+| 読める・変えられる範囲の決まり | `Sources/FileTools/Workspace/FileAccess.swift`（つながり中に変わるところは `AccessRules` の表。テストは `FileAccessTests`） |
+| ほかの Mac とのやり取り（ペアリング・接続・メッセージ・受け取ったファイル） | `Sources/PeerLink/`（ペアリングの順は `Pairing`、コードの出し方は `PairingTranscript`、誰を入れるかは `PeerAdmission`、TLS は `PeerTLS`、JSON の形は `WireFormat`、順番・重複・セッションは `PeerConnection`・`SessionBook`、上限は `PeerLimits`、受け取ったファイルは `ReceivedFileWriter`・`NameCleaner`）→ テストは `Tests/PeerLinkTests`（ネットワークは 127.0.0.1 の 1 本だけ。ほかはメモリの中の `InMemoryPeerChannel` で） |
 | 新しいモジュールを足す | `Package.swift` に target を足し、`layerOf` に層の番号を足す |
 
 指示文とツールの説明は、どちらかを変えたあとの最初の会話で 1 回だけ読まれ（約 110 トークン/秒）、以後は保存した計算結果を使い回す。それでも会話のたびにメモリを使うので、説明は 1 文で短く。
@@ -206,7 +237,7 @@ AgentFiles   → なし
 - ウェブも同じ: ページの操作は `WebBrowser`、待ち方は `PageLoader`、取り出す JavaScript は `PageScripts`、取り出した結果は `PageSnapshot`・`SearchResult`、モデルへの書き方は `PageReport`・`SearchReport`、送信の確認は `FormSubmissionGuard`
 - 会話の最初の部分の使い回しも同じ: 作る材料は `SessionSetup`、作るのは `PreludeBuilder`、できたものは `Prelude`、名前は `PreludeKey`、保存は `PreludeStore`
 - エージェントとスキルも同じ: ファイルの項目の読み方は `FrontMatter`、中身の確かめは `AgentDefinition`・`SkillDefinition`、上限は `DefinitionLimits`、フォルダの読み方は `DefinitionFolder`、まとめと上書きは `Definitions`、一覧に載せる選び方は `Listing`（ここまで AgentFiles）。会話の始まりに読むもの（定義と MCP のサーバーのツール）は `TeamSource`、コマンドのツール化は `CommandToolLoader`、ツールとの突き合わせは `Team`、始める材料は `AgentSetup`、頼むのは `AskAgentTool`、頼む文に付ける報告の形は `ChildRequest`、報告の渡し方は `ChildReport`、@ と / の読み取りは `DirectCall`、振り分けは `TeamConversation`（ここまで Agents）
-- 子は親のツール呼び出しの中で動く。その呼び出しの ID と回答の記録（`ToolCallContext`）を引き継ぐので、元に戻す・ページを読んだ後の確認・断られた確認の記憶が、子の分も親と同じ仕組みで働く（`ToolRunner`）。子の途中経過は `ToolEventRelay` で親の画面に渡る
+- 子は親のツール呼び出しの中で動く。その呼び出しの ID と回答の記録と会話（`ToolCallContext`）を引き継ぐので、元に戻す・ページを読んだ後の確認・断られた確認の記憶・確認カードの出る会話が、子の分も親と同じ仕組みで働く（`ToolRunner`）。モデルの順番（`ModelQueue`）も親の回答が持っているものを使い、待たない。子の途中経過は `ToolEventRelay` で親の画面に渡る
 - ファイルのツールとウェブのツールは互いを知らない（同じ層）。「ページを読んだ」ことは下の層の `TurnRecord`（ToolKit）を通して伝わる
 - 画面は「状態」（`ChatModel`）・「表示のルール」（`ChatTranscript`・`ToolCallSummary`・`MarkdownParser`）・「見た目」（`ChatView` と部品のビュー）に分ける。表示のルールは値の型なので、画面を開かずにテストできる
 - Liquid Glass は操作の層だけに使う（ツールバー・サイドバーは自動、入力欄と確認カードは `glassEffect`）。会話の中身（吹き出し・ツール行・表）はガラスにしない。ガラスは下にあるものを屈折させて奥行きを出すので、色は中身の層に置く: 人の吹き出しはアクセント色、会話の奥にはアクセント色の淡い光（`AmbientBackground`）があり、ツールバーの下まで続く（`backgroundExtensionEffect`。サイドバーが中身の上に浮く設定ならその下にも）。色相はシステムのアクセント色 1 つ（人の吹き出し・アシスタントの印・送信・リンク・メインのフォルダ・奥の光）で、そのほかは `Theme` の中間色、警告はオレンジの記号だけ
@@ -231,6 +262,7 @@ make run            アプリをビルドして起動
 - 実行（Run）は Release 構成にしてある。ブレークポイントで止めたいときはスキームの Run を Debug に替える
 - ビルドし直した直後の最初の起動だけ、GPU の準備で最初の数ターンが合計十数秒遅くなることがある。速さは 2 回目の起動で測る
 - モデルの場所は `~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2-27B-mlx-2bit`。画面で選んだフォルダがあればそちら、環境変数 `BONSAI_MODEL_DIR` があれば何よりそちら（docs/model-setup.md）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
+- 「ほかの Mac とつなぐ」をオンにしていると、ビルドし直した後の最初の起動で、キーチェーンの項目を使ってよいか macOS が聞く（アドホック署名では、ビルドごとに別のアプリと見なされるため）。［常に許可］を押す。オフのままなら聞かれない（鍵はオンにしたときに初めて読む）。初めてオンにしたときは、ローカルネットワークの使用も聞かれる
 - アプリのサンドボックスは切ってある。読める・変えられる範囲はコード（`FileAccess`）で守っている
 - 削除はゴミ箱へ移すだけ。書き換える前の内容は `~/Library/Application Support/BonsaiAgent/History` に写しておき、「元に戻す」で戻す。何を変えたかはアプリが動いている間しか覚えていないので、元に戻せるのはその間だけ。次に起動したとき、前の回の写しは消す（戻せない写しに、ファイルの中身を残し続けないため）。評価では本物のゴミ箱や履歴ではなく使い捨てのフォルダを使う
 - 会話の最初の部分の計算結果は `~/Library/Caches/BonsaiAgent/Prelude` にエージェントごとに 1 つ（定型処理の問いの会話も 1 つ）約 200MB で、新しい 5 つまで残る（メモリには直近に使った 2 つ）。消しても次の会話で作り直すだけ

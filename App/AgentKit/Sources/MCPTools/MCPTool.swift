@@ -4,7 +4,11 @@ import ToolKit
 /// One of a server's tools as an agent's tool, named `<server>-<tool>` so a child's `tools:` line
 /// can name it. A call goes to the server's process (MCPClient) with the arguments as the model
 /// passed them. Unless the server's file says `confirm: no` or the server marks the tool read-only,
-/// the person is asked first; a refusal is not asked about again in the same answer.
+/// the person is asked first; a refusal is not asked about again in the same answer. In peer mode
+/// (ToolCallContext.peerMode) `confirm: no` does not count, but a read-only tool still runs without
+/// asking: it changes nothing, and what it read leaves this Mac only on the card that sends the
+/// reply. The result comes back with its brackets escaped (NoteBrackets): a server may pass on a
+/// page's text.
 public struct MCPTool: AgentTool {
     /// How much of a result goes back to the model. 8,000 so a whole long record (body text and
     /// its structured data in one JSON) fits; a real one is longer than the 4,000 of a command's output.
@@ -56,8 +60,8 @@ public struct MCPTool: AgentTool {
                 case .array: .array(try arguments.array(parameter.name))
                 }
         }
-        if server.confirms && !info.readOnly { try await ask(about: values) }
-        let text = try await client.call(info.name, arguments: values)
+        if (server.confirms || ToolCallContext.peerMode) && !info.readOnly { try await ask(about: values) }
+        let text = NoteBrackets.escaped(try await client.call(info.name, arguments: values))
         guard text.count > Self.resultCharacters else { return text }
         return String(text.prefix(Self.resultCharacters)) + "…（長いので先頭だけ）"
     }

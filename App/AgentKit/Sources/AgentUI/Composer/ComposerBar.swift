@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The bar that floats over the bottom of the conversation: the cards of what tools are waiting
-/// for the person to allow, and the composer, in one glass container so the pieces blend
-/// together; above them, small, the working folder new files go to. Sending is the window's
-/// decision (`onSend`: a message for the model, or a procedure to run); stopping ends whichever is
-/// in progress: the answer, the procedure or the handover.
+/// The bar that floats over the bottom of the conversation: the cards of what this conversation's
+/// tools are waiting for the person to allow, and the composer, in one glass container so the
+/// pieces blend together; above them, small, the working folder new files go to. Sending is the
+/// window's decision (`onSend`: a message for the model, or a procedure to run); stopping ends
+/// whichever is in progress (the answer, the procedure or the handover) and declines this
+/// conversation's cards.
 struct ComposerBar: View {
     @Bindable var model: ChatModel
     let approvals: ApprovalCenter
@@ -37,7 +38,7 @@ struct ComposerBar: View {
     private var glass: some View {
         GlassEffectContainer(spacing: 12) {
             VStack(spacing: 12) {
-                ForEach(approvals.pending) { item in
+                ForEach(approvals.pending(in: model.conversations.currentID)) { item in
                     ApprovalCard(request: item.request) { approvals.resolve(item.id, approved: $0) }
                 }
                 Composer(
@@ -46,7 +47,7 @@ struct ComposerBar: View {
                     isDropTarget: isDropTarget, focus: focus,
                     onSend: onSend,
                     onStop: {
-                        approvals.denyAll()
+                        approvals.denyAll(in: model.conversations.currentID)
                         model.stop()
                     })
             }

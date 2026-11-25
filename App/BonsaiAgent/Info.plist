@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Only what a build setting cannot hold (an array). Xcode adds the INFOPLIST_KEY_* build settings
+     to this when it writes the app's Info.plist (GENERATE_INFOPLIST_FILE). -->
+<plist version="1.0">
+<dict>
+	<!-- The Bonjour service PeerListener advertises and PeerBrowser looks for (local network privacy). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_bonsaiagent._tcp</string>
+	</array>
+</dict>
+</plist>

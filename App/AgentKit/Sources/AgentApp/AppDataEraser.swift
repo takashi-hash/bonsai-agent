@@ -2,6 +2,7 @@ import AgentCore
 import AgentFiles
 import AgentUI
 import Foundation
+import PeerLink
 
 /// Knows where the app keeps its data (docs/uninstall.md 2.) and removes it by scope: only the
 /// places the app makes, never the working folders or files the person put in the app's folder
@@ -34,6 +35,9 @@ final class AppDataEraser: AppDataErasing {
         var removeNetworkCache: @MainActor () -> Void
         var removeSettings: @MainActor () -> Void
         var trash: (URL) throws -> Void
+        /// This copy's keys for other Macs: its identity and the Macs it paired with (PeerLinkItems).
+        /// Items in the login keychain, not a file: they are removed through the key store only.
+        var keys: any KeyStore
     }
 
     private let places: Places
@@ -61,25 +65,21 @@ final class AppDataEraser: AppDataErasing {
         if scope != .conversations {
             let modelBytes = (modelFolderIsOurs ? Self.size(of: places.modelFolder()) : modelFiles.reduce(0) { $0 + Self.size(of: $1) })
                 + Self.size(of: staging)
-            if modelBytes > 0 { items.append(DataItem(name: "モデル", location: places.modelFolder(), bytes: modelBytes, disposal: .delete)) }
+            if modelBytes > 0 { items.append(DataItem(name: "モデル", place: .file(places.modelFolder()), bytes: modelBytes, disposal: .delete)) }
         }
         if scope != .model {
             items += [
-                DataItem(name: "会話", location: places.conversations, bytes: Self.size(of: places.conversations), disposal: .delete),
-                DataItem(name: "書き換え前の写し", location: places.history, bytes: Self.size(of: places.history), disposal: .delete),
-                DataItem(name: "指示文の計算結果（キャッシュ）", location: places.prelude, bytes: Self.size(of: places.prelude), disposal: .delete),
-                DataItem(name: "アプリの中のブラウザのデータ", location: places.siteData, bytes: Self.size(of: places.siteData), disposal: .delete),
-                DataItem(name: "通信のキャッシュ", location: places.networkCache, bytes: Self.size(of: places.networkCache), disposal: .delete),
-            ].filter { Self.exists($0.location) }
+                ("会話", places.conversations), ("書き換え前の写し", places.history), ("指示文の計算結果（キャッシュ）", places.prelude),
+                ("アプリの中のブラウザのデータ", places.siteData), ("通信のキャッシュ", places.networkCache),
+            ].compactMap { Self.file($0, at: $1, disposal: .delete) }
+            // Whoever holds them can reach the paired Macs as this Mac: they go before the Mac is handed on.
+            if (try? PeerLinkItems.exist(in: system.keys)) == true {
+                items.append(DataItem(name: "ほかの Mac とつなぐ鍵", place: .keychain, bytes: 0, disposal: .delete))
+            }
         }
         if scope == .everything {
-            items += DefinitionKind.allCases.map { kind in
-                let folder = kind.folder(in: places.library)
-                return DataItem(name: "定義ファイル（\(kind.folder)）", location: folder, bytes: Self.size(of: folder), disposal: .trash)
-            }.filter { Self.exists($0.location) }
-            if Self.exists(places.settings) {
-                items.append(DataItem(name: "設定", location: places.settings, bytes: Self.size(of: places.settings), disposal: .delete))
-            }
+            items += DefinitionKind.allCases.compactMap { Self.file("定義ファイル（\($0.folder)）", at: $0.folder(in: places.library), disposal: .trash) }
+            if let settings = Self.file("設定", at: places.settings, disposal: .delete) { items.append(settings) }
         }
         return items
     }
@@ -88,40 +88,50 @@ final class AppDataEraser: AppDataErasing {
         let items = items(in: scope)
         hasErased = true
         for item in items {
-            switch item.location {
-            case places.modelFolder():
-                if modelFolderIsOurs {
-                    // The standard place is the app's: all of the pack's folder goes (README, its runtime).
-                    try FileManager.default.removeItem(at: places.modelFolder())
-                } else {
-                    // Only the pack's files: a folder the person chose may hold other things.
-                    for file in modelFiles { try FileManager.default.removeItem(at: file) }
-                }
-                try? FileManager.default.removeItem(at: staging)
-                Self.removeIfEmpty(staging.deletingLastPathComponent())
-                Self.removeIfEmpty(places.modelFolder())
-                Self.removeIfEmpty(places.models)
-            case places.siteData:
-                await system.removeSiteData()
-                // The data store keeps some files of its own (its search history among them). The app
-                // quits right after, so the folder can go too.
-                try? FileManager.default.removeItem(at: places.siteData)
-            case places.networkCache:
-                system.removeNetworkCache()
-                try? FileManager.default.removeItem(at: places.networkCache)
-            case places.settings:
-                system.removeSettings()
-                erasedSettings = true
-            default:
-                if item.disposal == .trash {
-                    try system.trash(item.location)
-                } else {
-                    try FileManager.default.removeItem(at: item.location)
-                }
+            switch item.place {
+            case .keychain:
+                try PeerLinkItems.remove(from: system.keys)
+            case .file(let location):
+                try await remove(location, disposal: item.disposal)
             }
         }
         Self.removeIfEmpty(places.prelude.deletingLastPathComponent())
         return ErasureResult(freedBytes: items.filter { $0.disposal == .delete }.reduce(0) { $0 + $1.bytes }, keptFiles: keptFiles)
+    }
+
+    /// Removes one of the app's files or folders, each the way it must go.
+    private func remove(_ location: URL, disposal: DataItem.Disposal) async throws {
+        switch location {
+        case places.modelFolder():
+            if modelFolderIsOurs {
+                // The standard place is the app's: all of the pack's folder goes (README, its runtime).
+                try FileManager.default.removeItem(at: places.modelFolder())
+            } else {
+                // Only the pack's files: a folder the person chose may hold other things.
+                for file in modelFiles { try FileManager.default.removeItem(at: file) }
+            }
+            try? FileManager.default.removeItem(at: staging)
+            Self.removeIfEmpty(staging.deletingLastPathComponent())
+            Self.removeIfEmpty(places.modelFolder())
+            Self.removeIfEmpty(places.models)
+        case places.siteData:
+            await system.removeSiteData()
+            // The data store keeps some files of its own (its search history among them). The app
+            // quits right after, so the folder can go too.
+            try? FileManager.default.removeItem(at: places.siteData)
+        case places.networkCache:
+            system.removeNetworkCache()
+            try? FileManager.default.removeItem(at: places.networkCache)
+        case places.settings:
+            system.removeSettings()
+            erasedSettings = true
+        default:
+            if disposal == .trash {
+                try system.trash(location)
+            } else {
+                try FileManager.default.removeItem(at: location)
+            }
+        }
     }
 
     /// Called as the app quits: removes again what the system wrote back after `erase`.
@@ -155,6 +165,11 @@ final class AppDataEraser: AppDataErasing {
     /// A download stopped half way.
     private var staging: URL {
         places.models.appending(path: ".download").appending(path: places.pack.name)
+    }
+
+    /// The item for a file or folder of the app's, when it is there.
+    private static func file(_ name: String, at url: URL, disposal: DataItem.Disposal) -> DataItem? {
+        exists(url) ? DataItem(name: name, place: .file(url), bytes: size(of: url), disposal: disposal) : nil
     }
 
     private static func exists(_ url: URL) -> Bool {
