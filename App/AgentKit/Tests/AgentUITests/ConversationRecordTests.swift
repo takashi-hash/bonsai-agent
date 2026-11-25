@@ -87,4 +87,13 @@ struct ConversationRecordTests {
         transcript.addUserMessage("ありがとう")
         #expect(ConversationRecord(transcript: transcript).title == "定型処理 monthly-report")
     }
+
+    @Test func theTitleNamesTheMacAskedFirstWithoutItsHandle() {
+        var transcript = ChatTranscript()
+        transcript.addUserMessage("@mac:Mac-B 表をまとめて\n急ぎで")
+        transcript.addAsked(
+            AskingSession(peerID: "mac-b", peerName: "Mac B", id: UUID(), task: "表をまとめて\n急ぎで", sentAt: Date(), state: .sending))
+        transcript.addUserMessage("ありがとう")
+        #expect(ConversationRecord(transcript: transcript).title == "Mac B への依頼: 表をまとめて")
+    }
 }

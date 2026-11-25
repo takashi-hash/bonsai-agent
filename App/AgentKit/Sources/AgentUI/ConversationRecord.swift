@@ -62,21 +62,27 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
     }
 
     /// The first thing that happened: the first line of what the person wrote, cut short, without
-    /// the paths of dropped files in front of it, 「定型処理 name」 for a procedure they started, or
-    /// 「<name> からの依頼: first line」 for another Mac's request; "新しい会話" before any.
+    /// the paths of dropped files in front of it, 「定型処理 name」 for a procedure they started,
+    /// 「<name> からの依頼: first line」 for another Mac's request, or 「<name> への依頼: first line」
+    /// when what they wrote first asked another Mac (its card follows it, without the 「@mac:…」);
+    /// "新しい会話" before any.
     var title: String {
-        let first = transcript.messages.first { message in
+        let messages = transcript.messages
+        let start = messages.firstIndex { message in
             switch message.kind {
             case .user, .procedure, .request: true
             case .assistant, .tool, .notice, .asked: false
             }
         }
-        guard let first else { return "新しい会話" }
+        guard let start else { return "新しい会話" }
+        let next = messages.dropFirst(start + 1).first
+        let first = if let next, case .asked = next.kind { next } else { messages[start] }
         let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         let title =
             switch first.kind {
             case .procedure: "定型処理 \(first.text)"
             case .request(let name): "\(name) からの依頼: \(line)"
+            case .asked(let name): "\(name) への依頼: \(line)"
             default: Self.withoutLeadingPaths(line)
             }
         return title.count <= Self.titleLength ? title : String(title.prefix(Self.titleLength)) + "…"

@@ -25,20 +25,21 @@ struct PeerSettingsSection: View {
         }
     }
 
-    private var pairedMacs: some View {
-        LabeledContent("ペアリングした Mac") {
-            if peers.pairedPeers.isEmpty {
+    /// A row for each paired Mac, its name with the day it was paired under it (so neither is cut
+    /// short beside the button).
+    @ViewBuilder private var pairedMacs: some View {
+        if peers.pairedPeers.isEmpty {
+            LabeledContent("ペアリングした Mac") {
                 Text("まだありません").foregroundStyle(.secondary)
-            } else {
-                VStack(alignment: .trailing, spacing: 6) {
-                    ForEach(peers.pairedPeers, id: \.deviceID) { peer in
-                        HStack {
-                            Text(peer.name)
-                            Text("\(peer.pairedAt.formatted(date: .abbreviated, time: .omitted)) にペアリング")
-                                .foregroundStyle(.secondary)
-                            Button("取り消す") { peers.unpair(peer) }
-                        }
-                    }
+            }
+        } else {
+            Text("ペアリングした Mac")
+            ForEach(peers.pairedPeers, id: \.deviceID) { peer in
+                LabeledContent {
+                    Button("取り消す") { peers.unpair(peer) }
+                } label: {
+                    Text(peer.name)
+                    Text("\(peer.pairedAt.formatted(date: .abbreviated, time: .omitted)) にペアリング")
                 }
             }
         }
