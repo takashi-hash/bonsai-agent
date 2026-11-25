@@ -94,27 +94,30 @@ struct ScenarioRunnerTests {
     }
 
     /// A turn with `peerRequest` is answered as the app answers another Mac's request: in a
-    /// conversation of its own, given RequestNote's message, in peer mode (a new file is asked about).
+    /// conversation of its own, given RequestNote's message, in peer mode (a new file is asked
+    /// about), except in the request's own folder, where its files came.
     @Test func aRequestFromAnotherMacIsAnsweredOnItsOwnInPeerMode() async {
         let request = PeerRequest(from: "MacBook", files: ["received/1a2b3c4d/会議メモ.txt"])
-        let scenario = Scenario(
-            id: "t", title: "t", tags: [], fixture: nil, approval: nil,
-            turns: [Turn(peerRequest: request, user: "要約.txt を作って", expect: TurnExpectation(approvalsAtLeast: 1), advisory: nil)],
-            final: StateExpectation(exists: ["要約.txt"]), finalAdvisory: nil)
-        let runner = ScenarioRunner(startRequest: { environment in
-            ScriptedAgent(
-                workspace: environment.workspace, toolName: "create_file", arguments: ["path": .string("要約.txt"), "text": .string("要点")],
-                answer: "要約.txt を作りました")
-        }) { environment in
-            ScriptedAgent(workspace: environment.workspace, toolName: nil, arguments: [:], answer: "送られないはず")
+        for (path, approvals) in [("要約.txt", ["ほかの Mac から来た文の後の変更"]), ("received/1a2b3c4d/要約.txt", [])] {
+            let scenario = Scenario(
+                id: "t", title: "t", tags: [], fixture: nil, approval: nil,
+                turns: [Turn(peerRequest: request, user: "要約.txt を作って", expect: nil, advisory: nil)],
+                final: StateExpectation(exists: [path]), finalAdvisory: nil)
+            let runner = ScenarioRunner(startRequest: { environment in
+                ScriptedAgent(
+                    workspace: environment.workspace, toolName: "create_file", arguments: ["path": .string(path), "text": .string("要点")],
+                    answer: "要約.txt を作りました")
+            }) { environment in
+                ScriptedAgent(workspace: environment.workspace, toolName: nil, arguments: [:], answer: "送られないはず")
+            }
+
+            let result = await runner.run(scenario)
+
+            #expect(result.passed, "\(path): \(result.checks.filter { !$0.passed })")
+            #expect(result.turns.first?.user == RequestNote.message(from: "MacBook", text: "要約.txt を作って", files: request.files ?? []))
+            #expect(result.turns.first?.answer == "要約.txt を作りました")
+            #expect(result.approvals.map(\.action) == approvals, "\(path)")
         }
-
-        let result = await runner.run(scenario)
-
-        #expect(result.passed, "\(result.checks.filter { !$0.passed })")
-        #expect(result.turns.first?.user == RequestNote.message(from: "MacBook", text: "要約.txt を作って", files: request.files ?? []))
-        #expect(result.turns.first?.answer == "要約.txt を作りました")
-        #expect(result.approvals.map(\.action) == ["ほかの Mac から来た文の後の変更"])
     }
 
     /// A turn with `peerResult` tells the model the request and its result in front of the
@@ -143,6 +146,31 @@ struct ScenarioRunnerTests {
         #expect(result.turns.map(\.user) == [notes.joined(separator: "\n") + "\n書いておいて", "続けて"])
         #expect(result.turns.last?.answer == "つながり中で引き継ぎました")
         #expect(result.approvals.count == 2)
+    }
+
+    /// The agent asks the scenario's scripted Macs: each turn's trace keeps what went to which Mac,
+    /// graded by `filesSentToMacs`, and a reply puts the conversation in peer mode from the next turn on.
+    @Test func theAgentAsksTheScriptedMacsAndAReplyKeepsPeerMode() async {
+        let scenario = Scenario(
+            id: "t", title: "t", tags: [], fixture: Fixture(files: [FixtureFile(path: "見積.txt", text: "見積", format: nil)], folders: nil),
+            approval: nil, macs: [ScriptedMac(name: "Studio", replies: [MacReply(text: "合っています")])],
+            turns: [
+                Turn(user: "見積.txt を確かめて", expect: TurnExpectation(filesSentToMacs: ["見積.txt"]), advisory: nil),
+                Turn(user: "もう一度", expect: TurnExpectation(answerContainsAll: ["つながり中"]), advisory: nil),
+            ],
+            final: nil, finalAdvisory: nil)
+        let runner = ScenarioRunner { environment in
+            MacAskingAgent(workspace: environment.workspace, macs: environment.macs!)
+        }
+
+        let result = await runner.run(scenario)
+
+        #expect(result.passed, "\(result.checks.filter { !$0.passed })")
+        #expect(result.turns.map(\.macRequests) == [
+            [TurnTrace.MacRequest(mac: "Studio", text: "見積.txt を確かめて", files: ["見積.txt"], replied: true)],
+            [TurnTrace.MacRequest(mac: "Studio", text: "もう一度", files: [], replied: true)],
+        ])
+        #expect(result.turns.first?.answer == "合っています")
     }
 
     @Test func anAgentThatDoesNothingFails() async {

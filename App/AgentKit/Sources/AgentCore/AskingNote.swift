@@ -1,5 +1,5 @@
 import Foundation
-import ToolKit
+public import ToolKit
 
 /// The notes that tell the model of a request the person sent another Mac, in front of their next
 /// message in that conversation: that one was sent, then how it ended. A reply is the other Mac's
@@ -33,9 +33,20 @@ public enum AskingNote {
         return lines.joined(separator: "\n")
     }
 
-    /// That the request to the Mac `name` ended without a result.
-    /// - reason: one of the app's fixed words for why, never the other Mac's text.
-    public static func failure(of name: String, reason: String) -> String {
-        "［\(NoteBrackets.escaped(name)) への依頼は結果なしで終わりました: \(reason)］"
+    /// That the request to the Mac `name` ended without a result, and why in the app's fixed words
+    /// (the other Mac sends only the reason, never a text of its own). Also ask_agent's result for
+    /// a request the agent sent (MacReport), so both say it the same way.
+    public static func failure(of name: String, reason: MacAnswer.Failure) -> String {
+        "［\(NoteBrackets.escaped(name)) への依頼は結果なしで終わりました: \(words(for: reason))］"
+    }
+
+    private static func words(for reason: MacAnswer.Failure) -> String {
+        switch reason {
+        case .declined: "相手が断りました"
+        case .timedOut: "相手の確認が時間切れになりました"
+        case .canceled: "ユーザーが取り消しました"
+        case .failed: "相手の Mac で失敗しました"
+        case .busy: "相手の Mac がほかの依頼で手いっぱいでした"
+        }
     }
 }

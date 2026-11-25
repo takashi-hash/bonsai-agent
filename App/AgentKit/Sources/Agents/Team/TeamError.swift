@@ -1,5 +1,8 @@
+import ToolKit
+
 /// Why ask_agent or use_skill did not run. The description goes back to the model.
 enum TeamError: Error, CustomStringConvertible {
+    /// `known`: the listed agents, then the Macs that can be asked now.
     case unknownAgent(String, known: [String])
     case unknownSkill(String, known: [String])
     /// The person refused something during this child's work earlier in the answer.
@@ -12,6 +15,9 @@ enum TeamError: Error, CustomStringConvertible {
     /// The child's conversation ended with another error of its own (a call was cut off, could not
     /// be read): whose work stopped, and the error's words.
     case childStopped(String, reason: String)
+    /// The person refused, on its card, that the Mac with this handle be asked; it is not asked
+    /// about again in this answer.
+    case macRefused(String)
 
     var description: String {
         switch self {
@@ -26,6 +32,8 @@ enum TeamError: Error, CustomStringConvertible {
                 + "それでできない部分は自分の持っているツールで行い、\(name) には、それでできることだけを頼んでください"
         case .childStopped(let name, let reason):
             "\(name) の仕事が途中で止まりました: \(reason)。同じ頼み方は繰り返さず、頼む内容を変えるか、自分のツールで行ってください"
+        case .macRefused(let handle):
+            "ユーザーが \(handle) に頼むことを許可しなかったので、頼んでいません。\(RefusalAdvice.text)"
         }
     }
 }

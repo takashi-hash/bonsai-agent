@@ -41,9 +41,16 @@ public final class PeerStore: Sendable {
         try update { $0 = $0.filter { $0.deviceID != peer.deviceID && $0.key != peer.key } + [peer] }
     }
 
-    /// Forgets a peer on this side.
+    /// Forgets a peer on this side, with what this side's person chose for it.
     public func unpair(_ deviceID: String) throws {
         try update { $0.removeAll { $0.deviceID == deviceID } }
+    }
+
+    /// Sets whether the answers to a peer's requests go back without the person confirming them.
+    public func setReturnsWithoutConfirmation(_ on: Bool, for deviceID: String) throws {
+        try update { list in
+            for index in list.indices where list[index].deviceID == deviceID { list[index].returnsWithoutConfirmation = on }
+        }
     }
 
     static let storeName = "paired-peers"

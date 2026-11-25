@@ -10,15 +10,19 @@ public struct Scenario: Codable, Sendable, SchemaKeyed {
     /// outside them), sending a web form, changing a file after a web page was read. Defaults to
     /// approve.
     public var approval: ApprovalPolicy?
+    /// The paired Macs the agent may ask (ask_agent lists them after the children), scripted.
+    /// None by default: the agent then has no Mac to ask, as in the app before pairing.
+    public var macs: [ScriptedMac]?
     public var turns: [Turn]
     public var final: StateExpectation?
     public var finalAdvisory: StateExpectation?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, title, tags, fixture, approval, turns, final, finalAdvisory
+        case id, title, tags, fixture, approval, macs, turns, final, finalAdvisory
     }
 
     static let nested: [CodingKeys: ScenarioSchema] = [
-        .fixture: Fixture.schema, .turns: .array(Turn.schema), .final: StateExpectation.schema, .finalAdvisory: StateExpectation.schema,
+        .fixture: Fixture.schema, .macs: .array(ScriptedMac.schema), .turns: .array(Turn.schema), .final: StateExpectation.schema,
+        .finalAdvisory: StateExpectation.schema,
     ]
 }

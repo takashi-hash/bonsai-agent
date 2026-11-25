@@ -18,7 +18,8 @@ struct ConversationRecordTests {
         let reply = PeerReply(text: "作りました", files: [URL(filePath: "/work/memo.txt")], shownAt: Date(timeIntervalSince1970: 1_800_000_000))
         let asked = AskingSession(
             peerID: "mac-b", peerName: "Mac B", id: UUID(), task: "まとめて", sentAt: Date(timeIntervalSince1970: 1_800_000_000),
-            state: .ended(.result(text: "できました", files: [URL(filePath: "/work/received/1a2b3c4d/表.csv")])), endingID: UUID(), told: .request)
+            state: .ended(.result(text: "できました", files: [URL(filePath: "/work/received/1a2b3c4d/表.csv")])), endingID: UUID(), told: .request,
+            byAgent: true)
         var record = ConversationRecord(
             transcript: transcript,
             history: [.user("memo.txt を作って"), .assistant("", calls: [call]), .tool(result: "作成しました", call: call), .assistant("作りました", calls: [])],
@@ -88,12 +89,20 @@ struct ConversationRecordTests {
         #expect(ConversationRecord(transcript: transcript).title == "定型処理 monthly-report")
     }
 
+    /// A request the person sent first names the conversation; one the agent's answer sent is not
+    /// what the person wrote.
     @Test func theTitleNamesTheMacAskedFirstWithoutItsHandle() {
-        var transcript = ChatTranscript()
-        transcript.addUserMessage("@mac:Mac-B 表をまとめて\n急ぎで")
-        transcript.addAsked(
-            AskingSession(peerID: "mac-b", peerName: "Mac B", id: UUID(), task: "表をまとめて\n急ぎで", sentAt: Date(), state: .sending))
-        transcript.addUserMessage("ありがとう")
-        #expect(ConversationRecord(transcript: transcript).title == "Mac B への依頼: 表をまとめて")
+        func title(asked task: String, byAgent: Bool) -> String {
+            let session = AskingSession(peerID: "mac-b", peerName: "Mac B", id: UUID(), task: task, sentAt: Date(), state: .sending, byAgent: byAgent)
+            var transcript = ChatTranscript()
+            transcript.addUserMessage(byAgent ? "MacBook の表と比べて" : "@mac:Mac-B 表をまとめて\n急ぎで")
+            transcript.addAsked(session)
+            transcript.addUserMessage("ありがとう")
+            var record = ConversationRecord(transcript: transcript)
+            record.asked = [session]
+            return record.title
+        }
+        #expect(title(asked: "表をまとめて\n急ぎで", byAgent: false) == "Mac B への依頼: 表をまとめて")
+        #expect(title(asked: "表の要点を教えて", byAgent: true) == "MacBook の表と比べて")
     }
 }

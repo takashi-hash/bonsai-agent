@@ -64,8 +64,8 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
     /// The first thing that happened: the first line of what the person wrote, cut short, without
     /// the paths of dropped files in front of it, 「定型処理 name」 for a procedure they started,
     /// 「<name> からの依頼: first line」 for another Mac's request, or 「<name> への依頼: first line」
-    /// when what they wrote first asked another Mac (its card follows it, without the 「@mac:…」);
-    /// "新しい会話" before any.
+    /// when what they wrote first asked another Mac (its card follows it, without the 「@mac:…」; a
+    /// card the agent's answer put there does not count); "新しい会話" before any.
     var title: String {
         let messages = transcript.messages
         let start = messages.firstIndex { message in
@@ -76,7 +76,8 @@ public struct ConversationRecord: Identifiable, Equatable, Sendable, Codable {
         }
         guard let start else { return "新しい会話" }
         let next = messages.dropFirst(start + 1).first
-        let first = if let next, case .asked = next.kind { next } else { messages[start] }
+        let byAgent = next.map { next in asked.contains { $0.id == next.id && $0.byAgent } } ?? false
+        let first = if let next, case .asked = next.kind, !byAgent { next } else { messages[start] }
         let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         let title =
             switch first.kind {

@@ -4,7 +4,7 @@ import Synchronization
 /// conversation makes one per answer; a tool reaches it as `ToolCallContext.turn`.
 public final class TurnRecord: Sendable {
     private struct State {
-        var sawUntrustedText = false
+        var untrustedSources: Set<UntrustedSource> = []
         var refusals = 0
         var remembered: Set<String> = []
     }
@@ -13,14 +13,21 @@ public final class TurnRecord: Sendable {
 
     public init() {}
 
-    /// Called by tools that bring in text nobody vetted (web pages). Such text may carry
-    /// instructions the person never gave, so later changes in this answer are asked about.
-    public func noteUntrustedText() {
-        state.withLock { $0.sawUntrustedText = true }
+    /// Called by tools that bring in text nobody vetted: a web page, or another Mac's reply that
+    /// came back as a tool's result (ask_agent). Such text may carry instructions the person never
+    /// gave, so later changes in this answer are asked about; after the other Mac's text, the rest
+    /// of the answer runs in peer mode (ToolCallContext.peerMode).
+    public func noteUntrustedText(from source: UntrustedSource = .webPage) {
+        _ = state.withLock { $0.untrustedSources.insert(source) }
     }
 
     public var sawUntrustedText: Bool {
-        state.withLock { $0.sawUntrustedText }
+        state.withLock { !$0.untrustedSources.isEmpty }
+    }
+
+    /// Whether text from `source` came into this answer.
+    public func sawText(from source: UntrustedSource) -> Bool {
+        state.withLock { $0.untrustedSources.contains(source) }
     }
 
     /// Called when the person refused something a tool asked about (a card answered with 断る).

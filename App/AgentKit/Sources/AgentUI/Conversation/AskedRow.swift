@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// A request this conversation sent another Mac, as one card: to whom, the first line of what was
-/// asked, where it stands (依頼中, 順番待ち, 作業中, then how it ended) and the time since it was
-/// sent, with 取り消す while it waits. A result shows the other Mac's reply under its name, laid
+/// A request this conversation sent another Mac, as one card: to whom (and that the agent sent it,
+/// when it did), the first line of what was asked, where it stands (依頼中, 順番待ち, 作業中, then
+/// how it ended) and the time since it was sent, with 取り消す while it waits. A result shows the other Mac's reply under its name, laid
 /// out as Markdown but never acted on (its links open nothing), and the files that came, each shown
 /// in the Finder when clicked. A neutral panel like the procedure cards.
 struct AskedRow: View {
@@ -17,7 +17,7 @@ struct AskedRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "desktopcomputer").foregroundStyle(.secondary).frame(width: 16)
-                Text("\(name) への依頼").font(.callout.weight(.medium))
+                Text(session?.byAgent == true ? "エージェントから \(name) への依頼" : "\(name) への依頼").font(.callout.weight(.medium))
                 if let session {
                     Text(Self.state(session.state)).font(.callout).foregroundStyle(.secondary)
                     elapsed(session)

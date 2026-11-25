@@ -37,13 +37,13 @@ struct FileAccessTests {
             at: test.url("note.txt"), withDestinationURL: test.outside.appending(path: "planted.txt"))
         let access = test.workspace.access
         #expect(await fileError { try await access.checkReadable(test.url("link/secret.txt")) } == .symbolicLink("link"))
-        #expect(await fileError { try await access.checkChangeable(test.url("note.txt"), action: "作る", changesExisting: false) } == .symbolicLink("note.txt"))
+        #expect(await fileError { try await access.checkChangeable(test.url("note.txt"), action: "作る", kind: .adds) } == .symbolicLink("note.txt"))
     }
 
     @Test func changesInsideTheWorkingFoldersWithoutAsking() async throws {
         let test = try TestWorkspace()
         defer { test.remove() }
-        try await test.workspace.access.checkChangeable(test.url("notes/new.txt"), action: "作る", changesExisting: false)
+        try await test.workspace.access.checkChangeable(test.url("notes/new.txt"), action: "作る", kind: .adds)
         #expect(await test.approver.requests.isEmpty)
     }
 
@@ -52,8 +52,8 @@ struct FileAccessTests {
         let test = try TestWorkspace()
         defer { test.remove() }
         let access = test.workspace.access
-        try await access.checkChangeable(test.url("~/other/new/a.txt"), action: "作る", changesExisting: false)
-        try await access.checkChangeable(test.url("~/other/b.txt"), action: "作る", changesExisting: false)
+        try await access.checkChangeable(test.url("~/other/new/a.txt"), action: "作る", kind: .adds)
+        try await access.checkChangeable(test.url("~/other/b.txt"), action: "作る", kind: .adds)
         #expect(await test.approver.requests.map(\.target) == ["~/other"])
         #expect(await test.folders.current().map(\.lastPathComponent) == ["work", "other"])
     }
@@ -66,7 +66,7 @@ struct FileAccessTests {
         let turn = TurnRecord()
         await ToolCallContext.$turn.withValue(turn) {
             for name in ["a.txt", "b.txt"] {
-                #expect(await fileError { try await access.checkChangeable(test.url("~/other/\(name)"), action: "作る", changesExisting: false) } == .folderNotAllowed("~/other"))
+                #expect(await fileError { try await access.checkChangeable(test.url("~/other/\(name)"), action: "作る", kind: .adds) } == .folderNotAllowed("~/other"))
             }
         }
         #expect(await test.approver.requests.count == 1)
@@ -83,9 +83,9 @@ struct FileAccessTests {
         turn.noteUntrustedText()
         let access = test.workspace.access
         try await ToolCallContext.$turn.withValue(turn) {
-            try await access.checkChangeable(test.url("new.txt"), action: "作る", changesExisting: false)
+            try await access.checkChangeable(test.url("new.txt"), action: "作る", kind: .adds)
             for _ in 0..<2 {
-                #expect(await fileError { try await access.checkChangeable(test.url("todo.txt"), action: "ゴミ箱に移す", changesExisting: true) } == .changeRefused("todo.txt", after: .webPage))
+                #expect(await fileError { try await access.checkChangeable(test.url("todo.txt"), action: "ゴミ箱に移す", kind: .removes) } == .changeRefused("todo.txt", after: .webPage))
             }
         }
         #expect(await test.approver.requests.map(\.action) == ["ウェブページを読んだ後の変更"])
@@ -103,12 +103,25 @@ struct FileAccessTests {
         let access = test.workspace.access
         await inPeerMode {
             ToolCallContext.turn?.noteUntrustedText()
-            #expect(await fileError { try await access.checkChangeable(test.url("~/other/a.txt"), action: "作る", changesExisting: false) } == .outsideWorkingFolders("~/other/a.txt"))
+            #expect(await fileError { try await access.checkChangeable(test.url("~/other/a.txt"), action: "作る", kind: .adds) } == .outsideWorkingFolders("~/other/a.txt"))
             for _ in 0..<2 {
-                #expect(await fileError { try await access.checkChangeable(test.url("new.txt"), action: "作る", changesExisting: false) } == .changeRefused("new.txt", after: .otherMac))
+                #expect(await fileError { try await access.checkChangeable(test.url("new.txt"), action: "作る", kind: .adds) } == .changeRefused("new.txt", after: .otherMac))
             }
         }
         #expect(await test.approver.requests.map(\.action) == ["ほかの Mac から来た文の後の変更"])
+    }
+
+    /// The own folder (a request's `received/<short id>/`) only spares cards, it never widens the
+    /// reach: one outside the working folders (the main folder changed meanwhile) is refused there.
+    @Test func theOwnFolderNeverWidensTheReach() async throws {
+        let test = try TestWorkspace(approves: false)
+        defer { test.remove() }
+        let inbox = test.url("~/other/received/7c1e2a90")
+        let error = await inPeerMode(ownFolder: inbox) {
+            await fileError { try await test.workspace.access.checkChangeable(inbox.appending(path: "a.txt"), action: "作る", kind: .adds) }
+        }
+        #expect(error == .outsideWorkingFolders("~/other/received/7c1e2a90/a.txt"))
+        #expect(await test.approver.requests.isEmpty)
     }
 
     /// Refused without asking: adding the home folder would allow changing everything in it.
@@ -117,11 +130,11 @@ struct FileAccessTests {
         defer { test.remove() }
         let access = test.workspace.access
         let outside = test.outside.appending(path: "a.txt")
-        #expect(await fileError { try await access.checkChangeable(outside, action: "作る", changesExisting: false) } == .outsideReach(outside.path))
-        #expect(await fileError { try await access.checkChangeable(test.url("~/memo.txt"), action: "作る", changesExisting: false) } == .homeFolderTop("~/memo.txt"))
-        #expect(await fileError { try await access.checkChangeable(test.url("~/new/a.txt"), action: "作る", changesExisting: false) } == .homeFolderTop("~/new/a.txt"))
-        #expect(await fileError { try await access.checkChangeable(test.root, action: "移す", changesExisting: false) } == .cannotChangeWorkingFolder("."))
-        #expect(await fileError { try await access.checkChangeable(test.home, action: "移す", changesExisting: false) } == .cannotChangeWorkingFolder("~"))
+        #expect(await fileError { try await access.checkChangeable(outside, action: "作る", kind: .adds) } == .outsideReach(outside.path))
+        #expect(await fileError { try await access.checkChangeable(test.url("~/memo.txt"), action: "作る", kind: .adds) } == .homeFolderTop("~/memo.txt"))
+        #expect(await fileError { try await access.checkChangeable(test.url("~/new/a.txt"), action: "作る", kind: .adds) } == .homeFolderTop("~/new/a.txt"))
+        #expect(await fileError { try await access.checkChangeable(test.root, action: "移す", kind: .adds) } == .cannotChangeWorkingFolder("."))
+        #expect(await fileError { try await access.checkChangeable(test.home, action: "移す", kind: .adds) } == .cannotChangeWorkingFolder("~"))
         #expect(await test.approver.requests.isEmpty)
     }
 }

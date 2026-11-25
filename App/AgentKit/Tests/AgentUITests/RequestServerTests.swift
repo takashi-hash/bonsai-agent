@@ -12,8 +12,9 @@ import ToolKit
 @MainActor
 struct RequestServerTests {
     /// A request waits its turn for the model (submitted), runs (working) in peer mode with cards
-    /// that wait 10 minutes and under its row's call, is given to the model as a remote note, and
-    /// shows the return card; 送る sends the reply with the files the run made.
+    /// that wait 10 minutes, its `received/<short id>/` as its own folder and under its row's call,
+    /// is given to the model as a remote note, and shows the return card; 送る sends the reply with
+    /// the files the run made.
     @Test func aRequestRunsAndItsReplyGoesBackWithTheFilesOnSend() async throws {
         let bench = try RequestBench(ScriptedConversation(events: SampleEvents.answerWithTool), changed: ["報告.txt"])
         let (held, holding) = AsyncStream.makeStream(of: Void.self)
@@ -41,6 +42,7 @@ struct RequestServerTests {
         #expect(request.undo == .available)
         let scope = try #require(await bench.seen.scopes.first ?? nil)
         #expect(scope.id == record.id && scope.peerMode && scope.approvalTimeout == .seconds(600))
+        #expect(scope.ownFolder?.path == bench.folder.appending(path: "received/\(ReceivedFileWriter.shortID(session))").path)
         #expect(await bench.seen.callIDs == [request.id])
         let message = try #require(await bench.sent.all.first)
         #expect(message.hasPrefix("［Mac A からの依頼（"))
@@ -51,6 +53,26 @@ struct RequestServerTests {
         let result = try #require(try await bench.next(a))
         #expect(result.session == session && result.message.body == .result(text: "memo.txt を作成しました。"))
         #expect(result.files.map(\.lastPathComponent) == ["報告.txt"])
+    }
+
+    /// From a Mac whose requests go back without confirmation (Settings), the reply goes as the run
+    /// answers, without a return card, with only the files the run made in the request's own folder.
+    @Test func aRequestFromAMacThatReturnsAtOnceGoesBackWithoutACard() async throws {
+        let session = UUID()
+        let own = "received/\(ReceivedFileWriter.shortID(session))"
+        let bench = try RequestBench(
+            ScriptedConversation(events: SampleEvents.answerWithTool), changed: ["\(own)/報告.txt", "メモ.txt"], returnsAtOnce: true)
+        let a = try bench.connect()
+
+        try await a.send(PeerMessage(.request(text: "まとめて")), in: session)
+        #expect(try await bench.next(a)?.message.body == .progress(.working))
+        let result = try #require(try await bench.next(a))
+
+        #expect(result.session == session && result.message.body == .result(text: "memo.txt を作成しました。"))
+        #expect(result.files.map(\.lastPathComponent) == ["報告.txt"])
+        let record = bench.requests[0]
+        #expect(record.peer?.state == .delivering && record.peer?.reply == nil)
+        #expect(record.transcript.messages.last?.text == "確認せずに Mac A に送ります（添付 1 件）")
     }
 
     /// A return card left unanswered for its time ends the request as timed out.

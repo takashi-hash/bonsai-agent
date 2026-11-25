@@ -2,10 +2,10 @@ import Foundation
 import PeerLink
 
 /// A request this Mac sent another Mac, kept in the record of the conversation it was asked from
-/// (ConversationRecord.asked) so it outlives the app: which Mac, which session, what the person
-/// asked, how far it has come, what came back, and how much of it the model has heard. Its card in
-/// the chat (AskedRow) shows it; OutgoingRequests changes it (AskingEvent), RequestClient sends its
-/// `outgoing`.
+/// (ConversationRecord.asked) so it outlives the app: which Mac, which session, who asked (the person
+/// or the agent) and what, how far it has come, what came back, and how much of it the model has
+/// heard. Its card in the chat (AskedRow) shows it; OutgoingRequests changes it (AskingEvent),
+/// RequestClient sends its `outgoing`.
 struct AskingSession: Codable, Equatable, Sendable {
     enum State: Codable, Equatable, Sendable {
         /// Nothing heard from the other Mac yet: the request goes on every connection (依頼中).
@@ -34,7 +34,7 @@ struct AskingSession: Codable, Equatable, Sendable {
     let peerName: String
     /// The session's id, picked here at random (A2A's contextId).
     let id: UUID
-    /// What the person asked, with this Mac's paths: the card and the model's note show it.
+    /// What the person (or the agent) asked, with this Mac's paths: the card and the model's note show it.
     let task: String
     let sentAt: Date
     var state: State
@@ -46,9 +46,30 @@ struct AskingSession: Codable, Equatable, Sendable {
     var endingID: UUID?
     var endedAt: Date?
     var told: Told = .nothing
+    /// The agent sent it (ask_agent), not the person ("@mac:…"). The model knows it asked, so its
+    /// `told` starts past the request; the card says who asked.
+    var byAgent = false
 
     /// Still waiting for the other Mac: RequestClient keeps a connection to it meanwhile.
     var isOpen: Bool {
         if case .ended = state { false } else { true }
+    }
+}
+
+extension AskingSession {
+    /// Reads sessions saved before `byAgent` existed as the person's.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        peerID = try container.decode(String.self, forKey: .peerID)
+        peerName = try container.decode(String.self, forKey: .peerName)
+        id = try container.decode(UUID.self, forKey: .id)
+        task = try container.decode(String.self, forKey: .task)
+        sentAt = try container.decode(Date.self, forKey: .sentAt)
+        state = try container.decode(State.self, forKey: .state)
+        outgoing = try container.decodeIfPresent(PeerSession.Outgoing.self, forKey: .outgoing)
+        endingID = try container.decodeIfPresent(UUID.self, forKey: .endingID)
+        endedAt = try container.decodeIfPresent(Date.self, forKey: .endedAt)
+        told = try container.decode(Told.self, forKey: .told)
+        byAgent = try container.decodeIfPresent(Bool.self, forKey: .byAgent) ?? false
     }
 }

@@ -100,6 +100,10 @@ enum Composition {
     /// instead of the model.
     static let asking = PeerAsking(requests: outgoingRequests) { peers.peersToAsk }
 
+    /// The agent's way to ask the paired Macs (ask_agent lists them after the children): the same
+    /// requests and cards, marked as the agent's. Only the chat's conversations get it.
+    static let agentAsking = AgentAsking(requests: outgoingRequests) { peers.peersToAsk }
+
     /// Delivers the requests: one connection to each paired Mac with requests waiting for it,
     /// dialed with this Mac's identity; the files that come back go into the main working folder's
     /// `received/`.
@@ -114,10 +118,11 @@ enum Composition {
     /// Runs the paired Macs' requests, each in a request conversation of its own beside the chat:
     /// the parent assistant made as for a new conversation (startRequestConversation), on the same
     /// model queue, folders, approvals and history of changes. Received files go into the main
-    /// working folder's `received/`.
+    /// working folder's `received/`. An answer goes back at once for the Macs the person chose so in
+    /// Settings (PeerService).
     static let requestServer = RequestServer(
         conversations: conversations, runner: RequestRunner(queue: host.queue) { try await startRequestConversation() },
-        changes: changes, mainFolder: mainFolder)
+        changes: changes, mainFolder: mainFolder, peers: { peers.pairedPeers })
 
     /// The conversations, shown in the sidebar; the chat moves between them. Saved as they change
     /// (ConversationStorage), the one shown last opening again at launch.
@@ -187,7 +192,8 @@ enum Composition {
     /// files as the tools reach them (reading anywhere in home, changing inside the working folders,
     /// with the approvals for changes elsewhere and the history every change goes into) are a
     /// workspace of this conversation's own: a folder the person refused is not asked about again
-    /// within it, and is asked again in the next one.
+    /// within it, and is asked again in the next one. ask_agent lists the paired Macs that can be
+    /// asked as it starts (a change in the pairings shows from the next start).
     /// - record: the conversation to start the model's side of: from its history when it was used
     ///   before, and from its saved computation when it is the one shown at the last quit.
     static func startConversation(for record: ConversationRecord) async throws -> any AgentConversation {
@@ -200,12 +206,13 @@ enum Composition {
         show(source, team: team, differ: false)
         return try await Assistant.startConversation(
             host: host, team: team, workspace: workspace, browser: browser, history: record.history,
-            saved: ConversationStorage.saved(for: record))
+            saved: ConversationStorage.saved(for: record), macs: agentAsking)
     }
 
     /// The conversation a request from another Mac runs in: the parent as `startConversation` makes
-    /// one (the definition files read again, a workspace of its own), from an empty history. The
-    /// ライブラリ window keeps showing the chat's conversation's definitions.
+    /// one (the definition files read again, a workspace of its own), from an empty history, with no
+    /// Mac to ask (requests do not chain). The ライブラリ window keeps showing the chat's
+    /// conversation's definitions.
     static func startRequestConversation() async throws -> any AgentConversation {
         let workspace = try newWorkspace()
         let source = await TeamSource.read(personsFolder: agents.folder, servers: servers, approver: approvals)

@@ -7,8 +7,9 @@ public import ToolKit
 /// The requests from other Macs that this Mac answers, each a conversation of its own
 /// (ConversationList): opens one for each request let in, runs it (RequestRunner) with its events
 /// in the transcript, keeps the return card's time, and applies what happens to it (RequestEvent),
-/// handing each new message for the other Mac to `outgoing` (RequestServer sends it). What the
-/// person does in the request's view (送る, 送らない or 止めて断る, 元に戻す) comes here. At launch
+/// handing each new message for the other Mac to `outgoing` (RequestServer sends it). An answer goes
+/// back through the return card, or at once when the person chose that for the Mac (Settings). What
+/// the person does in the request's view (送る, 送らない or 止めて断る, 元に戻す) comes here. At launch
 /// it picks up what the last run left: a run that was cut off fails, a waiting return card gets
 /// the time it had left.
 @MainActor
@@ -23,6 +24,8 @@ public final class IncomingRequests {
     @ObservationIgnored private let conversations: ConversationList
     @ObservationIgnored private let runner: RequestRunner
     @ObservationIgnored private let changes: any ChangeUndoing & ChangeListing
+    /// The paired Macs as they are now, with what the person chose for each.
+    @ObservationIgnored private let peers: @MainActor () -> [PairedPeer]
     @ObservationIgnored private let timeout: TimeInterval
     /// The runs under way, by request conversation.
     private var runs: [UUID: Task<Void, Never>] = [:]
@@ -31,14 +34,16 @@ public final class IncomingRequests {
     /// The return cards' time limits, by request conversation.
     @ObservationIgnored private var deadlines: [UUID: Task<Void, Never>] = [:]
 
+    /// - peers: the paired Macs (PeerService), read when a run answers.
     /// - timeout: how long the return card waits (seconds); shorter in tests.
     public init(
         conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing,
-        timeout: TimeInterval = IncomingRequests.replyTimeout
+        peers: @escaping @MainActor () -> [PairedPeer], timeout: TimeInterval = IncomingRequests.replyTimeout
     ) {
         self.conversations = conversations
         self.runner = runner
         self.changes = changes
+        self.peers = peers
         self.timeout = timeout
         recover()
     }
@@ -60,8 +65,9 @@ public final class IncomingRequests {
 
     /// Opens the request's conversation and runs it.
     /// - files: the attached files as the model reads their paths.
+    /// - folder: the request's own folder, where its files came (`received/<short id>/`).
     /// - request: the request's message id.
-    func open(_ text: String, files: [String], request: UUID, session: UUID, from peer: PairedPeer) {
+    func open(_ text: String, files: [String], folder: URL, request: UUID, session: UUID, from peer: PairedPeer) {
         var transcript = ChatTranscript()
         let callID = transcript.addRequest(text, from: peer.name, files: files)
         let record = ConversationRecord(
@@ -69,7 +75,7 @@ public final class IncomingRequests {
             peer: PeerSession(
                 peerID: peer.deviceID, peerName: peer.name, id: session, requestID: request, state: .running))
         conversations.add(record)
-        run(record.id, message: RequestNote.message(from: peer.name, text: text, files: files), callID: callID)
+        run(record.id, message: RequestNote.message(from: peer.name, text: text, files: files), callID: callID, folder: folder)
     }
 
     func cancel(_ session: UUID, from deviceID: String) {
@@ -114,7 +120,7 @@ public final class IncomingRequests {
         }
     }
 
-    private func run(_ id: UUID, message: String, callID: UUID) {
+    private func run(_ id: UUID, message: String, callID: UUID, folder: URL) {
         runs[id] = Task {
             // Text is kept until the next event that changes the rows, so the record is not
             // written for every piece of it.
@@ -124,7 +130,9 @@ public final class IncomingRequests {
                 text = ""
             }
             do {
-                try await runner.run(message, conversation: id, callID: callID, progress: { apply(.progressed($0), to: id) }) { event in
+                try await runner.run(
+                    message, conversation: id, callID: callID, folder: folder, progress: { apply(.progressed($0), to: id) }
+                ) { event in
                     if case .text(let piece) = event {
                         text += piece
                         return
@@ -138,8 +146,8 @@ public final class IncomingRequests {
                 let files = await changes.files(changedBy: callID)
                 try Task.checkCancellation()
                 let answer = conversations.record(id)?.transcript.answer ?? ""
-                apply(.answered(PeerReply(text: answer, files: files, shownAt: Date())), to: id)
-                expire(id, after: timeout)
+                apply(.answered(PeerReply(text: answer, files: files, shownAt: Date()), returning: returning(id, folder: folder)), to: id)
+                if conversations.record(id)?.peer?.reply != nil { expire(id, after: timeout) }
             } catch {
                 change(id) { record in
                     flush(&record)
@@ -150,6 +158,15 @@ public final class IncomingRequests {
             if await changes.canUndo(callID: callID) { change(id) { $0.transcript.markUndoable(callID) } }
             runs[id] = nil
         }
+    }
+
+    /// How request `id`'s answer goes back: at once when the person chose that for its Mac, looked up
+    /// as the run answers (a return card already shown stays when the choice changes), through the
+    /// return card otherwise.
+    private func returning(_ id: UUID, folder: URL) -> RequestEvent.Return {
+        let deviceID = conversations.record(id)?.peer?.peerID
+        let atOnce = peers().contains { $0.deviceID == deviceID && $0.returnsWithoutConfirmation }
+        return atOnce ? .atOnce(ownFolder: folder) : .afterConfirmation
     }
 
     /// A run under way is stopped first and ends with `event`; otherwise the event applies now.

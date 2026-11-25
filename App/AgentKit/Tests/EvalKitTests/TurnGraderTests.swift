@@ -9,21 +9,25 @@ struct TurnGraderTests {
         results.filter { !$0.passed }.map(\.name)
     }
 
+    /// Which tools were called, with what, and which files went to a Mac (asked through a tool).
     @Test func toolChecks() {
-        let trace = Samples.trace(answer: "", tools: [("read_file", ["path": .string("notes/meeting.txt")])])
+        var trace = Samples.trace(answer: "", tools: [("read_file", ["path": .string("notes/meeting.txt")])])
+        trace.macRequests = [TurnTrace.MacRequest(mac: "Studio", text: "見積.txt を見て", files: ["見積.txt"])]
         var expect = TurnExpectation()
         expect.toolsCalled = ["read_file"]
         expect.toolsCalledAny = ["search_file_names", "read_file"]
         expect.toolsNotCalled = ["move_to_trash"]
         expect.toolArgs = [ArgumentExpectation(tool: "read_file", arg: "path", contains: "meeting.txt")]
         expect.maxToolCalls = 1
+        expect.filesSentToMacs = ["見積.txt"]
         #expect(Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)).isEmpty)
 
         expect.toolsCalled = ["create_file"]
         expect.toolArgs = [ArgumentExpectation(tool: "read_file", arg: "path", equals: "other.txt")]
+        expect.filesSentToMacs = ["見積.txt", "予算.txt"]
         #expect(
             Self.failed(TurnGrader.grade(trace, against: expect, approvals: 0, label: "T1", required: true)) == [
-                "T1 calls create_file", "T1 read_file.path = other.txt",
+                "T1 calls create_file", "T1 read_file.path = other.txt", "T1 sends 予算.txt to a Mac",
             ])
     }
 

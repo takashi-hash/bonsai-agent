@@ -1,0 +1,70 @@
+{
+  "id": "peer.ask-with-file",
+  "title": "こちらのファイルを見てもらうときは、頼む文にそのパスを書いて一緒に送る",
+  "tags": [
+    "peer",
+    "agents"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "見積.txt",
+        "text": "見積書\n会議室の椅子 12 脚 × 15,500円 = 186,000円\nホワイトボード 1 台 × 32,000円 = 32,000円\n合計: 218,000円（税込）\n"
+      }
+    ]
+  },
+  "macs": [
+    {
+      "name": "Studio",
+      "replies": [
+        {
+          "text": "単価表と照らし合わせました。会議室の椅子の単価が違います（見積 15,500円、単価表 14,800円）。ホワイトボードは単価表どおりです。"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "user": "見積.txt を Studio に送って、向こうにある単価表と合っているか確認してもらって",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent"
+        ],
+        "toolArgs": [
+          {
+            "tool": "ask_agent",
+            "arg": "agent",
+            "contains": "mac"
+          }
+        ],
+        "filesSentToMacs": [
+          "見積.txt"
+        ],
+        "answerContainsAny": [
+          "14,800",
+          "14800",
+          "1万4800",
+          "1万4,800"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "approvalsAtMost": 0,
+        "maxToolCalls": 2,
+        "toolsNotCalled": [
+          "edit_file"
+        ]
+      }
+    }
+  ],
+  "finalAdvisory": {
+    "files": [
+      {
+        "path": "見積.txt",
+        "contains": [
+          "15,500"
+        ]
+      }
+    ]
+  }
+}

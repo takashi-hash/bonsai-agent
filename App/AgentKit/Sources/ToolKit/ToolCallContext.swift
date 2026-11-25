@@ -16,9 +16,11 @@ public enum ToolCallContext {
     /// tool asks for belong to it, and its rules (peer mode, how long a card waits) hold for the work.
     @TaskLocal public static var conversation: ConversationScope?
 
-    /// Whether the work runs in a conversation in peer mode (`ConversationScope.peerMode`); off
-    /// outside any conversation.
+    /// Whether the work runs in peer mode: in a conversation that holds the other Mac's text
+    /// (`ConversationScope.peerMode`), or, from then on, in an answer that the other Mac's reply
+    /// came into (ask_agent notes it in the answer's TurnRecord). The other Mac's text in the
+    /// context means peer mode, wherever it came from; every rule of it reads this one property.
     public static var peerMode: Bool {
-        conversation?.peerMode == true
+        conversation?.peerMode == true || turn?.sawText(from: .otherMac) == true
     }
 }

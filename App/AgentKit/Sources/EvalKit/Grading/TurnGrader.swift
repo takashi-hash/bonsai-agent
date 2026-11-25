@@ -67,6 +67,10 @@ public enum TurnGrader {
         if let maximum = expectation.approvalsAtMost {
             check("approvals <= \(maximum)", approvals <= maximum, "\(approvals) 回")
         }
+        let sent = trace.macRequests.flatMap(\.files)
+        for name in expectation.filesSentToMacs ?? [] {
+            check("sends \(name) to a Mac", sent.contains(name), "送ったファイル: " + (sent.isEmpty ? "なし" : sent.joined(separator: ", ")))
+        }
         if let limit = expectation.maxSeconds {
             check("within \(Int(limit)) s", trace.totalSeconds <= limit, String(format: "%.1f 秒", trace.totalSeconds))
         }

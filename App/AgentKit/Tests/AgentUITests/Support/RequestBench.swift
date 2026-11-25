@@ -1,8 +1,8 @@
 import AgentCore
 import Foundation
-import PeerLink
 
 @testable import AgentUI
+@testable import PeerLink
 
 /// The answering Mac (B) with its RequestServer and a scripted model, and the asking Mac (A) at the
 /// other end of channels in memory, dialing as often as a test likes. B's main working folder is a
@@ -24,10 +24,11 @@ final class RequestBench {
     var askerSessions = SessionBook()
 
     /// - changed: files B's run leaves made (written into B's folder first).
+    /// - returnsAtOnce: whether B's person chose to have A's requests go back without confirmation.
     /// - timeout: how long B's return card waits (seconds).
     /// - records: what B kept from an earlier run, made for A as B paired it.
     init(
-        _ conversation: ScriptedConversation, changed: [String] = [], timeout: TimeInterval = 60,
+        _ conversation: ScriptedConversation, changed: [String] = [], returnsAtOnce: Bool = false, timeout: TimeInterval = 60,
         records: (_ asker: PairedPeer) -> [ConversationRecord] = { _ in [] }
     ) throws {
         asker = try TestMac("Mac A")
@@ -46,9 +47,11 @@ final class RequestBench {
         var scripted = conversation
         scripted.received = sent
         scripted.seen = seen
+        var paired = asker.asPeer
+        paired.returnsWithoutConfirmation = returnsAtOnce
         server = RequestServer(
             conversations: conversations, runner: RequestRunner(queue: queue) { [scripted] in scripted }, changes: changes,
-            mainFolder: { folder }, timeout: timeout)
+            mainFolder: { folder }, peers: { [paired] in [paired] }, timeout: timeout)
     }
 
     deinit {

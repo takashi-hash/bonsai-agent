@@ -61,7 +61,10 @@ let package = Package(
             // The agents and skills that come with the app, in the same layout as the person's folder.
             resources: [.copy("BuiltIn")]),
         .target(name: "AgentUI", dependencies: ["AgentCore", "PeerLink", "ToolKit", "AgentFiles"]),
-        .target(name: "EvalKit", dependencies: ["AgentCore", "FileTools", "WebTools", "ToolKit", "DocumentFixtures", "AgentFiles"]),
+        // PeerLink only for where the files another Mac sends land (ReceivedFileWriter) and its limits,
+        // so a scenario's scripted Mac matches the app.
+        .target(
+            name: "EvalKit", dependencies: ["AgentCore", "FileTools", "WebTools", "PeerLink", "ToolKit", "DocumentFixtures", "AgentFiles"]),
         // 3
         .target(
             name: "AgentApp",

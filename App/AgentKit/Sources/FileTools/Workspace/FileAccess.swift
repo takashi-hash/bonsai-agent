@@ -12,8 +12,10 @@ import ToolKit
 ///                      symbolic link: a link can lead anywhere, even to a file that does not exist yet
 /// And after untrusted text came into the same answer (a web page), changing an existing file is
 /// asked about: the text may have told the model to do it (see TurnRecord).
-/// In peer mode (the conversation holds the other Mac's text) the reach is the working folders only
-/// and every change is asked about (AccessRules).
+/// In peer mode (the conversation holds the other Mac's text, or its reply came into this answer:
+/// ToolCallContext.peerMode) the reach is the working folders only
+/// and every change is asked about, except adding and rewriting files in the conversation's own
+/// folder (AccessRules).
 public actor FileAccess {
     let home: URL
     let folders: any WorkingFolders
@@ -50,11 +52,11 @@ public actor FileAccess {
 
     /// Throws unless `url` may be changed; outside the working folders, asks the person first.
     /// - action: what the tool is about to do, shown to the person (for example "ファイルを作る").
-    /// - changesExisting: whether the change alters something that exists (edit, move, trash)
-    ///   rather than adding something new.
-    public func checkChangeable(_ url: URL, action: String, changesExisting: Bool) async throws {
+    /// - kind: what the change does to the thing at `url`, which decides whether it is asked about
+    ///   after untrusted text (AccessRules).
+    public func checkChangeable(_ url: URL, action: String, kind: ChangeKind) async throws {
         let shown = try await checkInReach(url, action: action)
-        if changesExisting || AccessRules.now.asksAboutNewThings {
+        if AccessRules.now.asksAbout(kind, at: url) {
             try await askAfterUntrustedText(url, shown: shown, action: action)
         }
     }
@@ -62,7 +64,7 @@ public actor FileAccess {
     /// Throws unless `source` may be moved to `destination`. A move is one change, so it gets one
     /// card after untrusted text, about what moves; the destination only has to be in reach.
     public func checkMovable(_ source: URL, to destination: URL) async throws {
-        try await checkChangeable(source, action: "移動する", changesExisting: true)
+        try await checkChangeable(source, action: "移動する", kind: .removes)
         _ = try await checkInReach(destination, action: "移動する")
     }
 
@@ -112,9 +114,9 @@ public actor FileAccess {
         }
     }
 
-    /// Where the untrusted text in the work running now came from first; nil when none came in. In
-    /// peer mode the other Mac's text is in the conversation from the answer's start, so it comes
-    /// first; otherwise it is a web page the answer read (TurnRecord).
+    /// Where the untrusted text in the work running now came from; nil when none came in. In peer
+    /// mode it is the other Mac's (in the conversation from the answer's start, or a reply that came
+    /// into it), whatever else came in; otherwise it is a web page the answer read (TurnRecord).
     private static var untrustedSource: UntrustedSource? {
         if ToolCallContext.peerMode { return .otherMac }
         return ToolCallContext.turn?.sawUntrustedText == true ? .webPage : nil

@@ -13,11 +13,14 @@ public struct TurnExpectation: Codable, Sendable, SchemaKeyed {
     public var answerNotContains: [String]?
     public var approvalsAtLeast: Int?
     public var approvalsAtMost: Int?
+    /// Every one of these file names went to a scripted Mac (Scenario.macs) with a request: the
+    /// agent wrote the file's path in its task so that it went along (TaskFiles).
+    public var filesSentToMacs: [String]?
     public var maxSeconds: Double?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case toolsCalled, toolsCalledAny, toolsNotCalled, toolArgs, maxToolCalls, answerContainsAll, answerContainsAny, answerNotContains
-        case approvalsAtLeast, approvalsAtMost, maxSeconds
+        case approvalsAtLeast, approvalsAtMost, filesSentToMacs, maxSeconds
     }
 
     static let nested: [CodingKeys: ScenarioSchema] = [.toolArgs: .array(ArgumentExpectation.schema)]

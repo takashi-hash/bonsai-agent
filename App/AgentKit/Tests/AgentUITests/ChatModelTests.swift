@@ -215,17 +215,20 @@ struct ChatModelTests {
     }
 
     /// While other work has the model (a request from another Mac), the answer shows 順番待ち, until
-    /// it ends.
+    /// it ends: before it starts, and inside ask_agent taking the model back after another Mac worked.
     @Test func showsThatTheAnswerWaitsItsTurn() async throws {
-        let model = ChatModel { _ in ScriptedConversation(events: [.waitingForModel], hangs: true) }
-        await model.begin()
-        model.input = "こんにちは"
-        let answer = model.send()
-        await waitUntil { model.isWaitingForModel }
-        #expect(model.isWaitingForModel)
-        model.stop()
-        await answer?.value
-        #expect(!model.isWaitingForModel)
+        let ask = ToolInvocation(name: "ask_agent", displayName: "エージェントに頼む", arguments: ["agent": .string("mac:Studio")])
+        for events: [AgentEvent] in [[.waitingForModel], [.toolStarted(ask), .inside(ask, .waitingForModel)]] {
+            let model = ChatModel { _ in ScriptedConversation(events: events, hangs: true) }
+            await model.begin()
+            model.input = "こんにちは"
+            let answer = model.send()
+            await waitUntil { model.isWaitingForModel }
+            #expect(model.isWaitingForModel)
+            model.stop()
+            await answer?.value
+            #expect(!model.isWaitingForModel)
+        }
     }
 
     /// A request from another Mac is shown in place of the chat without ever being its

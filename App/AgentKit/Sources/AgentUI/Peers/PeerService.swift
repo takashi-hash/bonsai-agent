@@ -3,10 +3,11 @@ import Observation
 public import PeerLink
 
 /// The person's other Macs, for the app's whole life: this Mac's identity and the Macs it paired
-/// with (in `keys`, the keychain in the app), listening for them while 「ほかの Mac とつなぐ」 is on,
-/// and pairing (PairingFlow). The switch and this Mac's name are kept in the preferences. The keys
-/// are read the first time the switch is on, not at launch: after an ad hoc rebuild macOS asks
-/// before the app may read them, and a person who never connects should not be asked.
+/// with (in `keys`, the keychain in the app), with whether each one's requests go back without
+/// confirmation, listening for them while 「ほかの Mac とつなぐ」 is on, and pairing (PairingFlow).
+/// The switch and this Mac's name are kept in the preferences. The keys are read the first time
+/// the switch is on, not at launch: after an ad hoc rebuild macOS asks before the app may read
+/// them, and a person who never connects should not be asked.
 ///
 /// What the listener lets in goes three ways: a pairing to PairingFlow, a paired Mac that came back
 /// with another key to `keyChanges` (a warning), and a paired Mac's session to `sessions`. The
@@ -25,7 +26,8 @@ public final class PeerService {
     }
     /// The name used while `name` is empty: the computer's name.
     let defaultName: String
-    private(set) var pairedPeers: [PairedPeer] = []
+    /// The Macs this one paired with, as the keys say (empty until the switch was first on).
+    public private(set) var pairedPeers: [PairedPeer] = []
     /// Paired Macs that tried to connect with another key: turned away until paired again.
     private(set) var keyChanges: [PairedPeer] = []
     /// Why the switch went off again (the local network not allowed, the keychain not usable), or
@@ -117,6 +119,18 @@ public final class PeerService {
             try store.unpair(peer.deviceID)
             pairedPeers = store.all
             keyChanges.removeAll { $0.deviceID == peer.deviceID }
+        } catch {
+            problem = PeerProblem(error)
+        }
+    }
+
+    /// 「この Mac からの依頼は確認せずに返す」 for a paired Mac: counts for its requests whose runs
+    /// answer from now on.
+    func setReturnsWithoutConfirmation(_ on: Bool, for peer: PairedPeer) {
+        guard let store = link?.store else { return }
+        do {
+            try store.setReturnsWithoutConfirmation(on, for: peer.deviceID)
+            pairedPeers = store.all
         } catch {
             problem = PeerProblem(error)
         }

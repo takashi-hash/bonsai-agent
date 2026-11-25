@@ -77,6 +77,18 @@ struct ChatTranscript: Equatable, Sendable, Codable {
         messages.append(Message(id: session.id, kind: .asked(to: session.peerName), text: session.task))
     }
 
+    /// The card of a request the agent sent another Mac, in place of the tool call that sent it: the
+    /// card shows the request, where it stands and what came back, so the call's row would only say
+    /// the same again. The call's end then finds no row and changes nothing.
+    private mutating func showAsked(_ session: UUID, to name: String, task: String, inPlaceOf call: UUID) {
+        let card = Message(id: session, kind: .asked(to: name), text: task)
+        if let index = messages.firstIndex(where: { $0.id == call }) {
+            messages[index] = card
+        } else {
+            messages.append(card)
+        }
+    }
+
     /// The answer as the chat shows it: each of the assistant's messages, a paragraph each (the
     /// tool rows between them left out).
     var answer: String {
@@ -117,8 +129,12 @@ struct ChatTranscript: Equatable, Sendable, Codable {
             startTool(call, isNested: true)
         case .inside(_, .toolFinished(let call, let result, _)):
             finishTool(call, result: result)
+        case .inside(let call, .askedMac(let session, let name, let task)):
+            showAsked(session, to: name, task: task, inPlaceOf: call.id)
         case .inside:
             break  // the child's answer reaches the chat as the parent's tool result
+        case .askedMac:
+            break  // comes only inside the call that sent the request
         case .waitingForModel:
             break  // shown by ChatModel while it lasts (順番待ち), not kept in the chat
         case .reading:

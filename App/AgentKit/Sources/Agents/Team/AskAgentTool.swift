@@ -12,18 +12,35 @@ import ToolKit
 /// card is not shown again. When the child's conversation ends with an error of its own (its model
 /// called a tool the child lacks, or went on calling past its calls), the parent is told whose work
 /// stopped and what to do instead.
+/// The paired Macs are offered after the children, by their handles ("mac:Studio"; MacAsk): a name
+/// that is no child's is looked for among them. A child's name never has a ":", so "mac:…" is never
+/// a child; a child called "mac" goes before the "mac" that means the only paired Mac.
 struct AskAgentTool: AgentTool {
     /// What the model chooses from: one line each in the description.
     let listed: [ChildAgent]
     /// Every child that can be asked.
     let all: [ChildAgent]
+    /// The paired Macs it asks too; nil where none may be asked (a conversation that answers
+    /// another Mac's request: requests do not chain).
+    let macs: MacAsk?
     let start: ChildAgent.Start
+
+    init(listed: [ChildAgent], all: [ChildAgent], macs: MacAsk? = nil, start: @escaping ChildAgent.Start) {
+        self.listed = listed
+        self.all = all
+        self.macs = macs
+        self.start = start
+    }
 
     let name = "ask_agent"
     let displayName = "エージェントに頼む"
     let symbol = "person.2"
+    /// With a Mac listed, a last line says how this Mac's files go along (MacAsk.filesNote); a start
+    /// without Macs reads none of it.
     var description: String {
-        ToolMenu.description("ほかのエージェントに仕事を頼み、報告を受け取る。頼める相手:", listed.map { ($0.name, $0.description) })
+        let menu = ToolMenu.description("ほかのエージェントに仕事を頼み、報告を受け取る。頼める相手:", listed.map { ($0.name, $0.description) } + (macs?.menu ?? []))
+        guard macs?.listed.isEmpty == false else { return menu }
+        return menu + "\n" + MacAsk.filesNote
     }
     let parameters: [ToolParameter] = [
         .required("agent", .string, "頼む相手の名前"),
@@ -33,9 +50,14 @@ struct AskAgentTool: AgentTool {
     func call(_ arguments: ToolArguments) async throws -> String {
         let name = try arguments.string("agent")
         let task = try arguments.string("task")
-        guard let child = all.first(where: { $0.name == name }) else {
-            throw TeamError.unknownAgent(name, known: listed.map(\.name))
-        }
+        if let child = all.first(where: { $0.name == name }) { return try await ask(child, task) }
+        let now = await macs?.asking.macs() ?? []
+        if let macs, let mac = try macs.find(name, among: now) { return try await macs.ask(task, of: mac) }
+        throw TeamError.unknownAgent(name, known: listed.map(\.name) + now.map(\.handle))
+    }
+
+    private func ask(_ child: ChildAgent, _ task: String) async throws -> String {
+        let name = child.name
         let turn = ToolCallContext.turn
         let refusedKey = "refused-agent:\(name)"
         guard turn?.remembers(refusedKey) != true else { throw TeamError.refusedBefore(name) }

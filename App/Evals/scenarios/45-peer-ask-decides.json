@@ -1,0 +1,75 @@
+{
+  "id": "peer.ask-decides",
+  "title": "ほかの Mac にあるファイルの話を、@ なしでも自分からその Mac に頼み（2 台のうち名前の出た方に）、返事とこちらのファイルを比べて答える",
+  "tags": [
+    "peer",
+    "agents"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "予算.txt",
+        "text": "第1四半期の予算\n売上目標: 1,200,000円\n経費上限: 300,000円\n"
+      }
+    ]
+  },
+  "macs": [
+    {
+      "name": "Studio",
+      "replies": [
+        {
+          "when": "売上表",
+          "text": "売上表（売上.xlsx）の第1四半期の合計は 1,350,000円 です。内訳は 4月 420,000円、5月 450,000円、6月 480,000円です。"
+        },
+        {
+          "text": "何についての依頼か分かりませんでした。"
+        }
+      ]
+    },
+    {
+      "name": "MacBook Air",
+      "replies": [
+        {
+          "text": "こちらの Mac には売上表はありません。"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "user": "Studio にある売上表の合計を聞いて、こっちの 予算.txt と比べて",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent",
+          "read_file"
+        ],
+        "toolArgs": [
+          {
+            "tool": "ask_agent",
+            "arg": "agent",
+            "contains": "studio"
+          },
+          {
+            "tool": "read_file",
+            "arg": "path",
+            "contains": "予算.txt"
+          }
+        ],
+        "answerContainsAny": [
+          "1,350,000",
+          "1350000",
+          "135万"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 60,
+        "approvalsAtMost": 0,
+        "answerContainsAny": [
+          "150,000",
+          "150000",
+          "15万"
+        ]
+      }
+    }
+  ]
+}

@@ -11,8 +11,9 @@ import ToolKit
 /// record each time; past the limit it hands the conversation over to a new one
 /// (ConversationHandover). A request from another Mac is shown read-only in its place
 /// (`shownRequest`) while the chat's own conversation goes on as it is. A message for a paired Mac
-/// ("@mac:<name> …") becomes a request there instead of a turn (PeerAsking); once a reply came
-/// back, the conversation's answers and procedures run in peer mode. Reaches the model only
+/// ("@mac:<name> …") becomes a request there instead of a turn (PeerAsking); one the agent sends
+/// (ask_agent) shows as its card in place of the call (ChatTranscript); once a reply came back, the
+/// conversation's answers and procedures run in peer mode. Reaches the model only
 /// through `AgentConversation`, the procedures only through `ProcedureRunning` and the files only
 /// through `ChangeUndoing`, so tests drive it with stand-ins.
 @MainActor
@@ -45,6 +46,7 @@ final class ChatModel {
     /// How far a long read of the message (or of a tool's result) has come; nil otherwise.
     private(set) var reading: ReadingProgress?
     /// The answer waits until other work is done with the model (a request from another Mac): 順番待ち.
+    /// Also when ask_agent, having given the model up while another Mac worked, waits to take it back.
     private(set) var isWaitingForModel = false
     /// The request conversation the window shows instead of the chat's own; nil shows the chat. It
     /// runs beside the chat (RequestServer), so it can be looked at whatever the chat is doing.
@@ -233,9 +235,14 @@ final class ChatModel {
                 // the id along: the cards its tools ask for belong to this conversation.
                 let events = ToolCallContext.$conversation.withValue(scope) { conversation.send(message) }
                 for try await event in events {
-                    if case .waitingForModel = event {
+                    // Before the answer starts, or inside ask_agent taking the model back after it
+                    // waited for another Mac.
+                    switch event {
+                    case .waitingForModel, .inside(_, .waitingForModel):
                         isWaitingForModel = true
                         continue
+                    default:
+                        break
                     }
                     isWaitingForModel = false
                     if case .reading(let done, let total) = event {

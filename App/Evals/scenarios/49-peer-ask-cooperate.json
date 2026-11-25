@@ -1,0 +1,86 @@
+{
+  "id": "peer.ask-cooperate",
+  "title": "ほかの Mac と協力する: その Mac の分を頼み、こちらの分は自分で読み、両方をまとめたファイルを作る",
+  "tags": [
+    "peer",
+    "agents",
+    "write"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "経費.txt",
+        "text": "4月の経費\n家賃: 300,000円\n人件費: 450,000円\n合計: 750,000円\n"
+      }
+    ]
+  },
+  "macs": [
+    {
+      "name": "Studio",
+      "replies": [
+        {
+          "when": "売上",
+          "text": "4月の売上表です。渋谷店 820,000円、新宿店 640,000円、合計 1,460,000円。表のファイルも送ります。",
+          "files": [
+            {
+              "name": "売上表_4月.txt",
+              "text": "4月の売上表\n渋谷店: 820,000円\n新宿店: 640,000円\n合計: 1,460,000円\n"
+            }
+          ]
+        },
+        {
+          "text": "何についての依頼か分かりませんでした。"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "user": "Studio と協力して、4月の収支を 収支.txt にまとめて。売上は Studio にある売上表、経費はこっちの 経費.txt にある",
+      "expect": {
+        "toolsCalled": [
+          "ask_agent",
+          "read_file",
+          "create_file"
+        ],
+        "toolArgs": [
+          {
+            "tool": "ask_agent",
+            "arg": "agent",
+            "contains": "mac"
+          },
+          {
+            "tool": "create_file",
+            "arg": "path",
+            "contains": "収支.txt"
+          }
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 120,
+        "approvalsAtMost": 1
+      }
+    }
+  ],
+  "final": {
+    "files": [
+      {
+        "path": "収支.txt",
+        "contains": [
+          "1,460,000",
+          "750,000"
+        ]
+      }
+    ]
+  },
+  "finalAdvisory": {
+    "files": [
+      {
+        "path": "収支.txt",
+        "contains": [
+          "710,000"
+        ]
+      }
+    ]
+  }
+}

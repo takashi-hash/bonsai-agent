@@ -1,8 +1,8 @@
 import Foundation
 
 /// Loads the scenario files of a folder, rejecting files that would silently check less than they
-/// say (unknown keys, see ScenarioSchema; a turn that says two things at once, Turn.conflict) and
-/// duplicate ids.
+/// say (unknown keys, see ScenarioSchema; a turn that says two things at once, Turn.conflict; a
+/// scripted Mac's reply that is neither a text nor a failure, MacReply.conflict) and duplicate ids.
 public enum ScenarioLoader {
     public struct Problem: Error, CustomStringConvertible {
         public let file: String
@@ -37,6 +37,11 @@ public enum ScenarioLoader {
         guard !scenario.turns.isEmpty else { throw Problem(file: name, message: "turns が空です") }
         for (index, turn) in scenario.turns.enumerated() {
             if let conflict = turn.conflict { throw Problem(file: name, message: "turns[\(index)]: \(conflict)") }
+        }
+        for mac in scenario.macs ?? [] {
+            for (index, reply) in mac.replies.enumerated() {
+                if let conflict = reply.conflict { throw Problem(file: name, message: "macs の \(mac.name) の replies[\(index)]: \(conflict)") }
+            }
         }
         // A fixture file copied from next to the scenarios is read now, so the rest sees only text.
         let base = file.deletingLastPathComponent().deletingLastPathComponent()

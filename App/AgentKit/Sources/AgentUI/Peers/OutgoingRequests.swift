@@ -2,13 +2,14 @@ import Foundation
 import PeerLink
 
 /// The requests this Mac sent the paired Macs, each kept in the conversation it was asked from
-/// (ConversationRecord.asked, ConversationList): starts one, applies what happens to it
-/// (AskingEvent), and says what the model has not heard of them yet (UnheardNotes). A new message
-/// for the other Mac (a request, a cancel) goes to `outgoing`: RequestClient sends it, and keeps a
-/// connection to each Mac with open requests. The conversation's own record is changed only here,
-/// in the sessions and the peer mode; the chat keeps the transcript, where each request has its card.
-/// When a conversation is removed, its requests that may still be answered are kept as forgotten
-/// sessions (saved by the app through `onForgottenChange`) until their answer has been acked.
+/// (ConversationRecord.asked, ConversationList): starts one (the person's, or the agent's), applies
+/// what happens to it (AskingEvent), hands its ending to whoever waits for it (the agent's
+/// ask_agent, AgentAsking), and says what the model has not heard of them yet (UnheardNotes). A new
+/// message for the other Mac (a request, a cancel) goes to `outgoing`: RequestClient sends it, and
+/// keeps a connection to each Mac with open requests. The conversation's own record is changed only
+/// here, in the sessions and the peer mode; the chat keeps the transcript, where each request has
+/// its card. When a conversation is removed, its requests that may still be answered are kept as
+/// forgotten sessions (saved by the app through `onForgottenChange`) until their answer has been acked.
 @MainActor
 public final class OutgoingRequests {
     /// Where a session's new message goes, to be sent to its Mac.
@@ -20,6 +21,8 @@ public final class OutgoingRequests {
 
     private let conversations: ConversationList
     private let onForgottenChange: @MainActor ([ForgottenSession]) -> Void
+    /// Where each open session's ending goes once it comes (`ending(of:)`), by session id.
+    private var waiting: [UUID: [AsyncStream<AskingSession.Ending>.Continuation]] = [:]
 
     /// - forgotten: the forgotten sessions the last run left (saved through `onForgottenChange`).
     public init(
@@ -48,6 +51,7 @@ public final class OutgoingRequests {
         var record = record
         for session in record.asked where session.isOpen {
             _ = AskingEvent.canceled.apply(to: &record, session: session.id, at: Date())
+            for waiter in waiting.removeValue(forKey: session.id) ?? [] { waiter.finish() }
         }
         for session in record.asked where session.endingID == nil {
             forgotten.append(ForgottenSession(peerID: session.peerID, id: session.id))
@@ -70,17 +74,52 @@ public final class OutgoingRequests {
     }
 
     /// Starts a request in conversation `conversation`, in a new session.
-    /// - task: what the person asked, as they wrote it (the card and the model's note show it).
+    /// - task: what the person (or the agent) asked, as written (the card and the model's note show it).
     /// - text: what the other Mac gets: the task with the attached files' paths as their names.
-    func ask(_ task: String, sending text: String, files: [URL], to peer: PairedPeer, in conversation: UUID) -> AskingSession {
+    /// - byAgent: the agent sent it (ask_agent): the model is never told that it was sent.
+    func ask(
+        _ task: String, sending text: String, files: [URL], to peer: PairedPeer, in conversation: UUID, byAgent: Bool = false
+    ) -> AskingSession {
         let session = AskingSession(
             peerID: peer.deviceID, peerName: peer.name, id: UUID(), task: task, sentAt: Date(), state: .sending,
-            outgoing: .init(message: PeerMessage(.request(text: text)), files: files))
+            outgoing: .init(message: PeerMessage(.request(text: text)), files: files), told: byAgent ? .request : .nothing,
+            byAgent: byAgent)
         guard var record = conversations.record(conversation) else { return session }
         record.asked.append(session)
         conversations.update(record)
         outgoing(session)
         return session
+    }
+
+    /// Whether requests may be sent from conversation `conversation`: one of the person's own, not
+    /// one that answers another Mac's request (requests do not chain).
+    func canAsk(from conversation: UUID) -> Bool {
+        conversations.record(conversation).map { !$0.isRequest } ?? false
+    }
+
+    /// The ending of session `id`: at once when it has ended, otherwise once it does. The stream
+    /// finishes without one when the session is not here, or its conversation is removed first.
+    func ending(of id: UUID) -> AsyncStream<AskingSession.Ending> {
+        let (stream, continuation) = AsyncStream.makeStream(of: AskingSession.Ending.self)
+        switch conversations.records.flatMap(\.asked).first(where: { $0.id == id })?.state {
+        case .ended(let ending)?:
+            continuation.yield(ending)
+            continuation.finish()
+        case nil:
+            continuation.finish()
+        case .sending?, .progressing?:
+            waiting[id, default: []].append(continuation)
+        }
+        return stream
+    }
+
+    /// The model heard how session `id` ended (ask_agent's result): no note tells it again.
+    func heard(_ id: UUID) {
+        guard var record = conversations.records.first(where: { $0.asked.contains { $0.id == id } }),
+            let index = record.asked.firstIndex(where: { $0.id == id })
+        else { return }
+        record.asked[index].told = .ending
+        conversations.update(record)
     }
 
     /// 取り消す on the request's card.
@@ -125,5 +164,11 @@ public final class OutgoingRequests {
         guard event.apply(to: &record, session: session, at: Date()), let after = record.asked.first(where: { $0.id == session }) else { return }
         conversations.update(record)
         if after.outgoing != before, after.outgoing != nil { outgoing(after) }
+        if case .ended(let ending) = after.state, let waiters = waiting.removeValue(forKey: session) {
+            for waiter in waiters {
+                waiter.yield(ending)
+                waiter.finish()
+            }
+        }
     }
 }

@@ -8,9 +8,9 @@ public import ToolKit
 ///   empty: a late ack or cancel is then only dropped, and a request sent again comes as a copy,
 ///   which is left alone), and the latest message of each goes again with the same id (the other
 ///   side knows copies), so nothing sent while it was away is lost;
-/// - then what it sends: a request is opened, unless that Mac already has PeerLimits.openRequests
-///   under way (refused as `busy`); a cancel and an ack go to their request; anything else ends
-///   the connection.
+/// - then what it sends: a request is opened, with its `received/<short id>/` as its own folder,
+///   unless that Mac already has PeerLimits.openRequests under way (refused as `busy`); a cancel and
+///   an ack go to their request; anything else ends the connection.
 /// A session's new message goes at once when its Mac is connected, and on its next connection
 /// otherwise.
 @MainActor
@@ -33,12 +33,14 @@ public final class RequestServer {
 
     /// - mainFolder: the main working folder (made if missing): received files go to its
     ///   `received/<short session id>/`.
+    /// - peers: the paired Macs (PeerService), with what the person chose for each.
     /// - timeout: how long the return card waits (seconds); shorter in tests.
     public init(
         conversations: ConversationList, runner: RequestRunner, changes: any ChangeUndoing & ChangeListing,
-        mainFolder: @escaping @MainActor () -> URL, timeout: TimeInterval = IncomingRequests.replyTimeout
+        mainFolder: @escaping @MainActor () -> URL, peers: @escaping @MainActor () -> [PairedPeer],
+        timeout: TimeInterval = IncomingRequests.replyTimeout
     ) {
-        requests = IncomingRequests(conversations: conversations, runner: runner, changes: changes, timeout: timeout)
+        requests = IncomingRequests(conversations: conversations, runner: runner, changes: changes, peers: peers, timeout: timeout)
         self.mainFolder = mainFolder
         requests.outgoing = { [weak self] session in self?.transmit(session) }
     }
@@ -77,7 +79,9 @@ public final class RequestServer {
                 return turnAway(session, from: peer.deviceID, files: received.files)
             }
             let paths = received.files.map { ReceivedFileWriter.path(of: $0, session: session) }
-            requests.open(text, files: paths, request: received.message.id, session: session, from: peer)
+            // Spelled as the file tools spell paths (FileAccess.workingFolders), so they compare.
+            let folder = ReceivedFileWriter(folder: mainFolder().standardizedFileURL.resolvingSymlinksInPath()).folder(for: session)
+            requests.open(text, files: paths, folder: folder, request: received.message.id, session: session, from: peer)
         case .cancel:
             requests.cancel(session, from: peer.deviceID)
         case .ack(let id):

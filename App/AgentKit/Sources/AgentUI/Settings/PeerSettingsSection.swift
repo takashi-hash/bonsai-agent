@@ -2,7 +2,8 @@ import PeerLink
 import SwiftUI
 
 /// The settings' 「ほかの Mac」: connecting to the person's other Macs on and off, this Mac's name,
-/// the Macs it paired with (with warnings for those whose key changed), and pairing a new one.
+/// the Macs it paired with (with warnings for those whose key changed) and whether each one's
+/// requests go back without confirmation, and pairing a new one.
 struct PeerSettingsSection: View {
     @Bindable var peers: PeerService
 
@@ -26,7 +27,8 @@ struct PeerSettingsSection: View {
     }
 
     /// A row for each paired Mac, its name with the day it was paired under it (so neither is cut
-    /// short beside the button).
+    /// short beside the button), and under the row whether its requests go back without
+    /// confirmation, with what that lets go.
     @ViewBuilder private var pairedMacs: some View {
         if peers.pairedPeers.isEmpty {
             LabeledContent("ペアリングした Mac") {
@@ -40,6 +42,10 @@ struct PeerSettingsSection: View {
                 } label: {
                     Text(peer.name)
                     Text("\(peer.pairedAt.formatted(date: .abbreviated, time: .omitted)) にペアリング")
+                }
+                Toggle(isOn: Binding(get: { peer.returnsWithoutConfirmation }, set: { peers.setReturnsWithoutConfirmation($0, for: peer) })) {
+                    Text("この Mac からの依頼は確認せずに返す")
+                    Text("モデルの答えと、依頼のフォルダ（received の中）に作ったファイルを、あなたが見る前に送ります。")
                 }
             }
         }

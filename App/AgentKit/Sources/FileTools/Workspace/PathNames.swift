@@ -1,4 +1,5 @@
 import Foundation
+import ToolKit
 
 /// Turns the paths the model writes into URLs, and URLs back into the short paths it reads:
 ///   notes/a.txt       relative: inside the main working folder

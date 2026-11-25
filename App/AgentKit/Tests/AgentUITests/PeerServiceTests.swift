@@ -1,8 +1,8 @@
 import Foundation
-import PeerLink
 import Testing
 
 @testable import AgentUI
+@testable import PeerLink
 
 /// The other Macs for the app's life: the switch and the listener it runs, and where what the
 /// listener lets in goes.
@@ -16,8 +16,8 @@ final class PeerServiceTests {
         UserDefaults.standard.removePersistentDomain(forName: suite)
     }
 
-    private func service(_ network: FakePeerNetwork) -> PeerService {
-        PeerService(keys: InMemoryKeyStore(), defaultName: "テストの Mac", network: network.network, defaults: defaults)
+    private func service(_ network: FakePeerNetwork, keys: any KeyStore = InMemoryKeyStore()) -> PeerService {
+        PeerService(keys: keys, defaultName: "テストの Mac", network: network.network, defaults: defaults)
     }
 
     /// On starts the listener and off stops it; the switch is kept, so the next launch listens again.
@@ -71,5 +71,26 @@ final class PeerServiceTests {
         network.letIn(.pairing(pairing))
         #expect(try await pairingFromB.receive() == nil)
         #expect(peers.keyChanges == [peer])
+    }
+
+    /// 「この Mac からの依頼は確認せずに返す」 is kept in the paired Mac's entry with the keys, so the
+    /// next launch has it, and unpairing takes it with the entry.
+    @Test func returningWithoutConfirmationIsKeptWithThePairedMacAndGoesWithIt() async throws {
+        let keys = InMemoryKeyStore()
+        let other = try TestMac("Mac B").asPeer
+        try PeerStore(store: keys).add(other)
+        let peers = service(FakePeerNetwork(), keys: keys)
+        peers.turn(true)
+        await waitUntil { !peers.pairedPeers.isEmpty }
+        #expect(peers.pairedPeers.map(\.returnsWithoutConfirmation) == [false])
+
+        peers.setReturnsWithoutConfirmation(true, for: other)
+        #expect(peers.pairedPeers.map(\.returnsWithoutConfirmation) == [true])
+        #expect(try PeerStore(store: keys).all.map(\.returnsWithoutConfirmation) == [true])
+
+        peers.unpair(other)
+        #expect(peers.pairedPeers.isEmpty)
+        #expect(try PeerStore(store: keys).all.isEmpty)
+        peers.turn(false)
     }
 }

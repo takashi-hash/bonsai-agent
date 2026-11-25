@@ -2,6 +2,7 @@ import AgentCore
 import DocumentFixtures
 import FileTools
 import Foundation
+import PeerLink
 import ToolKit
 import WebTools
 
@@ -12,9 +13,11 @@ import WebTools
 ///
 /// The turns go to the person's conversation, in a conversation scope of its own as the app's
 /// chat runs them (ChatModel): a result from another Mac (`peerResult`) is told the model with the
-/// next message and puts the conversation in peer mode from then on. A request from another Mac
-/// (`peerRequest`) is answered as the app answers one (RequestRunner): in a new conversation, given
-/// as RequestNote's message, in peer mode.
+/// next message and puts the conversation in peer mode from then on; so does a reply a scripted Mac
+/// (Scenario.macs) gave the agent's ask_agent, from the next turn on (within the turn, the answer
+/// itself turns to peer mode). A request from another Mac (`peerRequest`) is answered as the app
+/// answers one (RequestRunner): in a new conversation, given as RequestNote's message, in peer
+/// mode, with the request's `received/<short id>/` as its own folder.
 public struct ScenarioRunner: Sendable {
     public typealias Factory = @Sendable (CaseEnvironment) async throws -> any AgentConversation
     /// Carries a conversation over into a new one (a turn with `compact`), as the app does; the
@@ -61,7 +64,9 @@ public struct ScenarioRunner: Sendable {
             defer { server.stop() }
             let search = SearchEngine(address: server.baseURL + EvalSandbox.searchResultsPath + "?q=")
             let browser = await MainActor.run { WebBrowser(approver: approver, searchEngine: search) }
-            let environment = CaseEnvironment(workspace: workspace, browser: browser, definitions: sandbox.definitions, approver: approver)
+            let macs = scenario.macs.map { ScriptedMacs($0, folders: folders) }
+            let environment = CaseEnvironment(
+                workspace: workspace, browser: browser, definitions: sandbox.definitions, approver: approver, macs: macs)
             var conversation = try await makeConversation(environment)
             // The person's conversation: its id files the cards, and peer mode holds from the first
             // result from another Mac on.
@@ -88,6 +93,7 @@ public struct ScenarioRunner: Sendable {
                     handoverNote = await conversation.history().first.flatMap { if case .user(let text) = $0 { text } else { nil } }
                 }
                 let approvalsBefore = await approver.requests.count
+                let macRequestsBefore = macs?.requests.count ?? 0
                 let user = turn.user.replacingOccurrences(of: EvalSandbox.siteMarker, with: server.baseURL)
                 let chatScope = ConversationScope(id: chat, peerMode: peerMode)
                 var trace: TurnTrace
@@ -102,9 +108,14 @@ public struct ScenarioRunner: Sendable {
                 } else if let request = turn.peerRequest {
                     // Another Mac's request: a conversation of its own, never the person's. The
                     // stand-in person answers its cards at once, so how long one may wait does not matter.
+                    // Its own folder is where its files came, or a new one, as the app gives each request.
                     guard let startRequest else { throw AgentError.invalidRequest("この実行ではほかの Mac からの依頼（peerRequest）を使えません") }
                     let message = RequestNote.message(from: request.from, text: user, files: request.files ?? [])
-                    trace = try await ToolCallContext.$conversation.withValue(ConversationScope(id: UUID(), peerMode: true)) {
+                    let ownFolder =
+                        request.files?.first.map { sandbox.url($0).deletingLastPathComponent() }
+                        ?? ReceivedFileWriter(folder: sandbox.work).folder(for: UUID())
+                    let scope = ConversationScope(id: UUID(), peerMode: true, ownFolder: ownFolder)
+                    trace = try await ToolCallContext.$conversation.withValue(scope) {
                         let answering = try await startRequest(environment)
                         return await TurnRecorder.record(answering, user: message, timeout: turnTimeout)
                     }
@@ -117,6 +128,9 @@ public struct ScenarioRunner: Sendable {
                     }
                 }
                 trace.handover = handoverNote
+                trace.macRequests = Array((macs?.requests ?? []).dropFirst(macRequestsBefore))
+                // A reply that came back puts the conversation in peer mode, as its record does in the app.
+                if trace.macRequests.contains(where: \.replied) { peerMode = true }
                 let approvals = await approver.requests.count - approvalsBefore
                 traces.append(trace)
                 checks += TurnGrader.grade(trace, turn: turn, approvals: approvals, label: "T\(index + 1)")

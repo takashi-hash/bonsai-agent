@@ -1,4 +1,5 @@
 import AgentCore
+import Foundation
 import Testing
 import ToolKit
 
@@ -53,6 +54,25 @@ struct ChatTranscriptTests {
 
         #expect(transcript.messages.map(\.kind) == [.tool(running: false), .tool(running: false)])
         #expect(transcript.messages.map(\.isNested) == [false, true])
+    }
+
+    /// A request the agent sent another Mac shows as its card, under the session's id, in place of
+    /// the call that sent it: the card follows the request, so the call's row would say it twice.
+    @Test func aRequestTheAgentSentShowsAsItsCardInPlaceOfTheCall() {
+        let ask = ToolInvocation(name: "ask_agent", displayName: "エージェントに頼む", arguments: ["agent": .string("mac:Studio")])
+        let session = UUID()
+        var transcript = ChatTranscript()
+        let events: [AgentEvent] = [
+            .toolStarted(ask),
+            .inside(ask, .askedMac(id: session, name: "Studio", task: "売上表の要点")),
+            .inside(ask, .waitingForModel),
+            .toolFinished(ask, result: "［mac:Studio からの返事］", seconds: 30),
+            .text("要点は 3 つです"),
+        ]
+        for event in events { transcript.apply(event) }
+
+        #expect(transcript.messages.map(\.kind) == [.asked(to: "Studio"), .assistant])
+        #expect(transcript.messages[0].id == session && transcript.messages[0].text == "売上表の要点")
     }
 
     /// A procedure's card follows its run: the step that runs (its argument filled in as it starts)

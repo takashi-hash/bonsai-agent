@@ -1,4 +1,5 @@
 import Foundation
+import ToolKit
 
 /// Lists everything in the working folders for the search tools. Only the working folders: the whole
 /// home folder would be hundreds of thousands of files. Walking the folders (instead of asking

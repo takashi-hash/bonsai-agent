@@ -52,12 +52,12 @@ public struct FileWorkspace: Sendable {
     // MARK: Changing
 
     func createFile(_ url: URL, write: @Sendable (URL) async throws -> Void) async throws {
-        try await access.checkChangeable(url, action: "ファイルを作る", changesExisting: false)
+        try await access.checkChangeable(url, action: "ファイルを作る", kind: .adds)
         try await changes.createFile(url, write: write)
     }
 
     func editFile(_ url: URL, write: @Sendable (URL) async throws -> Void) async throws {
-        try await access.checkChangeable(url, action: "ファイルを書き換える", changesExisting: true)
+        try await access.checkChangeable(url, action: "ファイルを書き換える", kind: .rewrites)
         try await changes.editFile(url, write: write)
     }
 
@@ -67,12 +67,12 @@ public struct FileWorkspace: Sendable {
     }
 
     func makeFolder(_ url: URL) async throws {
-        try await access.checkChangeable(url, action: "フォルダを作る", changesExisting: false)
+        try await access.checkChangeable(url, action: "フォルダを作る", kind: .adds)
         try await changes.makeFolder(url)
     }
 
     func moveToTrash(_ url: URL) async throws {
-        try await access.checkChangeable(url, action: "ゴミ箱に移す", changesExisting: true)
+        try await access.checkChangeable(url, action: "ゴミ箱に移す", kind: .removes)
         try await changes.moveToTrash(url)
     }
 }

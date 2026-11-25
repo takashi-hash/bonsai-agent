@@ -53,7 +53,8 @@ do {
     try await host.load()
     Console.modelLoaded(seconds: Date().timeIntervalSince(loadStart), scenarios: scenarios.count, trials: options.trials)
     let setups = Assistant.setupsForInspection(builtIn, listing: nil)
-    let starts = try await StartTokens.measure(setups, host: host)
+    let parentWithMac = Assistant.parentForInspection(builtIn, listing: nil, macs: [StartTokens.sampleMac])
+    let starts = try await StartTokens.measure(setups, parentWithMac: parentWithMac, host: host)
     Console.startTokens(starts)
 
     let runner = ScenarioRunner(
@@ -62,7 +63,8 @@ do {
             let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)
             let history = try await AssistantCompactor().handover(from: conversation, history: await conversation.history(), peerMode: peerMode)
             return try await Assistant.startConversation(
-                host: host, team: team, workspace: environment.workspace, browser: environment.browser, history: history)
+                host: host, team: team, workspace: environment.workspace, browser: environment.browser, history: history,
+                macs: environment.macs)
         },
         runProcedure: { environment, name, inputs in
             // A turn with "procedure": the app's runner carries the steps out in this scenario's sandbox
@@ -83,8 +85,10 @@ do {
                 host: host, team: team, workspace: environment.workspace, browser: environment.browser)
         }
     ) { environment in
+        // The person's conversation, with the scenario's scripted Macs to ask, as the app gives its chat the paired ones.
         let team = try await source(for: environment).team(listing: nil, workspace: environment.workspace, browser: environment.browser)
-        return try await Assistant.startConversation(host: host, team: team, workspace: environment.workspace, browser: environment.browser)
+        return try await Assistant.startConversation(
+            host: host, team: team, workspace: environment.workspace, browser: environment.browser, macs: environment.macs)
     }
     var results: [CaseResult] = []
     for scenario in scenarios {

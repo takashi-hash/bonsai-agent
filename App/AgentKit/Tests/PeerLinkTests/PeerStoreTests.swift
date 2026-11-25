@@ -21,4 +21,17 @@ struct PeerStoreTests {
         try PeerStore(store: keys).unpair(second.deviceID)
         #expect(try PeerStore(store: keys).all == [firstAgain])
     }
+
+    /// A list saved before 「確認せずに返す」 existed reads with it off.
+    @Test func aListSavedBeforeReturningWithoutConfirmationReadsWithItOff() throws {
+        let keys = InMemoryKeyStore()
+        let mac = try TestMac("Mac B")
+        // A whole second, so the date reads back the same through JSONSerialization.
+        let peer = PairedPeer(deviceID: mac.identity.deviceID, name: mac.name, key: mac.key, pairedAt: Date(timeIntervalSinceReferenceDate: 800_000_000))
+        var saved = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode([peer])) as? [[String: Any]])
+        saved[0]["returnsWithoutConfirmation"] = nil
+        try keys.save(JSONSerialization.data(withJSONObject: saved), for: PeerStore.storeName)
+
+        #expect(try PeerStore(store: keys).all == [peer])
+    }
 }

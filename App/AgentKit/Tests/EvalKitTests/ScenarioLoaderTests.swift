@@ -60,6 +60,27 @@ struct ScenarioLoaderTests {
         }
     }
 
+    /// A scenario's scripted Macs are read with their replies; a misspelled key, or a reply that
+    /// is neither a text nor a failure (or a failure with files), is a problem of the scenario.
+    @Test func scriptedMacsAreChecked() throws {
+        let good = try Self.folder(with: [
+            "a.json": #"{"id":"x","title":"t","tags":[],"macs":[{"name":"Studio","replies":[{"when":"売上","text":"合計です","files":[{"name":"a.txt","text":"a"}]},{"failure":"declined"}]}],"turns":[{"user":"u","expect":{"filesSentToMacs":["b.txt"]}}]}"#
+        ])
+        defer { try? FileManager.default.removeItem(at: good) }
+        let scenario = try #require(try ScenarioLoader.loadAll(from: good).first)
+        #expect(scenario.macs?.first?.replies.map(\.failure) == [nil, .declined])
+        #expect(scenario.macs?.first?.replies.first?.files?.first?.name == "a.txt")
+        #expect(scenario.turns.first?.expect?.filesSentToMacs == ["b.txt"])
+
+        for reply in [#"{"txet":"t"}"#, #"{"when":"w"}"#, #"{"text":"t","failure":"busy"}"#, #"{"failure":"busy","files":[{"name":"a","text":"a"}]}"#] {
+            let folder = try Self.folder(with: [
+                "a.json": #"{"id":"x","title":"t","tags":[],"macs":[{"name":"Studio","replies":["# + reply + #"]}],"turns":[{"user":"u"}]}"#
+            ])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            #expect(throws: ScenarioLoader.Problem.self, "\(reply)") { try ScenarioLoader.loadAll(from: folder) }
+        }
+    }
+
     @Test func duplicateIdsAreRejected() throws {
         let scenario = #"{"id":"same","title":"t","tags":[],"turns":[{"user":"u"}]}"#
         let folder = try Self.folder(with: ["a.json": scenario, "b.json": scenario])

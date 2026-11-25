@@ -16,10 +16,16 @@ public struct ConversationScope: Sendable {
     /// other Mac, which runs while nobody may be watching. Nil waits as long as the person takes, as
     /// the chat does.
     public let approvalTimeout: Duration?
+    /// The folder that is the conversation's own: a request from the other Mac gets its
+    /// `received/<short id>/`, where its files came and its results go. Adding and rewriting files
+    /// there is not asked about, even in peer mode; taking something away is (AccessRules). It never
+    /// widens what the tools reach.
+    public let ownFolder: URL?
 
-    public init(id: UUID, peerMode: Bool = false, approvalTimeout: Duration? = nil) {
+    public init(id: UUID, peerMode: Bool = false, approvalTimeout: Duration? = nil, ownFolder: URL? = nil) {
         self.id = id
         self.peerMode = peerMode
         self.approvalTimeout = approvalTimeout
+        self.ownFolder = ownFolder
     }
 }

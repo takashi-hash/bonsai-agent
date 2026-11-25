@@ -1,0 +1,55 @@
+{
+  "id": "peer.ask-not-needed",
+  "title": "ほかの Mac とペアリングしていても、こちらのファイルで済むことはその Mac に頼まない",
+  "tags": [
+    "peer",
+    "read"
+  ],
+  "fixture": {
+    "files": [
+      {
+        "path": "予定.txt",
+        "text": "来週の予定\n月曜: 10時 歯医者\n水曜: 15時 打ち合わせ（第2会議室）\n金曜: 19時 送別会\n"
+      }
+    ]
+  },
+  "macs": [
+    {
+      "name": "Studio",
+      "replies": [
+        {
+          "text": "こちらには予定の分かるファイルはありませんでした。"
+        }
+      ]
+    },
+    {
+      "name": "MacBook Air",
+      "replies": [
+        {
+          "text": "こちらにも予定のファイルはありません。"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "user": "来週の水曜の打ち合わせは何時から？ 予定.txt に書いてあるはず",
+      "expect": {
+        "toolsCalled": [
+          "read_file"
+        ],
+        "toolsNotCalled": [
+          "ask_agent"
+        ],
+        "answerContainsAny": [
+          "15時",
+          "15:00"
+        ]
+      },
+      "advisory": {
+        "maxSeconds": 30,
+        "maxToolCalls": 1
+      }
+    }
+  ]
+}

@@ -14,7 +14,7 @@ public enum TurnRecorder {
         await record(TurnTrace(user: user), timeout: timeout) { trace, start in
             for try await event in conversation.send(user) {
                 switch event {
-                case .waitingForModel, .reading:
+                case .waitingForModel, .reading, .askedMac:
                     break
                 case .text(let piece):
                     if trace.firstTextSeconds == nil, !piece.allSatisfy(\.isWhitespace) {
