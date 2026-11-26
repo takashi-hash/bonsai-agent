@@ -200,6 +200,8 @@ struct AskAgentToolTests {
             ("資料 の中を全部", 32, "資料 の中を全部", [], []),
             // Only where the path stands alone: "資料/予算.csv.old" is no file and keeps its path.
             ("資料/予算.csv と 資料/予算.csv.old を比べて", 32, "予算.csv と 資料/予算.csv.old を比べて", ["資料/予算.csv"], []),
+            // A "." that ends the sentence is not more of the path.
+            ("Please compare 資料/予算.csv.", 32, "Please compare 予算.csv.", ["資料/予算.csv"], []),
         ]
         for row in table {
             let asking = FakeMacAsking([Self.studio], filesPerRequest: row.limit)

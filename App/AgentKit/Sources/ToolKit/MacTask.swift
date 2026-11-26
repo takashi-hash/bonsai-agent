@@ -51,17 +51,27 @@ public struct MacTask: Sendable, Equatable {
     }
 
     /// Where `written` stands alone in `task`: not run into more of a path on either side (letters,
-    /// digits and . _ - / ~ of ASCII; Japanese around it is fine, "「~/a.txt」を").
+    /// digits and . _ - / ~ of ASCII; Japanese around it is fine, "「~/a.txt」を"). A "." after it
+    /// that ends the sentence ("… notes.txt.") is no more of the path.
     private static func places(of written: String, in task: String) -> [Range<String.Index>] {
+        guard !written.isEmpty else { return [] }
         var found: [Range<String.Index>] = []
         var from = task.startIndex
         while let range = task.range(of: written, range: from..<task.endIndex) {
             from = range.upperBound
             let before = range.lowerBound > task.startIndex ? task[task.index(before: range.lowerBound)] : nil
-            let after = range.upperBound < task.endIndex ? task[range.upperBound] : nil
-            if !isPathCharacter(before), !isPathCharacter(after) { found.append(range) }
+            if !isPathCharacter(before), !continuesPath(task, at: range.upperBound) { found.append(range) }
         }
         return found
+    }
+
+    /// Whether more of a path follows at `index`: a path character, but not a "." that ends the
+    /// sentence (one with no path character after it).
+    private static func continuesPath(_ task: String, at index: String.Index) -> Bool {
+        guard index < task.endIndex, isPathCharacter(task[index]) else { return false }
+        guard task[index] == "." else { return true }
+        let next = task.index(after: index)
+        return isPathCharacter(next < task.endIndex ? task[next] : nil)
     }
 
     private static func isPathCharacter(_ character: Character?) -> Bool {
