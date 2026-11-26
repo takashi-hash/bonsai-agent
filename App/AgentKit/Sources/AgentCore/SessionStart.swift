@@ -21,7 +21,7 @@ enum SessionStart {
         else { return nil }
         // The instructions, the tools (their listing) or the history may have changed since the
         // cache was written. The session would then drop the cache and read everything again:
-        // Bonsai 2's recurrent layers cannot be cut back to the part that still matches.
+        // Bonsai's (2 and 2.5) recurrent layers cannot be cut back to the part that still matches.
         let today = try await container.perform { context in
             try await PreludeBuilder.tokens(of: HistoryMessages.messages(history) + [.user("a")], setup: setup, context: context)
         }

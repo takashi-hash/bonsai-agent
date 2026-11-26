@@ -8,7 +8,7 @@ import MLXLMCommon
 /// Reads the MLX pack from disk and warms up the GPU kernels, so the first message is not the slow one.
 enum ModelLoader {
     static func loadAndWarmUp(_ directory: URL) async throws -> ModelContainer {
-        let status = ModelPackStatus.check(directory, for: .bonsai2)
+        let status = ModelPackStatus.check(directory, for: .bonsai25)
         guard status == .ready else { throw AgentError.modelNotReady(status, folder: directory) }
         let container = try await loadModelContainer(from: directory, using: LocalTokenizerLoader())
         try await container.perform { context in

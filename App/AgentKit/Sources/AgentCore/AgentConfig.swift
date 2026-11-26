@@ -7,7 +7,7 @@ public struct AgentConfig: Sendable {
     /// Folder of the MLX pack (config.json, tokenizer, weights).
     public var modelDirectory: URL
 
-    /// Bonsai 2 can think before answering. Off by default: output runs at about 20 tokens/s,
+    /// Bonsai 2.5 can think before answering (measured on Bonsai 2, the same architecture). Off by default: output runs at about 20 tokens/s,
     /// so every 100 thinking tokens add about 5 s.
     public var thinking: Bool
 
@@ -55,7 +55,7 @@ public struct AgentConfig: Sendable {
     /// otherwise the pack's folder in the library's Models folder (docs/model-setup.md).
     public static var defaultModelDirectory: URL {
         modelDirectoryFromEnvironment
-            ?? ModelPack.bonsai2.folder(in: standardModels(inLibrary: Definitions.defaultFolder(inHome: .homeDirectory)))
+            ?? ModelPack.bonsai25.folder(in: standardModels(inLibrary: Definitions.defaultFolder(inHome: .homeDirectory)))
     }
 
     /// `$BONSAI_MODEL_DIR`, which comes before any other choice of model folder; nil when not set.

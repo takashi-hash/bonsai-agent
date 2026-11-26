@@ -195,7 +195,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BonsaiAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bonsai Agent";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2.5 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "同じネットワークにある、あなたのほかの Mac の Bonsai Agent とやり取りするために使います。";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -221,7 +221,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BonsaiAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bonsai Agent";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Created using Bonsai by Prism ML. Bonsai 2.5 27B: Apache License 2.0, built from Qwen3.8-27B (Alibaba Cloud).";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "同じネットワークにある、あなたのほかの Mac の Bonsai Agent とやり取りするために使います。";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

@@ -19,7 +19,7 @@ enum Composition {
 
     /// The screen that puts the model in place when its folder does not hold it (download, copy from
     /// another Mac, choose a folder); the chosen folder is remembered and the model loaded from it.
-    static let modelSetup = ModelSetup(pack: .bonsai2, models: ModelFolderStorage.models, folder: ModelFolderStorage.folder) {
+    static let modelSetup = ModelSetup(pack: .bonsai25, models: ModelFolderStorage.models, folder: ModelFolderStorage.folder) {
         chosen in await useModel(chosen)
     }
 
@@ -60,7 +60,7 @@ enum Composition {
         let system = URL.libraryDirectory
         return AppDataEraser(
             places: .init(
-                library: LibraryFolder.url, modelFolder: { ModelFolderStorage.folder }, models: ModelFolderStorage.models, pack: .bonsai2,
+                library: LibraryFolder.url, modelFolder: { ModelFolderStorage.folder }, models: ModelFolderStorage.models, pack: .bonsai25,
                 conversations: ConversationStorage.folder, history: historyFolder, prelude: LibraryFolder.prelude,
                 siteData: system.appending(path: "WebKit/\(bundleID)"), networkCache: system.appending(path: "Caches/\(bundleID)"),
                 settings: system.appending(path: "Preferences/\(bundleID).plist")),

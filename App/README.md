@@ -1,6 +1,6 @@
 # Bonsai Agent
 
-Mac で Bonsai 2 27B をアプリの中で直接動かすエージェント。ファイルとウェブページを扱う。サーバーも Python も使わない。
+Mac で Bonsai 2.5 27B をアプリの中で直接動かすエージェント。ファイルとウェブページを扱う。サーバーも Python も使わない。
 
 親のアシスタントが 1 つ（ファイルとウェブを扱う）と、親が仕事を頼む子のエージェント（何ページも読む調べものをする `web` など）、決まった仕事の手順書のスキル（`weather` など）でできている。子とスキルは Markdown のファイルで足せる（設計は [docs/agents-and-skills.md](docs/agents-and-skills.md)）。
 
@@ -101,7 +101,7 @@ Evals/
   fixtures/                            お題が砂場に持ち込むファイル（MCP のサーバーのスクリプトなど。fixture の copy で参照）
   baseline.json                        合格と認めた評価結果（これと比べて悪化を検出）
 eval-results/<日時>/                   評価の結果（report.md・summary.json・results.json・traces.jsonl）
-Vendor/mlx-swift-lm/                   本家 3.33.0（Bonsai 2 対応の PR #630 入り）を固定。手を加えた 6 か所と理由は Vendor/README.md
+Vendor/mlx-swift-lm/                   本家 3.33.0（Bonsai 2 対応の PR #630 入り。2.5 も同じ形式で読める）を固定。手を加えた 6 か所と理由は Vendor/README.md
 docs/model-setup.md                    モデルの置き場所・何があれば使えるか・ないときの入れ方・ほかの Mac への持っていき方
 docs/uninstall.md                      アンインストール: アプリが残すもの・「アプリのデータを消す」の範囲と消し方・ヘルプの手順
 ```
@@ -267,7 +267,7 @@ make run            アプリをビルドして起動
 - 初めて Xcode で開くと、mlx-swift の CudaBuild プラグインの許可を求められる。許可する（make は自動で飛ばす）
 - 実行（Run）は Release 構成にしてある。ブレークポイントで止めたいときはスキームの Run を Debug に替える
 - ビルドし直した直後の最初の起動だけ、GPU の準備で最初の数ターンが合計十数秒遅くなることがある。速さは 2 回目の起動で測る
-- モデルの場所は `~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2-27B-mlx-2bit`。画面で選んだフォルダがあればそちら、環境変数 `BONSAI_MODEL_DIR` があれば何よりそちら（docs/model-setup.md）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
+- モデルの場所は `~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2.5-27B-mlx-2bit`。画面で選んだフォルダがあればそちら、環境変数 `BONSAI_MODEL_DIR` があれば何よりそちら（docs/model-setup.md）。最初の作業フォルダは画面で選ぶ（何も保存されていないときの既定は `BONSAI_WORKSPACE`、なければ `~/Documents/BonsaiAgent`）。アプリ自身のファイル（変更履歴・自分の定義ファイル・会話）は `~/Library/Application Support/BonsaiAgent/`（環境変数 `BONSAI_LIBRARY` で変更。別のコピーに別の置き場所を持たせるため）
 - 「ほかの Mac とつなぐ」をオンにしていると、ビルドし直した後の最初の起動で、キーチェーンの項目を使ってよいか macOS が聞く（アドホック署名では、ビルドごとに別のアプリと見なされるため）。［常に許可］を押す。オフのままなら聞かれない（鍵はオンにしたときに初めて読む）。初めてオンにしたときは、ローカルネットワークの使用も聞かれる
 - アプリのサンドボックスは切ってある。読める・変えられる範囲はコード（`FileAccess`）で守っている
 - 削除はゴミ箱へ移すだけ。書き換える前の内容は `~/Library/Application Support/BonsaiAgent/History` に写しておき、「元に戻す」で戻す。何を変えたかはアプリが動いている間しか覚えていないので、元に戻せるのはその間だけ。次に起動したとき、前の回の写しは消す（戻せない写しに、ファイルの中身を残し続けないため）。評価では本物のゴミ箱や履歴ではなく使い捨てのフォルダを使う

@@ -13,7 +13,7 @@ enum ModelFolderStorage {
     static var folder: URL {
         if let folder = AgentConfig.modelDirectoryFromEnvironment { return folder }
         if let path = UserDefaults.standard.string(forKey: key) { return URL(fileURLWithPath: path) }
-        return ModelPack.bonsai2.folder(in: models)
+        return ModelPack.bonsai25.folder(in: models)
     }
 
     /// Remembers the folder the person chose; nil goes back to the standard place.

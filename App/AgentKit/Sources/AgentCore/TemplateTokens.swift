@@ -1,6 +1,6 @@
 import Foundation
 
-/// The marks that mean something to Bonsai 2's chat template: `<|im_start|>`, `<|im_end|>`,
+/// The marks that mean something to Bonsai 2.5's chat template (the same as Bonsai 2's): `<|im_start|>`, `<|im_end|>`,
 /// `<think>`, `<tool_call>`, `<tool_response>` and the rest of its tokenizer's added tokens (the
 /// pack's tokenizer.json, fixed by its checksum in ModelPack). The template renders the history to
 /// one string and the tokenizer (swift-transformers) cuts every added token out of it before

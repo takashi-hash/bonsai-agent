@@ -1,10 +1,12 @@
 # モデルの置き場所と入れ方（設計メモ）
 
-アプリが使うモデル（Bonsai 2 27B、約 8.6 GB）を、どこに、どんな形で置けば使えるのか。ないときに、どこにどうやって入れるかをどう伝えるか。ほかの Mac にどう持っていくか。実装に合わせて保つ。
+アプリが使うモデル（Bonsai 2.5 27B、約 8.6 GB）を、どこに、どんな形で置けば使えるのか。ないときに、どこにどうやって入れるかをどう伝えるか。ほかの Mac にどう持っていくか。実装に合わせて保つ。
 
 ## 1. 置き場所
 
-標準は **`~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2-27B-mlx-2bit/`**。
+標準は **`~/Library/Application Support/BonsaiAgent/Models/Ternary-Bonsai-2.5-27B-mlx-2bit/`**。
+
+- 2026-11-27 に Bonsai 2 27B（`Ternary-Bonsai-2-27B-mlx-2bit`）から替えた。骨組み・設定・会話の形式・トークナイザーは同じで、重みだけが新しい。評価で 54 題中 53 題（Bonsai 2 は 51 題）、2 台をつなぐ機能のお題を 3 回ずつで 45 回中 41 回（36 回）合格し、ほかの Mac の返事の中の指示に従わなくなった（`peer.result-reference` 3 回中 3 回。Bonsai 2 は 0 回）。前のモデルのフォルダは消さない。要らなければ Finder で消す
 
 - アプリが管理し、消えては困るデータは `Application Support/<アプリ名>/` に置く（Apple の決まり）。`Caches` は OS が消すことがあるので、時間をかけて取ってきた 8.6 GB には向かない
 - 会話・定義・変更履歴はすでに `Application Support/BonsaiAgent/`（ライブラリのフォルダ）にある。モデルも同じところの `Models/` に置けば、アプリのデータが 1 か所にまとまり、消すときも運ぶときもそのフォルダだけを見ればよい
@@ -19,18 +21,18 @@
 
 ## 2. 何があれば使えるか
 
-フォルダに次の 6 つのファイルがあり、大きさが下の表と同じで、`config.json` の `model_type` が `prism_hadamard_qwen35` なら使える。読み込みに使うのはこの 6 つだけ（2026-10-13 に、この 6 つだけを置いたフォルダで読み込めて、同じ速さで動くことを確かめた）。
+フォルダに次の 6 つのファイルがあり、大きさが下の表と同じで、`config.json` の `model_type` が `prism_hadamard_qwen35` なら使える。読み込みに使うのはこの 6 つだけ（2026-10-13 に Bonsai 2 で、2026-11-27 に 2.5 で、この 6 つだけを置いたフォルダで読み込めることを確かめた。2.5 の先読みの部品 `mtp/`・画像の部品・Python の `runtime/` は使わない）。
 
 | ファイル | 大きさ（バイト） |
 |---|---|
 | `config.json` | 58,145 |
-| `generation_config.json` | 202 |
+| `generation_config.json` | 178 |
 | `chat_template.jinja` | 8,952 |
-| `tokenizer.json` | 12,809,320 |
+| `tokenizer.json` | 19,989,343 |
 | `tokenizer_config.json` | 17,928 |
 | `model.safetensors` | 8,595,477,990 |
 
-- 大きさと SHA-256 は、モデルの配布元が付けている `files.json` の値（Hugging Face の `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`、版 `fcba37d`）。アプリがこの表を持つ（`ModelPack.bonsai2`）
+- 大きさと SHA-256 は、モデルの配布元が付けている `files.json` の値（Hugging Face の `prism-ml/Ternary-Bonsai-2.5-27B-mlx-2bit`、版 `aa432fd`）。アプリがこの表を持つ（`ModelPack.bonsai25`）
 - ほかのファイル（README、`runtime/` など）はあってもなくてもよい。Hugging Face のフォルダをそのまま置いても、6 つだけ置いてもよい
 - ライセンス（Apache License 2.0）の `LICENSE` と `NOTICE.txt` は、ダウンロードのときに一緒に取って隣に置く（ライセンスが写しに付けることを求めている）。読み込みには使わないので、なくても使える
 - 配布元は「Created using Bonsai by Prism ML.」という表記を望んでいる。「このアプリについて」の著作権の欄（`NSHumanReadableCopyright`）と、案内の画面の下に出す
@@ -47,13 +49,13 @@
 - メモリが足りない Mac では、そう伝えてダウンロードのボタンを押せなくする
 - 入れ方:
   1. **ダウンロードする（8.6 GB）**: Hugging Face から取る。かかる時間の目安（回線によって 15 分〜1 時間）と、要る空き容量・今の空き容量を先に出し、足りなければボタンを押せなくする。取っている間は進み具合と残り時間を出す。止めることができ、止めても続きから取れる（そのときのボタンは「続きをダウンロード（残り …）」）
-  2. **別の Mac からコピーする**: 別の Mac で、［Bonsai Agent］＞［設定…］の「一般」タブの「モデル」の［Finder で表示］で `Ternary-Bonsai-2-27B-mlx-2bit` フォルダを出し（`~/Library` は Finder では隠れているので、場所を言葉で伝えるだけではたどれない）、この Mac の「置き場所を開く」で開くフォルダに入れる。置き終わると自動で読み込みを始める（2 秒ごとに確かめ、2 回続けて同じ大きさで揃っていたら始める。Finder がコピーしている途中で読まないため）
+  2. **別の Mac からコピーする**: 別の Mac で、［Bonsai Agent］＞［設定…］の「一般」タブの「モデル」の［Finder で表示］で `Ternary-Bonsai-2.5-27B-mlx-2bit` フォルダを出し（`~/Library` は Finder では隠れているので、場所を言葉で伝えるだけではたどれない）、この Mac の「置き場所を開く」で開くフォルダに入れる。置き終わると自動で読み込みを始める（2 秒ごとに確かめ、2 回続けて同じ大きさで揃っていたら始める。Finder がコピーしている途中で読まないため）
   3. **ほかの場所にあるモデルを使う…**: フォルダを選ぶ。使えるかどうかをその場で確かめ、使えるならそのフォルダを覚える
 
 ## 4. ダウンロード
 
-- 取り先は `https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-mlx-2bit/resolve/<版>/<ファイル>`。版を固定するので、取れるものは常に 2. の表と同じ。モデルを新しくするときは、アプリの表と版を一緒に変える
-- 途中のファイルは `Models/.download/Ternary-Bonsai-2-27B-mlx-2bit/` に置く。止めたり失敗したりしても残し、次は続きから取る（HTTP の Range）
+- 取り先は `https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-mlx-2bit/resolve/<版>/<ファイル>`。版を固定するので、取れるものは常に 2. の表と同じ。モデルを新しくするときは、アプリの表と版を一緒に変える
+- 途中のファイルは `Models/.download/Ternary-Bonsai-2.5-27B-mlx-2bit/` に置く。止めたり失敗したりしても残し、次は続きから取る（HTTP の Range）
 - 6 つ揃って SHA-256 が合ったら、標準の場所へ移す（途中のものが標準の場所に見えることはない）。合わなければ、そのファイルを消して知らせる
 - 空き容量が「残りの大きさ＋1 GB」より少なければ始めない
 - 9.4 MB/s（2026-10-13、この Mac）で約 15 分。止めて続きから取れること、取り終えて確かめ、置いて自動で読み込むところまで、確認用のアプリで確かめた

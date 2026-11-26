@@ -52,7 +52,7 @@ struct ModelSetupView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(setup.status == .missing ? "モデルを入れてください" : "モデルが揃っていません").font(.title2.weight(.semibold))
-            Text("Bonsai Agent は Bonsai 2 27B というモデル（\(Self.bytes(setup.pack.size))）をこの Mac の中で動かします。最初に一度だけ入れてください。")
+            Text("Bonsai Agent は \(setup.pack.title) というモデル（\(Self.bytes(setup.pack.size))）をこの Mac の中で動かします。最初に一度だけ入れてください。")
                 .foregroundStyle(.secondary)
             if setup.lacksMemory {
                 warning("この Mac のメモリ（\(Self.memory(setup.memory))）では動きません。\(Self.memory(setup.pack.minimumMemory)) 以上のメモリが必要です。")
@@ -125,7 +125,7 @@ struct ModelSetupView: View {
     /// Who made the model and under which license (the license asks for credit to go with it).
     private var credit: some View {
         HStack(spacing: 4) {
-            Text("Bonsai 2 27B は \(setup.pack.publisher) のモデルです（\(setup.pack.license)、\(setup.pack.basedOn) をもとにしたもの）。")
+            Text("\(setup.pack.title) は \(setup.pack.publisher) のモデルです（\(setup.pack.license)、\(setup.pack.basedOn) をもとにしたもの）。")
                 .foregroundStyle(.secondary)
             Link("配布元のページ", destination: setup.pack.page)
         }

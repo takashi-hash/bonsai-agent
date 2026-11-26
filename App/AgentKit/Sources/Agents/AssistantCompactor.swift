@@ -4,7 +4,7 @@ import Foundation
 /// Carries a long conversation over into a new one: the parent writes a summary of the conversation
 /// so far, and the new conversation starts from that summary (a note in a user message, with a short
 /// answer to it) and from the last turn in full when it is short. Everything before is gone from
-/// the model's context afterwards; the screen keeps it. Bonsai 2's recurrent layers cannot be cut
+/// the model's context afterwards; the screen keeps it. Bonsai's (2 and 2.5) recurrent layers cannot be cut
 /// back to a part of the context, so this is the one way to shorten it (docs/conversations.md).
 /// A conversation in peer mode holds another Mac's text: its summary gets a section of its own for
 /// that, kept out of the person's instructions, and the note marks it as information only.
