@@ -54,6 +54,10 @@ struct AskingSession: Codable, Equatable, Sendable {
     /// that comes too late for ask_agent's result, names the Mac as the model asked it. Nil for the
     /// person's, and for the agent's from before it was kept.
     var handle: String?
+    /// The names of the files that went with the request, for its card: whatever the task named
+    /// goes without a card of its own (TaskFiles, PeerAsking), so the card shows what left. Nil when
+    /// none went, and for sessions from before it was kept.
+    var sentFiles: [String]?
 
     /// Still waiting for the other Mac: RequestClient keeps a connection to it meanwhile.
     var isOpen: Bool {
@@ -77,5 +81,6 @@ extension AskingSession {
         told = try container.decode(Told.self, forKey: .told)
         byAgent = try container.decodeIfPresent(Bool.self, forKey: .byAgent) ?? false
         handle = try container.decodeIfPresent(String.self, forKey: .handle)
+        sentFiles = try container.decodeIfPresent([String].self, forKey: .sentFiles)
     }
 }

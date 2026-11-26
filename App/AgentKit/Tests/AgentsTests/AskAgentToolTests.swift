@@ -198,6 +198,8 @@ struct AskAgentToolTests {
             ("机/秘密.txt を送って", 32, "机/秘密.txt を送って", [], ["［送らなかったファイル（シンボリックリンクの先）: 机/秘密.txt］"]),
             ("売上.xlsx と 資料/予算.csv", 1, "売上.xlsx と 資料/予算.csv", ["売上.xlsx"], ["［送らなかったファイル（1 回に 1 個まで）: 資料/予算.csv］"]),
             ("資料 の中を全部", 32, "資料 の中を全部", [], []),
+            // Only where the path stands alone: "資料/予算.csv.old" is no file and keeps its path.
+            ("資料/予算.csv と 資料/予算.csv.old を比べて", 32, "予算.csv と 資料/予算.csv.old を比べて", ["資料/予算.csv"], []),
         ]
         for row in table {
             let asking = FakeMacAsking([Self.studio], filesPerRequest: row.limit)

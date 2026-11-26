@@ -21,6 +21,8 @@ struct RequestClientTests {
         await waitUntil { b.requests.first?.peer?.reply != nil && a.session(asked.id)?.state == .progressing(.working) }
 
         #expect(a.session(asked.id)?.state == .progressing(.working) && a.session(asked.id)?.outgoing == nil)
+        // What went stays on the card after the request itself is gone.
+        #expect(a.session(asked.id)?.sentFiles == ["資料.txt"])
         #expect(await b.sent.all.first?.hasSuffix("［添付: received/\(ReceivedFolder.shortID(asked.id))/資料.txt］") == true)
 
         b.server.requests.send(b.requests[0].id)

@@ -84,7 +84,7 @@ public final class OutgoingRequests {
         let session = AskingSession(
             peerID: peer.deviceID, peerName: peer.name, id: UUID(), task: task, sentAt: Date(), state: .sending,
             outgoing: PendingMessage(message: PeerMessage(.request(text: text)), files: files), told: byAgent ? .request : .nothing,
-            byAgent: byAgent, handle: agentHandle)
+            byAgent: byAgent, handle: agentHandle, sentFiles: files.isEmpty ? nil : files.map(\.lastPathComponent))
         guard var record = conversations.record(conversation) else { return session }
         record.asked.append(session)
         conversations.update(record)

@@ -19,7 +19,7 @@ struct ConversationRecordTests {
         let asked = AskingSession(
             peerID: "mac-b", peerName: "Mac B", id: UUID(), task: "まとめて", sentAt: Date(timeIntervalSince1970: 1_800_000_000),
             state: .ended(.result(text: "できました", files: [URL(filePath: "/work/received/1a2b3c4d/表.csv")])), endingID: UUID(), told: .request,
-            byAgent: true)
+            byAgent: true, sentFiles: ["資料.txt"])
         var record = ConversationRecord(
             transcript: transcript,
             history: [.user("memo.txt を作って"), .assistant("", calls: [call]), .tool(result: "作成しました", call: call), .assistant("作りました", calls: [])],

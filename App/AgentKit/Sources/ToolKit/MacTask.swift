@@ -4,8 +4,8 @@ import Foundation
 /// asking. The person's "@mac:…" names the files dropped into the composer (PeerAsking knows their
 /// paths); the agent's ask_agent names files by their paths in the task (TaskFiles finds them). Each
 /// path the task writes becomes the file's name, because the other Mac has folders of its own (the
-/// files land in its `received/<short id>/` under their names); a path written in double quotes
-/// becomes the name in quotes. At most `limit` files go, the first ones the task names, each once;
+/// files land in its `received/<short id>/` under their names), only where the path stands alone;
+/// a path written in double quotes becomes the name in quotes. At most `limit` files go, the first ones the task names, each once;
 /// the paths past that stay as they are written, and their files do not go.
 public struct MacTask: Sendable, Equatable {
     /// The task as the other Mac gets it.
@@ -18,7 +18,7 @@ public struct MacTask: Sendable, Equatable {
     /// - paths: each path as the task writes it, with its file; one the task does not contain is
     ///   left out.
     public init(_ task: String, naming paths: [(written: String, file: URL)], limit: Int) {
-        let named = paths.compactMap { path in task.range(of: path.written).map { (path, at: $0.lowerBound) } }
+        let named = paths.compactMap { path in Self.places(of: path.written, in: task).first.map { (path, at: $0.lowerBound) } }
             .sorted { $0.at < $1.at }.map(\.0)
         var files: [URL] = []
         var renamed: [(written: String, file: URL)] = []
@@ -33,14 +33,40 @@ public struct MacTask: Sendable, Equatable {
             }
             renamed.append(path)
         }
-        var text = task
-        // The longest first, so a path inside a longer one does not cut that one up.
+        // Only where a path stands alone ("~/memo.txt", not the start of "~/memo.txt.old"), the
+        // longest first, so a path inside a longer one does not cut that one up.
+        var replacements: [(range: Range<String.Index>, name: String)] = []
         for path in renamed.sorted(by: { $0.written.count > $1.written.count }) {
-            text = text.replacingOccurrences(of: path.written, with: Self.name(of: path.file, as: path.written))
+            for range in Self.places(of: path.written, in: task) where !replacements.contains(where: { $0.range.overlaps(range) }) {
+                replacements.append((range, Self.name(of: path.file, as: path.written)))
+            }
+        }
+        var text = task
+        for replacement in replacements.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
+            text.replaceSubrange(replacement.range, with: replacement.name)
         }
         self.text = text
         self.files = files
         self.leftOver = leftOver
+    }
+
+    /// Where `written` stands alone in `task`: not run into more of a path on either side (letters,
+    /// digits and . _ - / ~ of ASCII; Japanese around it is fine, "「~/a.txt」を").
+    private static func places(of written: String, in task: String) -> [Range<String.Index>] {
+        var found: [Range<String.Index>] = []
+        var from = task.startIndex
+        while let range = task.range(of: written, range: from..<task.endIndex) {
+            from = range.upperBound
+            let before = range.lowerBound > task.startIndex ? task[task.index(before: range.lowerBound)] : nil
+            let after = range.upperBound < task.endIndex ? task[range.upperBound] : nil
+            if !isPathCharacter(before), !isPathCharacter(after) { found.append(range) }
+        }
+        return found
+    }
+
+    private static func isPathCharacter(_ character: Character?) -> Bool {
+        guard let character, character.isASCII else { return false }
+        return character.isLetter || character.isNumber || "._-/~".contains(character)
     }
 
     /// The file's name, in quotes when the path was written in them.

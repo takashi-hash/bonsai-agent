@@ -45,7 +45,12 @@ public final class AgentAsking: MacAsking {
     }
 
     public func answer(to id: UUID) async -> MacAnswer {
-        guard let ending = await endings(of: id).first(within: wait) else { return .stillRunning }
+        guard let ending = await endings(of: id).first(within: wait) else {
+            // Nobody waits for it any more (the wait ran out, or the answer was stopped): how it
+            // ends is told before the next message instead (UnheardNotes).
+            for waiter in waiting.removeValue(forKey: id) ?? [] { waiter.finish() }
+            return .stillRunning
+        }
         requests.heard(id)
         return switch ending {
         case .result(let text, let files): .result(text, files: files)

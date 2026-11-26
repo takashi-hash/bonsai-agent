@@ -3,7 +3,8 @@ import SwiftUI
 
 /// A request this conversation sent another Mac, as one card: to whom (and that the agent sent it,
 /// when it did), the first line of what was asked, where it stands (依頼中, 順番待ち, 作業中, then
-/// how it ended) and the time since it was sent, with 取り消す while it waits. A result shows the other Mac's reply under its name, laid
+/// how it ended) and the time since it was sent, with 取り消す while it waits, and the files that
+/// went with it (they go without a card, so the card shows them). A result shows the other Mac's reply under its name, laid
 /// out as Markdown but never acted on (its links open nothing), and the files that came, each shown
 /// in the Finder when clicked. A neutral panel like the procedure cards.
 struct AskedRow: View {
@@ -29,6 +30,10 @@ struct AskedRow: View {
             }
             Text(task.split(whereSeparator: \.isNewline).first.map(String.init) ?? task)
                 .font(.callout).foregroundStyle(.secondary).lineLimit(1).textSelection(.enabled).padding(.leading, 24)
+            if let sent = session?.sentFiles {
+                Text("添付: " + sent.joined(separator: "、"))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled).padding(.leading, 24)
+            }
             if case .ended(.result(let text, let files))? = session?.state {
                 reply(text, files: files)
             }
