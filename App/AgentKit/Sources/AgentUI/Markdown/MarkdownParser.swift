@@ -7,7 +7,7 @@ enum MarkdownParser {
     static func blocks(from markdown: String) -> [MarkdownBlock] {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-        guard let text = try? AttributedString(markdown: withHardBreaks(markdown), options: options) else {
+        guard let text = try? AttributedString(markdown: withHardBreaks(withLiteralTildes(markdown)), options: options) else {
             return [MarkdownBlock(id: 0, kind: .paragraph(AttributedString(markdown)))]
         }
         var blocks: [MarkdownBlock] = []
@@ -114,6 +114,43 @@ enum MarkdownParser {
     /// Marks a line break between two plain lines as a hard break (two trailing spaces), so the
     /// model's line breaks survive; CommonMark would join the lines. Lines that start or end a block
     /// (list items, headings, quotes, table rows, fences) are left alone.
+    /// The text with every "~" outside code written "\~", so it stays a character. Foundation reads
+    /// "~text~" as strikethrough, which eats the tildes of paths ("~/Documents/a.txt と ~/b.txt")
+    /// and strikes out the text between them; answers hold paths far more often than strikethrough.
+    /// Code (fenced blocks and `spans`) shows a backslash as it is, so it is left alone.
+    static func withLiteralTildes(_ markdown: String) -> String {
+        var inFence = false
+        return markdown.components(separatedBy: "\n").map { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                inFence.toggle()
+                return line
+            }
+            return inFence ? line : escapingTildesOutsideCodeSpans(line)
+        }.joined(separator: "\n")
+    }
+
+    /// `line` with its "~" escaped except inside a code span (between backtick runs of the same
+    /// length, as CommonMark pairs them).
+    private static func escapingTildesOutsideCodeSpans(_ line: String) -> String {
+        var result = ""
+        var openingTicks = 0
+        var index = line.startIndex
+        while index < line.endIndex {
+            if line[index] == "`" {
+                let end = line[index...].firstIndex { $0 != "`" } ?? line.endIndex
+                let ticks = line.distance(from: index, to: end)
+                if openingTicks == 0 { openingTicks = ticks } else if ticks == openingTicks { openingTicks = 0 }
+                result += line[index..<end]
+                index = end
+                continue
+            }
+            result += line[index] == "~" && openingTicks == 0 ? "\\~" : String(line[index])
+            index = line.index(after: index)
+        }
+        return result
+    }
+
     static func withHardBreaks(_ markdown: String) -> String {
         var lines = markdown.components(separatedBy: "\n")
         var inFence = false

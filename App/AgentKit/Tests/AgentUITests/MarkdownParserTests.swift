@@ -23,6 +23,17 @@ struct MarkdownParserTests {
         #expect(blocks.map(Self.plain) == ["h2 結果", "一行目\n二行目", "0:1. 一つ目", "1:• 入れ子", "0:2. 二つ目", "引用"])
     }
 
+    /// A "~" stays a character, so paths in home are not struck out; in code it is shown as written.
+    @Test(arguments: [
+        ("-「~/Documents/a.txt」\n-「~/Documents/b/」", ["-「~/Documents/a.txt」\n-「~/Documents/b/」"]),
+        ("~/a.txt と ~/b.txt", ["~/a.txt と ~/b.txt"]),
+        ("`~/a.txt` と ~/b.txt", ["~/a.txt と ~/b.txt"]),
+        ("```\nls ~/a\n```", ["code(-) ls ~/a"]),
+    ])
+    func tildesStayCharacters(_ markdown: String, _ shown: [String]) {
+        #expect(MarkdownParser.blocks(from: markdown).map(Self.plain) == shown)
+    }
+
     @Test func readsTablesAndCode() {
         let blocks = MarkdownParser.blocks(from: "| 列A | 列B |\n|---|---|\n| a1 | b1 |\n| a2 | b2 |\n\n```swift\nlet x = 1\n```\n\n---")
         #expect(blocks.map(Self.plain) == ["table 2x2", "code(swift) let x = 1", "---"])
