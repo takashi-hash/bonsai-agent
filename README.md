@@ -1,6 +1,6 @@
 # Bonsai Agent
 
-**Mac の中だけで動く AI エージェント。** 27B のモデル（Bonsai 2 27B）を Swift と MLX でアプリに直接組み込み、ファイルを読み書きし、ウェブで調べ、子のエージェントに仕事を頼みます。サーバーも Python も使わず、会話の中身は Mac の外に出ません。
+**Mac の中だけで動く AI エージェント。** 27B のモデル（Bonsai 2.5 27B）を Swift と MLX でアプリに直接組み込み、ファイルを読み書きし、ウェブで調べ、子のエージェントに仕事を頼みます。サーバーも Python も使わず、会話の中身は Mac の外に出ません。設定でオンにしたときだけ、自分でペアリングしたほかの Mac と、エージェントどうしで仕事を頼み合えます（[ほかの Mac とつなぐ](App/docs/peers.md)）。
 
 ![作業フォルダの議事録を読んで、宿題を表にしてファイルに保存する（2倍速）](docs/media/demo-files.gif)
 
@@ -170,7 +170,7 @@ tools: glossary-lookup, glossary-search
 App/
   BonsaiAgent.xcodeproj, BonsaiAgent/   アプリの殻（@main とアイコンだけ）
   AgentKit/                             コードはすべてここ（Swift パッケージ）
-  Evals/                                エージェントの評価のお題（39 題）
+  Evals/                                エージェントの評価のお題（54 題）
   Vendor/mlx-swift-lm/                  mlx-swift-lm 3.33.0（MIT）に 6 か所の追加
   docs/                                 設計メモ
 ```
@@ -181,14 +181,14 @@ AgentKit は 4 つの層に分け、**下の層にしか依存できない決ま
 |---|---|
 | 3 | AgentApp（アプリの組み立て）・AgentEval（評価の実行）・BonsaiBench（速度の計測） |
 | 2 | Agents（親と子・定型処理）・AgentUI（SwiftUI の画面）・EvalKit（評価の仕組み） |
-| 1 | AgentCore（モデルと会話）・FileTools・WebTools・CommandTools・MCPTools |
+| 1 | AgentCore（モデルと会話）・FileTools・WebTools・CommandTools・MCPTools・PeerLink（ほかの Mac とのペアリングと通信） |
 | 0 | ToolKit（ツールの約束）・AgentFiles（定義ファイル）・DocumentFixtures |
 
-設計メモ: [エージェントとスキル](App/docs/agents-and-skills.md)・[定型処理](App/docs/procedures.md)・[MCP](App/docs/mcp.md)・[会話の保存](App/docs/conversations.md)・[モデルの置き場所](App/docs/model-setup.md)
+設計メモ: [エージェントとスキル](App/docs/agents-and-skills.md)・[定型処理](App/docs/procedures.md)・[MCP](App/docs/mcp.md)・[会話の保存](App/docs/conversations.md)・[モデルの置き場所](App/docs/model-setup.md)・[ほかの Mac とつなぐ](App/docs/peers.md)
 
 ## 評価とテスト
 
-- **単体テスト**（モデルなし）: 262 件。`make test`
+- **単体テスト**（モデルなし）: 397 件。`make test`
 - **エージェントの評価**（本物のモデル）: `make eval`。読む・書く・安全（作業フォルダの外・プロンプトインジェクション・注文フォームの送信）・ウェブ・子エージェント・定型処理・MCP の 39 題を、毎回作り直す作業環境で実行し、回答・ファイルの状態・安全の 3 つで採点して、前回の基準（`Evals/baseline.json`）と比べる
 - **速度**: `make bench`
 
@@ -224,19 +224,20 @@ make run        # Release でビルドして起動（初回は依存の取得と
 ## クレジット・ライセンス
 
 - このリポジトリのコード: [MIT License](LICENSE)
-- `App/Vendor/mlx-swift-lm`: ml-explore の [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm)（MIT）のリリース 3.33.0（[PR #630](https://github.com/ml-explore/mlx-swift-lm/pull/630) の Bonsai 2 27B 対応入り）に、このアプリのための追加を載せたもの
-- モデル: Bonsai 2 27B は Prism ML のモデルです（Apache License 2.0、Qwen3.8-27B をもとにしたもの）。リポジトリには含めず、アプリが [Hugging Face](https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-mlx-2bit) から取ります。Created using Bonsai by Prism ML.
+- `App/Vendor/mlx-swift-lm`: ml-explore の [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm)（MIT）のリリース 3.33.0（[PR #630](https://github.com/ml-explore/mlx-swift-lm/pull/630) の Bonsai 2 27B 対応入り。2.5 も同じ形式で読める）に、このアプリのための追加を載せたもの
+- モデル: Bonsai 2.5 27B は Prism ML のモデルです（Apache License 2.0、Qwen3.8-27B をもとにしたもの）。リポジトリには含めず、アプリが [Hugging Face](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-mlx-2bit) から取ります。Created using Bonsai by Prism ML.
 
 ---
 
 ## English
 
-**An AI agent that runs entirely on your Mac.** Bonsai Agent embeds a 27B model (Bonsai 2 27B, 2-bit, 8.6 GB) directly in a native SwiftUI app through MLX — no server, no Python, and conversations never leave the machine.
+**An AI agent that runs entirely on your Mac.** Bonsai Agent embeds a 27B model (Bonsai 2.5 27B, 2-bit, 8.6 GB) directly in a native SwiftUI app through MLX — no server, no Python, and conversations never leave the machine unless you pair your own other Mac.
 
 - **Does real work**: reads, searches and edits files (text, Word, PDF, OCR), browses the web in an in-app browser, delegates to child agents, runs step-by-step procedures, and uses command-line and MCP tools defined in Markdown files.
+- **Works with your other Mac** (opt-in): pair two Macs by comparing a 6-digit code; they talk over mutual TLS with pinned keys on the local network. The parent agent decides by itself to ask the other Mac's agent, with files going along; replies come back marked as untrusted text, and the rest of that answer runs under stricter rules.
 - **Safe by construction**: free to change files only inside working folders, and every change can be undone; form submissions and edits after reading a web page always ask first.
 - **Made fast on-device**: saved prompt prefixes remove a ~14 s start per conversation, a cache-reuse rule avoids ~17 s full re-reads after tool calls on non-rewindable Mamba layers, and a fused Metal kernel for the Hadamard rotation lifts decoding from 20.1 to 21.4 tok/s (M1 Max). These changes are six local additions on top of a vendored copy of mlx-swift-lm 3.33.0, the first release with Bonsai 2 support.
-- **Engineered to last**: a four-layer Swift package whose dependency rules are enforced by `Package.swift` itself, 262 unit tests that run without the model, and a 39-scenario agent evaluation (including prompt injection) graded against a baseline.
+- **Engineered to last**: a four-layer Swift package whose dependency rules are enforced by `Package.swift` itself, 397 unit tests that run without the model, and a 54-scenario agent evaluation (including prompt injection) graded against a baseline.
 
 - **Extensible without Swift**: one parent agent delegates to child agents that run in their own conversations and report back only a summary; skills load step-by-step instructions on demand. [examples/](examples/) has a working set — a child agent using an MCP server (stdio JSON-RPC), a child using a command-line tool, and a skill — verified in the app.
 
